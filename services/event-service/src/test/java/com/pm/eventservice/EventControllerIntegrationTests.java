@@ -12,7 +12,8 @@ import com.pm.eventservice.model.Event;
 import com.pm.eventservice.model.EventStatus;
 import com.pm.eventservice.repository.EventOutboxRepository;
 import com.pm.eventservice.repository.EventRepository;
-import com.pm.eventservice.service.EventService;
+import com.pm.eventservice.service.EventLifecycleService;
+import com.pm.eventservice.service.EventSetupService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -108,7 +109,10 @@ class EventControllerIntegrationTests {
     private RabbitTemplate rabbitTemplate;
 
     @Autowired
-    private EventService eventService;
+    private EventLifecycleService eventService;
+
+    @Autowired
+    private EventSetupService setupService;
 
     @Autowired
     private TransactionTemplate transactionTemplate;
@@ -748,7 +752,7 @@ class EventControllerIntegrationTests {
         CompletableFuture<Void> publishing = new CompletableFuture<>();
 
         UUID questionId = transactionTemplate.execute(status -> {
-            UUID id = eventService.createQuestion(ORGANIZER_ID, eventId,
+            UUID id = setupService.createQuestion(ORGANIZER_ID, eventId,
                     new RegistrationQuestionRequestDTO("Dietary restrictions?", QuestionType.TEXT, true, 1, true)).id();
             CompletableFuture.runAsync(() -> {
                 try {

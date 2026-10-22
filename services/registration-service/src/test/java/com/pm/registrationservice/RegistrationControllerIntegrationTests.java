@@ -13,6 +13,8 @@ import com.pm.registrationservice.repository.RegistrationQuestionInventoryReposi
 import com.pm.registrationservice.repository.RegistrationRepository;
 import com.pm.registrationservice.repository.RegistrationTypeInventoryRepository;
 import com.pm.registrationservice.service.RegistrationService;
+import com.pm.registrationservice.service.TicketHashRecomputer;
+import com.pm.registrationservice.service.TicketService;
 import com.pm.registrationservice.service.TicketCodes;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -118,6 +120,12 @@ class RegistrationControllerIntegrationTests {
 
     @Autowired
     private RegistrationService registrationService;
+
+    @Autowired
+    private TicketService ticketService;
+
+    @Autowired
+    private TicketHashRecomputer ticketHashRecomputer;
 
     @Autowired
     private EventInventoryConsumer eventInventoryConsumer;
@@ -838,7 +846,7 @@ class RegistrationControllerIntegrationTests {
         inventoryRepository.saveAndFlush(inventory(eventId, 5, 0, EventStatus.PUBLISHED));
         Registration legacy = registrationRepository.saveAndFlush(registration(eventId, UUID.randomUUID(), "legacy-ticket"));
 
-        registrationService.recomputeTicketHashes();
+        ticketHashRecomputer.recomputeTicketHashes();
 
         Registration backfilled = registrationRepository.findById(legacy.getId()).orElseThrow();
         assertThat(backfilled.getTicketCodeHash()).isEqualTo(ticketCodes.hash(ticketCodes.codeFor(legacy.getId())));
@@ -859,7 +867,7 @@ class RegistrationControllerIntegrationTests {
         List<Boolean> firstCheckIns = runWhileLocked(
                 () -> jdbcTemplate.queryForList("select id from registrations where id = ? for update", registrationId),
                 2,
-                () -> registrationService.checkIn(organizerId, eventId, new com.pm.registrationservice.dto.CheckInRequestDTO(ticketCode)).firstCheckIn()
+                () -> ticketService.checkIn(organizerId, eventId, new com.pm.registrationservice.dto.CheckInRequestDTO(ticketCode)).firstCheckIn()
         );
 
         assertThat(firstCheckIns).containsExactlyInAnyOrder(true, false);
@@ -886,7 +894,7 @@ class RegistrationControllerIntegrationTests {
                 1,
                 () -> {
                     try {
-                        registrationService.checkIn(organizerId, eventId, new com.pm.registrationservice.dto.CheckInRequestDTO(ticketCode));
+                        ticketService.checkIn(organizerId, eventId, new com.pm.registrationservice.dto.CheckInRequestDTO(ticketCode));
                         return "checked in";
                     } catch (ResponseStatusException ex) {
                         return ex.getStatusCode().value() + " " + ex.getReason();
@@ -905,7 +913,7 @@ class RegistrationControllerIntegrationTests {
         UUID registrationId = registrationRepository.saveAndFlush(registration(eventId, UUID.randomUUID(), "recompute-cancel")).getId();
 
         runWhileLocked(() -> cancelRow(registrationId), 1, () -> {
-            registrationService.recomputeTicketHashes();
+            ticketHashRecomputer.recomputeTicketHashes();
             return null;
         });
 

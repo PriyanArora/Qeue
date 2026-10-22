@@ -1,9 +1,11 @@
 package com.pm.eventservice.mapper;
 
-import com.pm.eventservice.dto.EventDetailResponseDTO;
-import com.pm.eventservice.dto.EventSummaryResponseDTO;
-import com.pm.eventservice.model.Event;
+import com.pm.eventservice.dto.*;
+import com.pm.eventservice.model.*;
 
+import java.util.List;
+
+/** The one home for entity to response mapping. */
 public final class EventMapper {
     private EventMapper() {
     }
@@ -46,6 +48,78 @@ public final class EventMapper {
                 event.getStatus(),
                 event.getCreatedAt(),
                 event.getUpdatedAt()
+        );
+    }
+
+    public static RegistrationQuestionResponseDTO toQuestion(RegistrationQuestion question) {
+        return new RegistrationQuestionResponseDTO(
+                question.getId(),
+                question.getEventId(),
+                question.getQuestionText(),
+                question.getQuestionType(),
+                question.isRequired(),
+                question.getSortOrder(),
+                question.isActive()
+        );
+    }
+
+    public static RegistrationTypeResponseDTO toType(RegistrationType type) {
+        return new RegistrationTypeResponseDTO(
+                type.getId(),
+                type.getEventId(),
+                type.getName(),
+                type.getDescription(),
+                type.getCapacity(),
+                type.isActive(),
+                type.getSortOrder()
+        );
+    }
+
+    public static SpeakerResponseDTO toSpeaker(Speaker speaker) {
+        return new SpeakerResponseDTO(
+                speaker.getId(),
+                speaker.getEventId(),
+                speaker.getName(),
+                speaker.getTitle(),
+                speaker.getOrganization(),
+                speaker.getBio(),
+                speaker.getPhotoUrl()
+        );
+    }
+
+    public static SessionResponseDTO toSession(EventSession session, List<SpeakerResponseDTO> speakers) {
+        return new SessionResponseDTO(
+                session.getId(),
+                session.getEventId(),
+                session.getTitle(),
+                session.getDescription(),
+                session.getStartsAt(),
+                session.getEndsAt(),
+                session.getRoomName(),
+                session.getCapacity(),
+                session.getStatus(),
+                speakers
+        );
+    }
+
+    public static SurveyQuestionResponseDTO toSurveyQuestion(SurveyQuestion question) {
+        return new SurveyQuestionResponseDTO(
+                question.getId(),
+                question.getSurveyId(),
+                question.getQuestionText(),
+                question.getQuestionType(),
+                question.isRequired(),
+                question.getSortOrder()
+        );
+    }
+
+    public static SurveyResponseDTO toSurvey(Survey survey, List<SurveyQuestionResponseDTO> questions) {
+        return new SurveyResponseDTO(
+                survey.getId(),
+                survey.getEventId(),
+                survey.getTitle(),
+                survey.getStatus(),
+                questions
         );
     }
 }
