@@ -67,6 +67,7 @@ services:
     container_name: qeue-identity-service
     environment:
       IDENTITY_SERVICE_PORT: 4001
+      SPRING_PROFILES_ACTIVE: local
       IDENTITY_DB_URL: jdbc:postgresql://postgres:5432/${IDENTITY_DB_NAME:-qeue_identity}
       IDENTITY_DB_USERNAME: ${IDENTITY_DB_USERNAME:-qeue_identity_user}
       IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD:-change-me-local-only}
@@ -84,6 +85,7 @@ services:
     container_name: qeue-event-service
     environment:
       EVENT_SERVICE_PORT: 4000
+      SPRING_PROFILES_ACTIVE: local
       EVENT_DB_URL: jdbc:postgresql://postgres:5432/${EVENT_DB_NAME:-qeue_event}
       EVENT_DB_USERNAME: ${EVENT_DB_USERNAME:-qeue_event_user}
       EVENT_DB_PASSWORD: ${EVENT_DB_PASSWORD:-change-me-local-only}
@@ -106,6 +108,7 @@ services:
     container_name: qeue-registration-service
     environment:
       REGISTRATION_SERVICE_PORT: 4002
+      SPRING_PROFILES_ACTIVE: local
       REGISTRATION_DB_URL: jdbc:postgresql://postgres:5432/${REGISTRATION_DB_NAME:-qeue_registration}
       REGISTRATION_DB_USERNAME: ${REGISTRATION_DB_USERNAME:-qeue_registration_user}
       REGISTRATION_DB_PASSWORD: ${REGISTRATION_DB_PASSWORD:-change-me-local-only}

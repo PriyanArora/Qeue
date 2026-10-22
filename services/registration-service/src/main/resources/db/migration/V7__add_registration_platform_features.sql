@@ -2,22 +2,6 @@ ALTER TABLE event_inventory ADD COLUMN organizer_id UUID;
 ALTER TABLE event_inventory ADD COLUMN venue_name VARCHAR(160);
 ALTER TABLE event_inventory ADD COLUMN timezone VARCHAR(80);
 
-UPDATE event_inventory
-SET organizer_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1',
-    venue_name = title,
-    timezone = 'UTC'
-WHERE event_id IN (
-    '11111111-1111-1111-1111-111111111001',
-    '11111111-1111-1111-1111-111111111002',
-    '11111111-1111-1111-1111-111111111005'
-);
-
-UPDATE event_inventory
-SET organizer_id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa2',
-    venue_name = title,
-    timezone = 'UTC'
-WHERE event_id = '11111111-1111-1111-1111-111111111004';
-
 ALTER TABLE registrations ADD COLUMN attendee_display_name_snapshot VARCHAR(160);
 ALTER TABLE registrations ADD COLUMN registration_type_id UUID;
 ALTER TABLE registrations ADD COLUMN registration_type_name_snapshot VARCHAR(120);
