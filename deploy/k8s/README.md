@@ -1,13 +1,19 @@
 # Local Kubernetes
 
-Build and load images into kind:
+Runs the stack on kind to check the deployable shape. Daily development uses Compose ([root README](../../README.md)).
+
+Create the secret file first. Kustomize turns it into `qeue-secret`; `local.env` is gitignored.
 
 ```sh
-docker build -t qeue/identity-service:local services/identity-service
-docker build -t qeue/event-service:local services/event-service
-docker build -t qeue/registration-service:local services/registration-service
-docker build -t qeue/notification-worker:local services/notification-worker
-docker build -t qeue/gateway-service:local services/gateway-service
+cp deploy/k8s/overlays/local/local.env.example deploy/k8s/overlays/local/local.env
+```
+
+Fill in fresh values for every key; the two required secrets are described in the [root README](../../README.md#configuration-notes). Then build, load, apply and port-forward:
+
+```sh
+for svc in identity-service event-service registration-service notification-worker gateway-service; do
+  docker build -t qeue/$svc:local services/$svc
+done
 docker build -t qeue/web-client:local web-client
 kind load docker-image qeue/identity-service:local qeue/event-service:local qeue/registration-service:local qeue/notification-worker:local qeue/gateway-service:local qeue/web-client:local
 kubectl apply -k deploy/k8s/overlays/local
@@ -15,4 +21,6 @@ kubectl -n qeue-local get pods
 kubectl -n qeue-local port-forward svc/web-client 3000:80
 ```
 
-Open `http://localhost:3000`.
+Open `http://localhost:3000`. Postgres uses `emptyDir`, so its data is lost when the pod restarts.
+
+Only gateway-service can reach the backend services; a NetworkPolicy denies everything else.
