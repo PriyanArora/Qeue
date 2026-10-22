@@ -311,11 +311,6 @@ public class RegistrationService {
                 .toList();
     }
 
-    @Transactional(readOnly = true)
-    public List<RegistrationOutboxMessage> listPendingOutboxMessages() {
-        return outboxRepository.findByStatusOrderByCreatedAtAsc(OutboxStatus.PENDING);
-    }
-
     private RegistrationTypeInventory resolveRegistrationType(UUID eventId, UUID registrationTypeId) {
         if (registrationTypeId == null) {
             if (typeInventoryRepository.existsByEventIdAndActiveTrue(eventId)) {

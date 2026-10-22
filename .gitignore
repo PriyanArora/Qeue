@@ -42,3 +42,4 @@ tmp/
 *-secret.yaml
 *-secret.yml
 deploy/k8s/**/secrets/
+deploy/k8s/overlays/local/local.env

@@ -23,4 +23,4 @@ kubectl -n qeue-local port-forward svc/web-client 3000:80
 
 Open `http://localhost:3000`. Postgres uses `emptyDir`, so its data is lost when the pod restarts.
 
-Only gateway-service can reach the backend services; a NetworkPolicy denies everything else.
+Backend services are `ClusterIP` only. The `NetworkPolicy` that admits only gateway-service is not written yet ([auth gaps](../../docs/specs/auth.md#gaps-today)).

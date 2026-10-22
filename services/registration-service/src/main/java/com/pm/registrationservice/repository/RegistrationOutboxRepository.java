@@ -9,8 +9,6 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface RegistrationOutboxRepository extends JpaRepository<RegistrationOutboxMessage, UUID> {
-    List<RegistrationOutboxMessage> findByStatusOrderByCreatedAtAsc(OutboxStatus status);
-
     List<RegistrationOutboxMessage> findTop100ByStatusOrderByCreatedAtAsc(OutboxStatus status);
 
     Optional<RegistrationOutboxMessage> findByAggregateIdAndEventType(UUID aggregateId, String eventType);

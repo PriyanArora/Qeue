@@ -5,14 +5,15 @@ import com.pm.notificationworker.model.NotificationStatus;
 import com.pm.notificationworker.model.NotificationType;
 import com.pm.notificationworker.repository.NotificationLogRepository;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Import;
-import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.mail.MailSendException;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
-import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.ObjectMapper;
 
 import java.net.ServerSocket;
@@ -21,17 +22,16 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest
+// A restarted cached context starts the disabled listener; port 1 keeps it off any real local broker.
+@SpringBootTest(properties = "spring.rabbitmq.port=1")
 @Import(TestcontainersConfiguration.class)
-@AutoConfigureMockMvc
+@ExtendWith(OutputCaptureExtension.class)
 class NotificationWorkerIntegrationTests {
 
     @Autowired
@@ -42,9 +42,6 @@ class NotificationWorkerIntegrationTests {
 
     @Autowired
     private ObjectMapper objectMapper;
-
-    @Autowired
-    private MockMvc mockMvc;
 
     @Autowired
     private JavaMailSenderImpl mailSender;
@@ -111,13 +108,10 @@ class NotificationWorkerIntegrationTests {
     }
 
     @Test
-    void internalEndpointListsNotificationLogs() throws Exception {
-        UUID registrationId = UUID.randomUUID();
-        consumer.consumeRegistrationMessage(registrationMessage("RegistrationConfirmed", registrationId));
+    void logsNeverContainTheRecipientEmail(CapturedOutput output) throws Exception {
+        consumer.consumeRegistrationMessage(registrationMessage("RegistrationConfirmed", UUID.randomUUID()));
 
-        mockMvc.perform(get("/api/internal/notifications"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$[*].registrationId").isArray());
+        assertThat(output.getAll()).contains("action=notification_log_only").doesNotContain("attendee@example.com");
     }
 
     @Test

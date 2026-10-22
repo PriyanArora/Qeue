@@ -40,7 +40,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.hamcrest.Matchers.hasItem;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
@@ -149,20 +148,23 @@ class RegistrationControllerIntegrationTests {
         UUID eventId = UUID.randomUUID();
         inventoryRepository.saveAndFlush(inventory(eventId, 2, 0, EventStatus.PUBLISHED));
 
-        mockMvc.perform(post("/api/events/{eventId}/registrations", eventId)
+        String response = mockMvc.perform(post("/api/events/{eventId}/registrations", eventId)
                         .headers(attendeeHeaders(ATTENDEE_ID, ATTENDEE_EMAIL))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(registrationRequest("available-" + eventId)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.eventId").value(eventId.toString()))
-                .andExpect(jsonPath("$.status").value("CONFIRMED"));
+                .andExpect(jsonPath("$.status").value("CONFIRMED"))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        UUID registrationId = UUID.fromString(objectMapper.readTree(response).get("registrationId").asText());
 
         EventInventory updated = inventoryRepository.findById(eventId).orElseThrow();
         assertEquals(1, updated.getConfirmedCount());
 
-        mockMvc.perform(get("/api/internal/outbox/pending"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$[*].eventType", hasItem("RegistrationConfirmed")));
+        assertThat(outboxRepository.findByAggregateIdAndEventType(registrationId, "RegistrationConfirmed")
+                .orElseThrow().getStatus()).isEqualTo(OutboxStatus.PENDING);
     }
 
     @Test
@@ -281,9 +283,8 @@ class RegistrationControllerIntegrationTests {
                 .andExpect(jsonPath("$.status").value("CANCELLED"));
 
         assertEquals(0, inventoryRepository.findById(eventId).orElseThrow().getConfirmedCount());
-        mockMvc.perform(get("/api/internal/outbox/pending"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$[*].eventType", hasItem("RegistrationCancelled")));
+        assertThat(outboxRepository.findByAggregateIdAndEventType(UUID.fromString(registrationId), "RegistrationCancelled")
+                .orElseThrow().getStatus()).isEqualTo(OutboxStatus.PENDING);
     }
 
     @Test

@@ -348,11 +348,6 @@ public class EventService {
         return toSurveyResponse(saved);
     }
 
-    @Transactional(readOnly = true)
-    public List<EventOutboxMessage> listPendingOutboxMessages() {
-        return outboxRepository.findByStatusOrderByCreatedAtAsc(OutboxStatus.PENDING);
-    }
-
     private Event findEvent(UUID eventId) {
         return eventRepository.findById(eventId)
                 .orElseThrow(() -> new EventNotFoundException("Event not found with id " + eventId));

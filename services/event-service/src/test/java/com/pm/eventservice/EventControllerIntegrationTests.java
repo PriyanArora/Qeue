@@ -161,9 +161,8 @@ class EventControllerIntegrationTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[*].title", hasItem(title)));
 
-        mockMvc.perform(get("/api/internal/outbox/pending"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$[*].eventType", hasItem("EventPublished")));
+        assertThat(outboxRepository.findByAggregateIdAndEventType(UUID.fromString(eventId), "EventPublished")
+                .orElseThrow().getStatus()).isEqualTo(OutboxStatus.PENDING);
 
         mockMvc.perform(post("/api/organizer/events/{eventId}/cancel", eventId)
                         .headers(organizerHeaders()))
@@ -174,9 +173,8 @@ class EventControllerIntegrationTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[*].title", not(hasItem(title))));
 
-        mockMvc.perform(get("/api/internal/outbox/pending"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$[*].eventType", hasItem("EventCancelled")));
+        assertThat(outboxRepository.findByAggregateIdAndEventType(UUID.fromString(eventId), "EventCancelled")
+                .orElseThrow().getStatus()).isEqualTo(OutboxStatus.PENDING);
     }
 
     @Test

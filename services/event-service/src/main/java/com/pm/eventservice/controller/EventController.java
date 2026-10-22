@@ -3,7 +3,6 @@ package com.pm.eventservice.controller;
 import com.pm.eventservice.dto.*;
 import com.pm.eventservice.exception.BadRequestException;
 import com.pm.eventservice.exception.ForbiddenException;
-import com.pm.eventservice.model.EventOutboxMessage;
 import com.pm.eventservice.service.EventService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -251,11 +250,6 @@ public class EventController {
                                                           @PathVariable UUID eventId,
                                                           @Valid @RequestBody SurveyRequestDTO request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(eventService.createSurvey(requireOrganizer(userId, role), eventId, request));
-    }
-
-    @GetMapping("/internal/outbox/pending")
-    public List<EventOutboxMessage> listPendingOutboxMessages() {
-        return eventService.listPendingOutboxMessages();
     }
 
     private UUID requireOrganizer(String userId, String role) {

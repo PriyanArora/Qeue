@@ -1,8 +1,7 @@
-@baseUrl = http://localhost:4000
-@organizerId = aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1
+@baseUrl = http://localhost:8080
+@organizerToken = paste-organizer-access-token-from-login-response
 @eventId = 11111111-1111-1111-1111-111111111003
 
 ### Publish draft event
 POST {{baseUrl}}/api/organizer/events/{{eventId}}/publish
-X-User-Id: {{organizerId}}
-X-User-Role: ORGANIZER
+Authorization: Bearer {{organizerToken}}

@@ -3,7 +3,6 @@ package com.pm.registrationservice.controller;
 import com.pm.registrationservice.dto.*;
 import com.pm.registrationservice.exception.BadRequestException;
 import com.pm.registrationservice.exception.ForbiddenException;
-import com.pm.registrationservice.model.RegistrationOutboxMessage;
 import com.pm.registrationservice.service.RegistrationService;
 import jakarta.validation.Valid;
 import org.springframework.http.CacheControl;
@@ -147,11 +146,6 @@ public class RegistrationController {
                                                                  @RequestHeader(name = "X-User-Role", required = false) String role) {
         requireOrganizer(role);
         return registrationService.listSurveyResponses(requireUserId(userId), eventId, surveyId);
-    }
-
-    @GetMapping("/internal/outbox/pending")
-    public List<RegistrationOutboxMessage> listPendingOutboxMessages() {
-        return registrationService.listPendingOutboxMessages();
     }
 
     private UUID requireUserId(String userId) {

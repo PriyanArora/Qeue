@@ -19,7 +19,7 @@ services:
       NOTIFICATION_DB_USERNAME: ${NOTIFICATION_DB_USERNAME:-qeue_notification_user}
       NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:-change-me-local-only}
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - qeue-postgres-data:/var/lib/postgresql/data
       - ./init/postgres:/docker-entrypoint-initdb.d:ro
@@ -37,8 +37,8 @@ services:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USERNAME:-qeue_local}
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-change-me-local-only}
     ports:
-      - "${RABBITMQ_PORT:-5672}:5672"
-      - "${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
+      - "127.0.0.1:${RABBITMQ_PORT:-5672}:5672"
+      - "127.0.0.1:${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
     volumes:
       - qeue-rabbitmq-data:/var/lib/rabbitmq
     healthcheck:
@@ -52,8 +52,8 @@ services:
     image: mailhog/mailhog:v1.0.1
     container_name: qeue-mailhog
     ports:
-      - "${MAILHOG_PORT:-1025}:1025"
-      - "${MAILHOG_UI_PORT:-8025}:8025"
+      - "127.0.0.1:${MAILHOG_PORT:-1025}:1025"
+      - "127.0.0.1:${MAILHOG_UI_PORT:-8025}:8025"
     healthcheck:
       test: ["CMD", "nc", "-z", "localhost", "8025"]
       interval: 10s
@@ -71,10 +71,8 @@ services:
       IDENTITY_DB_URL: jdbc:postgresql://postgres:5432/${IDENTITY_DB_NAME:-qeue_identity}
       IDENTITY_DB_USERNAME: ${IDENTITY_DB_USERNAME:-qeue_identity_user}
       IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD:-change-me-local-only}
-      IDENTITY_JWT_SECRET: ${IDENTITY_JWT_SECRET:-local-dev-secret-at-least-32-bytes-long}
+      IDENTITY_JWT_SECRET: ${IDENTITY_JWT_SECRET:?IDENTITY_JWT_SECRET must be set (openssl rand -base64 48)}
       IDENTITY_JWT_ISSUER: ${IDENTITY_JWT_ISSUER:-qeue-identity}
-    ports:
-      - "${IDENTITY_SERVICE_PORT:-4001}:4001"
     depends_on:
       postgres:
         condition: service_healthy
@@ -94,8 +92,6 @@ services:
       RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-qeue_local}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-change-me-local-only}
       EVENT_OUTBOX_PUBLISHER_ENABLED: "true"
-    ports:
-      - "${EVENT_SERVICE_PORT:-4000}:4000"
     depends_on:
       postgres:
         condition: service_healthy
@@ -119,8 +115,6 @@ services:
       RABBITMQ_LISTENER_ENABLED: "true"
       REGISTRATION_OUTBOX_PUBLISHER_ENABLED: "true"
       REGISTRATION_TICKET_SECRET: ${REGISTRATION_TICKET_SECRET:?REGISTRATION_TICKET_SECRET must be set (openssl rand -base64 48)}
-    ports:
-      - "${REGISTRATION_SERVICE_PORT:-4002}:4002"
     depends_on:
       postgres:
         condition: service_healthy
@@ -144,8 +138,6 @@ services:
       MAILHOG_ENABLED: "true"
       MAILHOG_HOST: mailhog
       MAILHOG_PORT: 1025
-    ports:
-      - "${NOTIFICATION_WORKER_PORT:-4003}:4003"
     depends_on:
       postgres:
         condition: service_healthy
@@ -163,7 +155,7 @@ services:
       IDENTITY_SERVICE_URL: http://identity-service:4001
       EVENT_SERVICE_URL: http://event-service:4000
       REGISTRATION_SERVICE_URL: http://registration-service:4002
-      IDENTITY_JWT_SECRET: ${IDENTITY_JWT_SECRET:-local-dev-secret-at-least-32-bytes-long}
+      IDENTITY_JWT_SECRET: ${IDENTITY_JWT_SECRET:?IDENTITY_JWT_SECRET must be set (openssl rand -base64 48)}
       IDENTITY_JWT_ISSUER: ${IDENTITY_JWT_ISSUER:-qeue-identity}
     ports:
       - "${GATEWAY_PORT:-8080}:8080"

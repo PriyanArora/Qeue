@@ -1,10 +1,9 @@
-@baseUrl = http://localhost:4000
-@organizerId = aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1
+@baseUrl = http://localhost:8080
+@organizerToken = paste-organizer-access-token-from-login-response
 
 ### Reject invalid capacity
 POST {{baseUrl}}/api/organizer/events
-X-User-Id: {{organizerId}}
-X-User-Role: ORGANIZER
+Authorization: Bearer {{organizerToken}}
 Content-Type: application/json
 
 {

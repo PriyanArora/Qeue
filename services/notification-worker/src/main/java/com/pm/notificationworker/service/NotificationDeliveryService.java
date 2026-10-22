@@ -37,11 +37,10 @@ public class NotificationDeliveryService {
         String body = render(template != null ? template.getBodyTemplate() : fallbackBody(type), message);
         if (!properties.isMailhogEnabled()) {
             log.info(
-                    "Notification recorded without SMTP action=notification_log_only type={} registrationId={} eventId={} recipient={}",
+                    "Notification recorded without SMTP action=notification_log_only type={} registrationId={} eventId={}",
                     type,
                     message.registrationId(),
-                    message.eventId(),
-                    message.attendeeEmail()
+                    message.eventId()
             );
             return new NotificationDeliveryResult(NotificationStatus.SKIPPED, subject, body);
         }
@@ -56,11 +55,10 @@ public class NotificationDeliveryService {
             return new NotificationDeliveryResult(NotificationStatus.SENT, subject, body);
         } catch (MailException ex) {
             log.warn(
-                    "Notification delivery failed action=send_mailhog type={} registrationId={} eventId={} recipient={} reason={}",
+                    "Notification delivery failed action=send_mailhog type={} registrationId={} eventId={} reason={}",
                     type,
                     message.registrationId(),
                     message.eventId(),
-                    message.attendeeEmail(),
                     ex.getMessage()
             );
             return new NotificationDeliveryResult(NotificationStatus.FAILED, subject, body);

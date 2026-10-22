@@ -71,6 +71,8 @@ All active runtime code lives under `services/` and `web-client/`.
 | `services/notification-worker` | `4003` | RabbitMQ notification consumer, email rendering, notification logs, and optional SMTP delivery (MailHog locally). |
 | `web-client` | Compose `3000`, Vite `5173` | React and Vite browser UI for public browsing, auth, organizer workflows, attendee registration, tickets, check-in, analytics, and surveys. |
 
+Compose publishes only the gateway (`8080`) and web-client (`3000`); the other ports are container-internal.
+
 ## How It Works
 
 Two flows are worth understanding before reading the code.

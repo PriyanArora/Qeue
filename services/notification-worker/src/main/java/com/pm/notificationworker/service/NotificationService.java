@@ -1,6 +1,5 @@
 package com.pm.notificationworker.service;
 
-import com.pm.notificationworker.dto.NotificationLogResponseDTO;
 import com.pm.notificationworker.exception.NotificationDeliveryFailedException;
 import com.pm.notificationworker.messaging.RegistrationNotificationMessage;
 import com.pm.notificationworker.model.NotificationLog;
@@ -13,7 +12,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
-import java.util.List;
 
 @Service
 public class NotificationService {
@@ -29,7 +27,7 @@ public class NotificationService {
     }
 
     @Transactional(noRollbackFor = NotificationDeliveryFailedException.class)
-    public NotificationLogResponseDTO handleRegistrationMessage(RegistrationNotificationMessage message) {
+    public void handleRegistrationMessage(RegistrationNotificationMessage message) {
         NotificationType notificationType = notificationTypeFor(message.eventType());
         validate(message);
 
@@ -38,23 +36,15 @@ public class NotificationService {
                 .orElseGet(NotificationLog::new);
         if (notificationLog.getStatus() == NotificationStatus.SENT
                 || notificationLog.getStatus() == NotificationStatus.SKIPPED) {
-            return toResponse(notificationLog);
+            return;
         }
-        return deliver(notificationLog, message, notificationType);
-    }
-
-    @Transactional(readOnly = true)
-    public List<NotificationLogResponseDTO> listNotificationLogs() {
-        return notificationLogRepository.findAllByOrderByCreatedAtDesc()
-                .stream()
-                .map(this::toResponse)
-                .toList();
+        deliver(notificationLog, message, notificationType);
     }
 
     // A missing or FAILED row is (re)sent and saved with the new status (NTF-7).
-    private NotificationLogResponseDTO deliver(NotificationLog notificationLog,
-                                               RegistrationNotificationMessage message,
-                                               NotificationType notificationType) {
+    private void deliver(NotificationLog notificationLog,
+                         RegistrationNotificationMessage message,
+                         NotificationType notificationType) {
         NotificationDeliveryResult delivery = deliveryService.deliver(notificationType, message);
 
         notificationLog.setRegistrationId(message.registrationId());
@@ -69,7 +59,7 @@ public class NotificationService {
             notificationLog.setCreatedAt(Instant.now());
         }
 
-        NotificationLog saved = notificationLogRepository.save(notificationLog);
+        notificationLogRepository.save(notificationLog);
         log.info(
                 "Stored notification log action=create_notification_log type={} registrationId={} eventId={} status={}",
                 notificationType,
@@ -81,7 +71,6 @@ public class NotificationService {
         if (delivery.status() == NotificationStatus.FAILED) {
             throw new NotificationDeliveryFailedException("Notification delivery failed for " + message.registrationId());
         }
-        return toResponse(saved);
     }
 
     private NotificationType notificationTypeFor(String eventType) {
@@ -106,20 +95,5 @@ public class NotificationService {
         if (message.attendeeEmail() == null || message.attendeeEmail().isBlank()) {
             throw new IllegalArgumentException("Registration notification requires attendeeEmail");
         }
-    }
-
-    private NotificationLogResponseDTO toResponse(NotificationLog notificationLog) {
-        return new NotificationLogResponseDTO(
-                notificationLog.getId(),
-                notificationLog.getRegistrationId(),
-                notificationLog.getEventId(),
-                notificationLog.getRecipientEmail(),
-                notificationLog.getNotificationType(),
-                notificationLog.getStatus(),
-                notificationLog.getMessageId(),
-                notificationLog.getRenderedSubject(),
-                notificationLog.getRenderedBody(),
-                notificationLog.getCreatedAt()
-        );
     }
 }
