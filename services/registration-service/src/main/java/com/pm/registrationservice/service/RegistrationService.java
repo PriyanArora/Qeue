@@ -71,6 +71,7 @@ public class RegistrationService {
     public RegistrationResponseDTO register(UUID eventId,
                                             UUID attendeeId,
                                             String attendeeEmail,
+                                            String attendeeDisplayName,
                                             RegistrationRequestDTO request) {
         EventInventory inventory = inventoryRepository.findByEventIdForUpdate(eventId)
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Event inventory not found"));
@@ -98,7 +99,7 @@ public class RegistrationService {
         registration.setEventId(eventId);
         registration.setAttendeeId(attendeeId);
         registration.setAttendeeEmail(attendeeEmail);
-        registration.setAttendeeDisplayNameSnapshot(attendeeEmail);
+        registration.setAttendeeDisplayNameSnapshot(attendeeDisplayName);
         registration.setRegistrationTypeId(typeInventory == null ? null : typeInventory.getRegistrationTypeId());
         registration.setRegistrationTypeNameSnapshot(typeInventory == null ? null : typeInventory.getName());
         registration.setStatus(RegistrationStatus.CONFIRMED);

@@ -1,25 +1,35 @@
 import { useState } from 'react';
 import { Plus, Trash2, MessageSquareText, BarChart3, Star } from 'lucide-react';
+import { toast } from 'sonner';
 import { organizerApi, ApiError } from '../../../lib/api';
 import { useApi } from '../../../hooks/useApi';
-import { useToast } from '../../../components/ui/Toast';
-import type {
-  QuestionType,
-  Survey,
-  SurveyQuestionRequest,
-  SurveyStatus,
-} from '../../../lib/types';
-import { questionTypeLabel, surveyStatusMeta, formatDateTime } from '../../../lib/format';
+import type { QuestionType, Survey, SurveyQuestionRequest, SurveyStatus } from '../../../lib/types';
+import { formatDateTime, isKeyOf, questionTypeLabel, surveyStatusMeta } from '../../../lib/format';
 import { useEventContext } from '../EventManageLayout';
-import { Card, SectionHeading } from '../../../components/ui/Card';
-import { Button } from '../../../components/ui/Button';
-import { StatusBadge } from '../../../components/ui/Badge';
-import { Modal } from '../../../components/ui/Modal';
-import { Field, Input, Select } from '../../../components/ui/Field';
-import { LoadingBlock, ErrorState, EmptyState } from '../../../components/ui/States';
+import { PageLoading } from '../../../components/layout/Page';
+import { Alert, AlertAction, AlertTitle } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
+import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@/components/ui/item';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { Spinner } from '@/components/ui/spinner';
 
 const QUESTION_TYPES: QuestionType[] = ['TEXT', 'LONG_TEXT', 'YES_NO', 'RATING_1_TO_5'];
 const SURVEY_STATUSES: SurveyStatus[] = ['DRAFT', 'ACTIVE', 'CLOSED'];
+const RATING_MAX = 5;
 
 export function SurveysTab() {
   const { event } = useEventContext();
@@ -27,55 +37,76 @@ export function SurveysTab() {
   const [creating, setCreating] = useState(false);
   const [responsesFor, setResponsesFor] = useState<Survey | null>(null);
 
+  const surveys = data ?? [];
+
   return (
-    <div>
-      <SectionHeading
-        title="Surveys"
-        description="Collect post-event feedback. Only one survey should be ACTIVE at a time for the public page."
-        action={<Button size="sm" onClick={() => setCreating(true)} leftIcon={<Plus className="h-4 w-4" />}>Create survey</Button>}
-      />
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h2 className="text-lg font-semibold tracking-tight">Surveys</h2>
+          <p className="text-sm text-muted-foreground">
+            Collect post-event feedback. Only one survey should be ACTIVE at a time for the public page.
+          </p>
+        </div>
+        <Button size="sm" onClick={() => setCreating(true)}>
+          <Plus />
+          Create survey
+        </Button>
+      </div>
 
       {loading ? (
-        <LoadingBlock />
+        <PageLoading />
       ) : error ? (
-        <ErrorState message={error} onRetry={reload} />
-      ) : (data ?? []).length === 0 ? (
-        <EmptyState
-          icon={<MessageSquareText className="h-6 w-6" />}
-          title="No surveys yet"
-          description="Create a survey to gather feedback after your event."
-          action={<Button size="sm" onClick={() => setCreating(true)}>Create your first survey</Button>}
-        />
+        <Alert variant="destructive">
+          <AlertTitle>{error}</AlertTitle>
+          <AlertAction>
+            <Button size="xs" variant="outline" onClick={reload}>Retry</Button>
+          </AlertAction>
+        </Alert>
+      ) : surveys.length === 0 ? (
+        <Empty>
+          <EmptyHeader>
+            <EmptyMedia variant="icon"><MessageSquareText /></EmptyMedia>
+            <EmptyTitle>No surveys yet</EmptyTitle>
+            <EmptyDescription>Create a survey to gather feedback after your event.</EmptyDescription>
+          </EmptyHeader>
+          <EmptyContent>
+            <Button size="sm" onClick={() => setCreating(true)}>Create your first survey</Button>
+          </EmptyContent>
+        </Empty>
       ) : (
-        <div className="space-y-3">
-          {(data ?? []).map((s) => (
-            <Card key={s.id} className="flex flex-col gap-3 p-5 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <div className="flex items-center gap-2">
-                  <p className="font-semibold text-ink">{s.title}</p>
-                  <StatusBadge meta={surveyStatusMeta[s.status]} />
-                </div>
-                <p className="mt-1 text-[13px] text-zinc-500">{s.questions.length} question(s)</p>
-              </div>
-              <Button size="sm" variant="outline" onClick={() => setResponsesFor(s)} leftIcon={<BarChart3 className="h-4 w-4" />}>
-                View responses
-              </Button>
-            </Card>
+        <ItemGroup className="gap-3">
+          {surveys.map((s) => (
+            <Item key={s.id} variant="outline">
+              <ItemContent>
+                <ItemTitle>
+                  {s.title}
+                  <Badge variant={surveyStatusMeta[s.status].variant}>{surveyStatusMeta[s.status].label}</Badge>
+                </ItemTitle>
+                <ItemDescription>{s.questions.length} question(s)</ItemDescription>
+              </ItemContent>
+              <ItemActions>
+                <Button size="sm" variant="outline" onClick={() => setResponsesFor(s)}>
+                  <BarChart3 />
+                  View responses
+                </Button>
+              </ItemActions>
+            </Item>
           ))}
-        </div>
+        </ItemGroup>
       )}
 
-      {creating && (
-        <CreateSurveyModal eventId={event.id} onClose={() => setCreating(false)} onSaved={reload} />
-      )}
-      {responsesFor && (
-        <ResponsesModal eventId={event.id} survey={responsesFor} onClose={() => setResponsesFor(null)} />
-      )}
+      {creating ? (
+        <CreateSurveyDialog eventId={event.id} onClose={() => setCreating(false)} onSaved={reload} />
+      ) : null}
+      {responsesFor ? (
+        <ResponsesDialog eventId={event.id} survey={responsesFor} onClose={() => setResponsesFor(null)} />
+      ) : null}
     </div>
   );
 }
 
-function CreateSurveyModal({
+function CreateSurveyDialog({
   eventId,
   onClose,
   onSaved,
@@ -84,7 +115,6 @@ function CreateSurveyModal({
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const toast = useToast();
   const [title, setTitle] = useState('');
   const [status, setStatus] = useState<SurveyStatus>('DRAFT');
   const [questions, setQuestions] = useState<SurveyQuestionRequest[]>([
@@ -121,73 +151,103 @@ function CreateSurveyModal({
   };
 
   return (
-    <Modal
-      open
-      onClose={onClose}
-      size="lg"
-      title="Create survey"
-      description="Build a post-event feedback form."
-      footer={
-        <>
-          <Button variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button>
-          <Button onClick={save} loading={busy}>Create survey</Button>
-        </>
-      }
-    >
-      <div className="space-y-5">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-[1fr_180px]">
-          <Field label="Survey title" required>
-            <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Post-event feedback" />
-          </Field>
-          <Field label="Status">
-            <Select value={status} onChange={(e) => setStatus(e.target.value as SurveyStatus)}>
-              {SURVEY_STATUSES.map((s) => (
-                <option key={s} value={s}>{s.charAt(0) + s.slice(1).toLowerCase()}</option>
-              ))}
-            </Select>
-          </Field>
-        </div>
+    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
+        <DialogHeader>
+          <DialogTitle>Create survey</DialogTitle>
+          <DialogDescription>Build a post-event feedback form.</DialogDescription>
+        </DialogHeader>
 
-        <div>
-          <div className="mb-2 flex items-center justify-between">
-            <p className="text-[13px] font-medium text-zinc-700">Questions</p>
-            <Button size="sm" variant="ghost" onClick={addQuestion} leftIcon={<Plus className="h-4 w-4" />}>Add question</Button>
+        <FieldGroup>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-[1fr_180px]">
+            <Field>
+              <FieldLabel htmlFor="survey-title">Survey title</FieldLabel>
+              <Input
+                id="survey-title"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="Post-event feedback"
+                required
+              />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="survey-status">Status</FieldLabel>
+              <NativeSelect
+                id="survey-status"
+                className="w-full"
+                value={status}
+                onChange={(e) => isKeyOf(surveyStatusMeta, e.target.value) && setStatus(e.target.value)}
+              >
+                {SURVEY_STATUSES.map((s) => (
+                  <NativeSelectOption key={s} value={s}>{surveyStatusMeta[s].label}</NativeSelectOption>
+                ))}
+              </NativeSelect>
+            </Field>
           </div>
+
           <div className="space-y-3">
+            <div className="flex items-center justify-between">
+              <p className="text-sm font-medium">Questions</p>
+              <Button size="sm" variant="ghost" onClick={addQuestion}>
+                <Plus />
+                Add question
+              </Button>
+            </div>
             {questions.map((q, i) => (
-              <div key={i} className="rounded-lg border border-zinc-200 p-3.5">
-                <div className="flex items-start gap-2">
-                  <span className="mt-2.5 text-[13px] font-semibold text-zinc-400">{i + 1}</span>
-                  <div className="flex-1 space-y-3">
-                    <Input value={q.questionText} onChange={(e) => update(i, { questionText: e.target.value })} placeholder="How would you rate the event?" />
-                    <div className="flex flex-wrap items-center gap-3">
-                      <Select value={q.questionType} onChange={(e) => update(i, { questionType: e.target.value as QuestionType })} className="w-auto">
-                        {QUESTION_TYPES.map((t) => (
-                          <option key={t} value={t}>{questionTypeLabel[t]}</option>
-                        ))}
-                      </Select>
-                      <label className="flex items-center gap-2 text-[13px] text-zinc-600">
-                        <input type="checkbox" checked={q.required} onChange={(e) => update(i, { required: e.target.checked })} className="h-4 w-4 rounded border-zinc-300 text-accent focus:ring-accent" />
-                        Required
-                      </label>
-                    </div>
+              <Item key={i} variant="outline" className="items-start">
+                <span className="pt-1.5 text-sm font-semibold text-muted-foreground">{i + 1}</span>
+                <ItemContent className="gap-3">
+                  <Input
+                    value={q.questionText}
+                    onChange={(e) => update(i, { questionText: e.target.value })}
+                    placeholder="How would you rate the event?"
+                    aria-label={`Question ${i + 1}`}
+                  />
+                  <div className="flex flex-wrap items-center gap-4">
+                    <NativeSelect
+                      aria-label={`Question ${i + 1} type`}
+                      value={q.questionType}
+                      onChange={(e) => isKeyOf(questionTypeLabel, e.target.value) && update(i, { questionType: e.target.value })}
+                    >
+                      {QUESTION_TYPES.map((t) => (
+                        <NativeSelectOption key={t} value={t}>{questionTypeLabel[t]}</NativeSelectOption>
+                      ))}
+                    </NativeSelect>
+                    <Field orientation="horizontal" className="w-auto">
+                      <Checkbox
+                        id={`question-${i}-required`}
+                        checked={q.required}
+                        onCheckedChange={(checked) => update(i, { required: checked })}
+                      />
+                      <FieldLabel htmlFor={`question-${i}-required`}>Required</FieldLabel>
+                    </Field>
                   </div>
-                  {questions.length > 1 && (
-                    <button onClick={() => removeQuestion(i)} className="mt-1 rounded-lg p-2 text-zinc-400 hover:bg-red-50 hover:text-red-700" aria-label="Remove question">
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  )}
-                </div>
-              </div>
+                </ItemContent>
+                {questions.length > 1 ? (
+                  <ItemActions>
+                    <Button size="icon-sm" variant="ghost" onClick={() => removeQuestion(i)} aria-label={`Remove question ${i + 1}`}>
+                      <Trash2 />
+                    </Button>
+                  </ItemActions>
+                ) : null}
+              </Item>
             ))}
           </div>
-        </div>
-      </div>
-    </Modal>
+        </FieldGroup>
+
+        <DialogFooter>
+          <DialogClose render={<Button variant="ghost" disabled={busy} />}>Cancel</DialogClose>
+          <Button onClick={save} disabled={busy}>
+            {busy ? <Spinner aria-hidden /> : null}
+            Create survey
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 
-function ResponsesModal({
+function ResponsesDialog({
   eventId,
   survey,
   onClose,
@@ -200,43 +260,64 @@ function ResponsesModal({
     (s) => organizerApi.surveyResponses(eventId, survey.id, s),
     [eventId, survey.id],
   );
-  const questionText = (id: string) => survey.questions.find((q) => q.id === id)?.questionText ?? 'Question';
-  const questionType = (id: string) => survey.questions.find((q) => q.id === id)?.questionType;
+  const questionById = (id: string) => survey.questions.find((q) => q.id === id);
+  const submissions = data ?? [];
 
   return (
-    <Modal open onClose={onClose} size="lg" title={survey.title} description={`${data?.length ?? 0} response(s)`}>
-      {loading ? (
-        <LoadingBlock />
-      ) : error ? (
-        <ErrorState message={error} onRetry={reload} />
-      ) : (data ?? []).length === 0 ? (
-        <EmptyState icon={<MessageSquareText className="h-6 w-6" />} title="No responses yet" description="Responses will appear here once attendees submit the survey." />
-      ) : (
-        <div className="space-y-4">
-          {(data ?? []).map((sub) => (
-            <div key={sub.submissionId} className="rounded-lg border border-zinc-200 bg-zinc-50/60 p-4">
-              <p className="mb-2.5 text-[12px] text-zinc-400">Submitted {formatDateTime(sub.submittedAt)}</p>
-              <ul className="space-y-2.5">
-                {sub.answers.map((a, i) => (
-                  <li key={i}>
-                    <p className="text-[12px] font-medium text-zinc-500">{questionText(a.questionId)}</p>
-                    {questionType(a.questionId) === 'RATING_1_TO_5' && a.ratingValue != null ? (
-                      <span className="mt-0.5 inline-flex items-center gap-1 text-sm text-zinc-800">
-                        {Array.from({ length: 5 }).map((_, n) => (
-                          <Star key={n} className={`h-4 w-4 ${n < (a.ratingValue ?? 0) ? 'fill-accent text-accent' : 'fill-transparent text-zinc-300'}`} />
-                        ))}
-                        <span className="ml-1 text-zinc-500">{a.ratingValue}/5</span>
-                      </span>
-                    ) : (
-                      <p className="mt-0.5 text-sm text-zinc-800">{a.answerText || '-'}</p>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
-        </div>
-      )}
-    </Modal>
+    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
+        <DialogHeader>
+          <DialogTitle>{survey.title}</DialogTitle>
+          <DialogDescription>{submissions.length} response(s)</DialogDescription>
+        </DialogHeader>
+        {loading ? (
+          <PageLoading />
+        ) : error ? (
+          <Alert variant="destructive">
+            <AlertTitle>{error}</AlertTitle>
+            <AlertAction>
+              <Button size="xs" variant="outline" onClick={reload}>Retry</Button>
+            </AlertAction>
+          </Alert>
+        ) : submissions.length === 0 ? (
+          <Empty>
+            <EmptyHeader>
+              <EmptyMedia variant="icon"><MessageSquareText /></EmptyMedia>
+              <EmptyTitle>No responses yet</EmptyTitle>
+              <EmptyDescription>Responses will appear here once attendees submit the survey.</EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+        ) : (
+          <ItemGroup className="gap-3">
+            {submissions.map((sub) => (
+              <Item key={sub.submissionId} variant="muted" className="flex-col items-stretch">
+                <ItemDescription>Submitted {formatDateTime(sub.submittedAt)}</ItemDescription>
+                <ul className="space-y-2.5">
+                  {sub.answers.map((a, i) => {
+                    const question = questionById(a.questionId);
+                    const rating = a.ratingValue;
+                    return (
+                      <li key={i}>
+                        <p className="text-xs font-medium text-muted-foreground">{question?.questionText ?? 'Question'}</p>
+                        {question?.questionType === 'RATING_1_TO_5' && rating != null ? (
+                          <span className="mt-0.5 inline-flex items-center gap-1 text-sm" aria-label={`${rating} out of ${RATING_MAX}`}>
+                            {Array.from({ length: RATING_MAX }, (_, n) => (
+                              <Star key={n} className={n < rating ? 'size-4 fill-primary text-primary' : 'size-4 text-muted-foreground'} />
+                            ))}
+                            <span className="ml-1 text-muted-foreground">{rating}/{RATING_MAX}</span>
+                          </span>
+                        ) : (
+                          <p className="mt-0.5 text-sm">{a.answerText || '-'}</p>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </Item>
+            ))}
+          </ItemGroup>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }

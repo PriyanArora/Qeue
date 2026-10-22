@@ -77,6 +77,7 @@ export interface components {
             role: "ORGANIZER" | "ATTENDEE";
             /** @example Bearer */
             tokenType: string;
+            /** @description HS256 JWT with claims iss, sub (userId), email, name (displayName), role, iat, exp. */
             accessToken: string;
             /** Format: date-time */
             expiresAt: string;
@@ -1638,6 +1639,7 @@ export interface components {
             attendeeId: string;
             /** Format: email */
             attendeeEmail: string;
+            /** @description The attendee's display name at the time of registration. */
             attendeeDisplayNameSnapshot: string;
             /** Format: uuid */
             registrationTypeId?: string | null;

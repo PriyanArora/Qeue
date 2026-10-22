@@ -33,7 +33,8 @@ public class SecurityConfig {
                 .build();
         decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
                 JwtValidators.createDefaultWithIssuer(jwt.issuer()),
-                new JwtClaimValidator<Object>("role", role -> "ORGANIZER".equals(role) || "ATTENDEE".equals(role))));
+                new JwtClaimValidator<Object>("role", role -> "ORGANIZER".equals(role) || "ATTENDEE".equals(role)),
+                new JwtClaimValidator<Object>("name", name -> name instanceof String value && !value.isBlank())));
         return decoder;
     }
 

@@ -10,6 +10,8 @@ import org.springframework.web.method.support.ModelAndViewContainer;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
 
@@ -36,12 +38,14 @@ public class CurrentUserResolver implements HandlerMethodArgumentResolver, WebMv
                                        WebDataBinderFactory binderFactory) {
         String id = request.getHeader("X-User-Id");
         String email = request.getHeader("X-User-Email");
+        String name = request.getHeader("X-User-Name");
         String role = request.getHeader("X-User-Role");
-        if (!StringUtils.hasText(id) || !StringUtils.hasText(email) || !StringUtils.hasText(role)) {
+        if (!StringUtils.hasText(id) || !StringUtils.hasText(email) || !StringUtils.hasText(name) || !StringUtils.hasText(role)) {
             throw new ResponseStatusException(UNAUTHORIZED, "Sign-in is required");
         }
         try {
-            return new CurrentUser(UUID.fromString(id), email, role);
+            // The gateway URL-encodes the name (AUTH-7).
+            return new CurrentUser(UUID.fromString(id), email, URLDecoder.decode(name, StandardCharsets.UTF_8), role);
         } catch (IllegalArgumentException ex) {
             throw new ResponseStatusException(UNAUTHORIZED, "Sign-in is required");
         }

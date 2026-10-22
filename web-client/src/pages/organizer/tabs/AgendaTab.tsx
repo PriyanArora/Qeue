@@ -1,25 +1,46 @@
 import { useState } from 'react';
-import { Plus, Pencil, Trash2, MapPin, Clock } from 'lucide-react';
+import { toast } from 'sonner';
+import { Clock, MapPin, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemMedia,
+  ItemTitle,
+} from '@/components/ui/item';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { Spinner } from '@/components/ui/spinner';
+import { Textarea } from '@/components/ui/textarea';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { organizerApi, ApiError } from '../../../lib/api';
 import { useApi } from '../../../hooks/useApi';
-import { useToast } from '../../../components/ui/Toast';
-import type {
-  EventStatus,
-  Session,
-  SessionRequest,
-  Speaker,
-  SpeakerRequest,
-} from '../../../lib/types';
-import { fromLocalInputValue, toLocalInputValue, formatTime, formatDate } from '../../../lib/format';
+import type { EventStatus, Session, SessionRequest, Speaker, SpeakerRequest } from '../../../lib/types';
+import {
+  eventStatusMeta,
+  formatDate,
+  formatTime,
+  fromZonedInputValue,
+  initials,
+  isKeyOf,
+  toZonedInputValue,
+} from '../../../lib/format';
 import { useEventContext } from '../EventManageLayout';
-import { Card, SectionHeading } from '../../../components/ui/Card';
-import { Button } from '../../../components/ui/Button';
-import { Badge } from '../../../components/ui/Badge';
-import { Modal } from '../../../components/ui/Modal';
-import { Field, Input, Select, Textarea } from '../../../components/ui/Field';
-import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
-import { LoadingBlock, ErrorState, EmptyState } from '../../../components/ui/States';
-import { SpeakerCard } from '../../../components/events/SpeakerCard';
+import { ConfirmDialog } from '../../../components/organizer/ConfirmDialog';
+import { ResourceSection } from '../../../components/organizer/ResourceSection';
 
 const SESSION_STATUSES: EventStatus[] = ['DRAFT', 'PUBLISHED', 'CANCELLED'];
 
@@ -29,9 +50,14 @@ export function AgendaTab() {
   const sessionsState = useApi((s) => organizerApi.sessions(event.id, s), [event.id]);
 
   return (
-    <div className="space-y-12">
+    <div className="flex flex-col gap-12">
       <SpeakersSection eventId={event.id} state={speakersState} onChange={() => sessionsState.reload()} />
-      <SessionsSection eventId={event.id} timezone={event.timezone} state={sessionsState} speakers={speakersState.data ?? []} />
+      <SessionsSection
+        eventId={event.id}
+        timezone={event.timezone}
+        state={sessionsState}
+        speakers={speakersState.data ?? []}
+      />
     </div>
   );
 }
@@ -46,7 +72,6 @@ function SpeakersSection({
   state: ReturnType<typeof useApi<Speaker[]>>;
   onChange: () => void;
 }) {
-  const toast = useToast();
   const { data, loading, error, reload } = state;
   const [editing, setEditing] = useState<Speaker | null>(null);
   const [creating, setCreating] = useState(false);
@@ -65,44 +90,67 @@ function SpeakersSection({
   };
 
   return (
-    <section>
-      <SectionHeading
-        title="Speakers"
-        description="Add the people presenting at your event, then assign them to sessions."
-        action={<Button size="sm" onClick={() => setCreating(true)} leftIcon={<Plus className="h-4 w-4" />}>Add speaker</Button>}
-      />
-      {loading ? (
-        <LoadingBlock />
-      ) : error ? (
-        <ErrorState message={error} onRetry={reload} />
-      ) : (data ?? []).length === 0 ? (
-        <EmptyState title="No speakers yet" description="Add speakers to feature them on the public event page." action={<Button size="sm" onClick={() => setCreating(true)}>Add your first speaker</Button>} />
-      ) : (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {(data ?? []).map((sp) => (
-            <div key={sp.id} className="group relative">
-              <SpeakerCard speaker={sp} />
-              <div className="absolute right-3 top-3 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
-                <button onClick={() => setEditing(sp)} className="rounded-lg bg-surface p-1.5 text-zinc-400 shadow-sm hover:text-ink" aria-label="Edit">
-                  <Pencil className="h-3.5 w-3.5" />
-                </button>
-                <button onClick={() => setRemoving(sp)} className="rounded-lg bg-surface p-1.5 text-zinc-400 shadow-sm hover:text-red-700" aria-label="Remove">
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
+    <ResourceSection
+      title="Speakers"
+      description="Add the people presenting at your event, then assign them to sessions."
+      action={
+        <Button size="sm" onClick={() => setCreating(true)}>
+          <Plus />
+          Add speaker
+        </Button>
+      }
+      loading={loading}
+      error={error}
+      onRetry={reload}
+      isEmpty={(data ?? []).length === 0}
+      emptyTitle="No speakers yet"
+      emptyDescription="Add speakers to feature them on the public event page."
+      emptyAction={
+        <Button size="sm" onClick={() => setCreating(true)}>
+          Add your first speaker
+        </Button>
+      }
+    >
+      <ItemGroup className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        {(data ?? []).map((sp) => (
+          <Item key={sp.id} variant="outline" className="items-start">
+            <ItemMedia>
+              <Avatar size="lg">
+                {sp.photoUrl ? <AvatarImage src={sp.photoUrl} alt="" /> : null}
+                <AvatarFallback>{initials(sp.name)}</AvatarFallback>
+              </Avatar>
+            </ItemMedia>
+            <ItemContent>
+              <ItemTitle>{sp.name}</ItemTitle>
+              <ItemDescription>{[sp.title, sp.organization].filter(Boolean).join(' · ')}</ItemDescription>
+              {sp.bio ? <ItemDescription className="line-clamp-2">{sp.bio}</ItemDescription> : null}
+            </ItemContent>
+            <ItemActions>
+              <Button variant="ghost" size="icon-sm" aria-label={`Edit ${sp.name}`} onClick={() => setEditing(sp)}>
+                <Pencil />
+              </Button>
+              <Button variant="ghost" size="icon-sm" aria-label={`Remove ${sp.name}`} onClick={() => setRemoving(sp)}>
+                <Trash2 />
+              </Button>
+            </ItemActions>
+          </Item>
+        ))}
+      </ItemGroup>
 
-      {(creating || editing) && (
-        <SpeakerModal
+      {creating || editing ? (
+        <SpeakerDialog
           eventId={eventId}
           existing={editing}
-          onClose={() => { setCreating(false); setEditing(null); }}
-          onSaved={() => { reload(); onChange(); }}
+          onClose={() => {
+            setCreating(false);
+            setEditing(null);
+          }}
+          onSaved={() => {
+            reload();
+            onChange();
+          }}
         />
-      )}
+      ) : null}
       <ConfirmDialog
         open={!!removing}
         onClose={() => setRemoving(null)}
@@ -112,11 +160,11 @@ function SpeakersSection({
         confirmLabel="Remove speaker"
         destructive
       />
-    </section>
+    </ResourceSection>
   );
 }
 
-function SpeakerModal({
+function SpeakerDialog({
   eventId,
   existing,
   onClose,
@@ -127,7 +175,6 @@ function SpeakerModal({
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const toast = useToast();
   const [form, setForm] = useState<SpeakerRequest>({
     name: existing?.name ?? '',
     title: existing?.title ?? '',
@@ -158,37 +205,74 @@ function SpeakerModal({
   };
 
   return (
-    <Modal
-      open
-      onClose={onClose}
-      title={existing ? 'Edit speaker' : 'New speaker'}
-      footer={
-        <>
-          <Button variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button>
-          <Button onClick={save} loading={busy}>{existing ? 'Save' : 'Add speaker'}</Button>
-        </>
-      }
-    >
-      <div className="space-y-4">
-        <Field label="Name" required>
-          <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Ada Lovelace" />
-        </Field>
-        <div className="grid grid-cols-2 gap-4">
-          <Field label="Title">
-            <Input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="Principal Engineer" />
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{existing ? 'Edit speaker' : 'New speaker'}</DialogTitle>
+        </DialogHeader>
+        <FieldGroup>
+          <Field>
+            <FieldLabel htmlFor="speaker-name">Name</FieldLabel>
+            <Input
+              id="speaker-name"
+              value={form.name}
+              onChange={(e) => setForm({ ...form, name: e.target.value })}
+              placeholder="Ada Lovelace"
+              required
+            />
           </Field>
-          <Field label="Organization">
-            <Input value={form.organization} onChange={(e) => setForm({ ...form, organization: e.target.value })} placeholder="Qeue" />
+          <div className="grid grid-cols-2 gap-4">
+            <Field>
+              <FieldLabel htmlFor="speaker-title">Title</FieldLabel>
+              <Input
+                id="speaker-title"
+                value={form.title}
+                onChange={(e) => setForm({ ...form, title: e.target.value })}
+                placeholder="Principal Engineer"
+              />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="speaker-org">Organization</FieldLabel>
+              <Input
+                id="speaker-org"
+                value={form.organization}
+                onChange={(e) => setForm({ ...form, organization: e.target.value })}
+                placeholder="Qeue"
+              />
+            </Field>
+          </div>
+          <Field>
+            <FieldLabel htmlFor="speaker-photo">Photo URL</FieldLabel>
+            <Input
+              id="speaker-photo"
+              value={form.photoUrl ?? ''}
+              onChange={(e) => setForm({ ...form, photoUrl: e.target.value })}
+              placeholder="https://…"
+            />
+            <FieldDescription>Optional. Initials are shown if blank.</FieldDescription>
           </Field>
-        </div>
-        <Field label="Photo URL" hint="Optional. Initials are shown if blank.">
-          <Input value={form.photoUrl ?? ''} onChange={(e) => setForm({ ...form, photoUrl: e.target.value })} placeholder="https://…" />
-        </Field>
-        <Field label="Bio">
-          <Textarea rows={3} value={form.bio} onChange={(e) => setForm({ ...form, bio: e.target.value })} placeholder="A short bio…" />
-        </Field>
-      </div>
-    </Modal>
+          <Field>
+            <FieldLabel htmlFor="speaker-bio">Bio</FieldLabel>
+            <Textarea
+              id="speaker-bio"
+              rows={3}
+              value={form.bio}
+              onChange={(e) => setForm({ ...form, bio: e.target.value })}
+              placeholder="A short bio…"
+            />
+          </Field>
+        </FieldGroup>
+        <DialogFooter>
+          <Button variant="ghost" onClick={onClose} disabled={busy}>
+            Cancel
+          </Button>
+          <Button onClick={save} disabled={busy}>
+            {busy ? <Spinner aria-hidden /> : null}
+            {existing ? 'Save' : 'Add speaker'}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -204,7 +288,6 @@ function SessionsSection({
   state: ReturnType<typeof useApi<Session[]>>;
   speakers: Speaker[];
 }) {
-  const toast = useToast();
   const { data, loading, error, reload } = state;
   const [editing, setEditing] = useState<Session | null>(null);
   const [creating, setCreating] = useState(false);
@@ -224,69 +307,80 @@ function SessionsSection({
   };
 
   return (
-    <section>
-      <SectionHeading
-        title="Sessions"
-        description="Build your agenda. Only published sessions show on the public page."
-        action={<Button size="sm" onClick={() => setCreating(true)} leftIcon={<Plus className="h-4 w-4" />}>Add session</Button>}
-      />
-      {loading ? (
-        <LoadingBlock />
-      ) : error ? (
-        <ErrorState message={error} onRetry={reload} />
-      ) : list.length === 0 ? (
-        <EmptyState title="No sessions yet" description="Add talks, workshops, and breaks to build your agenda." action={<Button size="sm" onClick={() => setCreating(true)}>Add your first session</Button>} />
-      ) : (
-        <div className="space-y-2.5">
-          {list.map((s) => (
-            <Card key={s.id} className="flex items-start justify-between gap-4 p-4">
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <p className="font-medium text-ink">{s.title}</p>
-                  <Badge className={s.status === 'PUBLISHED' ? 'border-emerald-300 bg-emerald-50 text-emerald-800' : s.status === 'DRAFT' ? 'border-amber-300 bg-amber-50 text-amber-800' : 'border-red-300 bg-red-50 text-red-800'}>
-                    {s.status.charAt(0) + s.status.slice(1).toLowerCase()}
-                  </Badge>
-                </div>
-                <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-zinc-500">
+    <ResourceSection
+      title="Sessions"
+      description="Build your agenda. Only published sessions show on the public page."
+      action={
+        <Button size="sm" onClick={() => setCreating(true)}>
+          <Plus />
+          Add session
+        </Button>
+      }
+      loading={loading}
+      error={error}
+      onRetry={reload}
+      isEmpty={list.length === 0}
+      emptyTitle="No sessions yet"
+      emptyDescription="Add talks, workshops, and breaks to build your agenda."
+      emptyAction={
+        <Button size="sm" onClick={() => setCreating(true)}>
+          Add your first session
+        </Button>
+      }
+    >
+      <ItemGroup className="gap-2">
+        {list.map((s) => {
+          const status = eventStatusMeta[s.status];
+          return (
+            <Item key={s.id} variant="outline" className="items-start">
+              <ItemContent>
+                <ItemTitle>
+                  {s.title}
+                  <Badge variant={status.variant}>{status.label}</Badge>
+                </ItemTitle>
+                <ItemDescription className="flex flex-wrap items-center gap-x-4 gap-y-1">
                   <span className="inline-flex items-center gap-1.5">
-                    <Clock className="h-3.5 w-3.5 text-zinc-400" />
+                    <Clock className="size-3.5" />
                     {formatDate(s.startsAt, timezone)} · {formatTime(s.startsAt, timezone)}–{formatTime(s.endsAt, timezone)}
                   </span>
-                  {s.roomName && (
+                  {s.roomName ? (
                     <span className="inline-flex items-center gap-1.5">
-                      <MapPin className="h-3.5 w-3.5 text-zinc-400" />{s.roomName}
+                      <MapPin className="size-3.5" />
+                      {s.roomName}
                     </span>
-                  )}
+                  ) : null}
                   <span>Cap. {s.capacity}</span>
-                </div>
-                {s.speakers && s.speakers.length > 0 && (
-                  <p className="mt-1.5 text-[12px] text-zinc-500">
-                    Speakers: {s.speakers.map((sp) => sp.name).join(', ')}
-                  </p>
-                )}
-              </div>
-              <div className="flex shrink-0 items-center gap-1">
-                <button onClick={() => setEditing(s)} className="rounded-lg p-2 text-zinc-400 hover:bg-zinc-100 hover:text-ink" aria-label="Edit">
-                  <Pencil className="h-4 w-4" />
-                </button>
-                <button onClick={() => setRemoving(s)} className="rounded-lg p-2 text-zinc-400 hover:bg-red-50 hover:text-red-700" aria-label="Remove">
-                  <Trash2 className="h-4 w-4" />
-                </button>
-              </div>
-            </Card>
-          ))}
-        </div>
-      )}
+                </ItemDescription>
+                {s.speakers && s.speakers.length > 0 ? (
+                  <ItemDescription>Speakers: {s.speakers.map((sp) => sp.name).join(', ')}</ItemDescription>
+                ) : null}
+              </ItemContent>
+              <ItemActions>
+                <Button variant="ghost" size="icon-sm" aria-label={`Edit ${s.title}`} onClick={() => setEditing(s)}>
+                  <Pencil />
+                </Button>
+                <Button variant="ghost" size="icon-sm" aria-label={`Remove ${s.title}`} onClick={() => setRemoving(s)}>
+                  <Trash2 />
+                </Button>
+              </ItemActions>
+            </Item>
+          );
+        })}
+      </ItemGroup>
 
-      {(creating || editing) && (
-        <SessionModal
+      {creating || editing ? (
+        <SessionDialog
           eventId={eventId}
+          timezone={timezone}
           existing={editing}
           speakers={speakers}
-          onClose={() => { setCreating(false); setEditing(null); }}
+          onClose={() => {
+            setCreating(false);
+            setEditing(null);
+          }}
           onSaved={reload}
         />
-      )}
+      ) : null}
       <ConfirmDialog
         open={!!removing}
         onClose={() => setRemoving(null)}
@@ -296,41 +390,36 @@ function SessionsSection({
         confirmLabel="Remove session"
         destructive
       />
-    </section>
+    </ResourceSection>
   );
 }
 
-function SessionModal({
+function SessionDialog({
   eventId,
+  timezone,
   existing,
   speakers,
   onClose,
   onSaved,
 }: {
   eventId: string;
+  timezone: string;
   existing: Session | null;
   speakers: Speaker[];
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const toast = useToast();
   const [form, setForm] = useState({
     title: existing?.title ?? '',
     description: existing?.description ?? '',
-    startsAt: toLocalInputValue(existing?.startsAt),
-    endsAt: toLocalInputValue(existing?.endsAt),
+    startsAt: toZonedInputValue(existing?.startsAt, timezone),
+    endsAt: toZonedInputValue(existing?.endsAt, timezone),
     roomName: existing?.roomName ?? '',
     capacity: existing?.capacity ?? 50,
-    status: existing?.status ?? ('DRAFT' as EventStatus),
+    status: existing?.status ?? 'DRAFT',
     speakerIds: existing?.speakers?.map((s) => s.id) ?? [],
   });
   const [busy, setBusy] = useState(false);
-
-  const toggleSpeaker = (id: string) =>
-    setForm((p) => ({
-      ...p,
-      speakerIds: p.speakerIds.includes(id) ? p.speakerIds.filter((x) => x !== id) : [...p.speakerIds, id],
-    }));
 
   const save = async () => {
     if (!form.title.trim()) return toast.error('Title is required.');
@@ -341,8 +430,8 @@ function SessionModal({
       const payload: SessionRequest = {
         title: form.title.trim(),
         description: form.description.trim(),
-        startsAt: fromLocalInputValue(form.startsAt),
-        endsAt: fromLocalInputValue(form.endsAt),
+        startsAt: fromZonedInputValue(form.startsAt, timezone),
+        endsAt: fromZonedInputValue(form.endsAt, timezone),
         roomName: form.roomName.trim(),
         capacity: Number(form.capacity),
         status: form.status,
@@ -361,68 +450,119 @@ function SessionModal({
   };
 
   return (
-    <Modal
-      open
-      onClose={onClose}
-      size="lg"
-      title={existing ? 'Edit session' : 'New session'}
-      footer={
-        <>
-          <Button variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button>
-          <Button onClick={save} loading={busy}>{existing ? 'Save' : 'Add session'}</Button>
-        </>
-      }
-    >
-      <div className="space-y-4">
-        <Field label="Title" required>
-          <Input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="Opening keynote" />
-        </Field>
-        <Field label="Description">
-          <Textarea rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} />
-        </Field>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Field label="Starts at" required>
-            <Input type="datetime-local" value={form.startsAt} onChange={(e) => setForm({ ...form, startsAt: e.target.value })} />
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>{existing ? 'Edit session' : 'New session'}</DialogTitle>
+        </DialogHeader>
+        <FieldGroup>
+          <Field>
+            <FieldLabel htmlFor="session-title">Title</FieldLabel>
+            <Input
+              id="session-title"
+              value={form.title}
+              onChange={(e) => setForm({ ...form, title: e.target.value })}
+              placeholder="Opening keynote"
+              required
+            />
           </Field>
-          <Field label="Ends at" required>
-            <Input type="datetime-local" value={form.endsAt} onChange={(e) => setForm({ ...form, endsAt: e.target.value })} />
+          <Field>
+            <FieldLabel htmlFor="session-description">Description</FieldLabel>
+            <Textarea
+              id="session-description"
+              rows={2}
+              value={form.description}
+              onChange={(e) => setForm({ ...form, description: e.target.value })}
+            />
           </Field>
-          <Field label="Room">
-            <Input value={form.roomName} onChange={(e) => setForm({ ...form, roomName: e.target.value })} placeholder="Main Hall" />
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Field>
+              <FieldLabel htmlFor="session-starts">Starts at</FieldLabel>
+              <Input
+                id="session-starts"
+                type="datetime-local"
+                value={form.startsAt}
+                onChange={(e) => setForm({ ...form, startsAt: e.target.value })}
+                required
+              />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="session-ends">Ends at</FieldLabel>
+              <Input
+                id="session-ends"
+                type="datetime-local"
+                value={form.endsAt}
+                onChange={(e) => setForm({ ...form, endsAt: e.target.value })}
+                required
+              />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="session-room">Room</FieldLabel>
+              <Input
+                id="session-room"
+                value={form.roomName}
+                onChange={(e) => setForm({ ...form, roomName: e.target.value })}
+                placeholder="Main Hall"
+              />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="session-capacity">Capacity</FieldLabel>
+              <Input
+                id="session-capacity"
+                type="number"
+                min={1}
+                value={form.capacity}
+                onChange={(e) => setForm({ ...form, capacity: Number(e.target.value) })}
+              />
+            </Field>
+          </div>
+          <Field>
+            <FieldLabel htmlFor="session-status">Status</FieldLabel>
+            <NativeSelect
+              id="session-status"
+              value={form.status}
+              onChange={(e) => isKeyOf(eventStatusMeta, e.target.value) && setForm({ ...form, status: e.target.value })}
+            >
+              {SESSION_STATUSES.map((s) => (
+                <NativeSelectOption key={s} value={s}>
+                  {eventStatusMeta[s].label}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
           </Field>
-          <Field label="Capacity">
-            <Input type="number" min={1} value={form.capacity} onChange={(e) => setForm({ ...form, capacity: Number(e.target.value) })} />
-          </Field>
-        </div>
-        <Field label="Status">
-          <Select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as EventStatus })}>
-            {SESSION_STATUSES.map((s) => (
-              <option key={s} value={s}>{s.charAt(0) + s.slice(1).toLowerCase()}</option>
-            ))}
-          </Select>
-        </Field>
-        <Field label="Speakers" hint={speakers.length === 0 ? 'Add speakers first to assign them here.' : undefined}>
-          {speakers.length > 0 && (
-            <div className="flex flex-wrap gap-2">
-              {speakers.map((sp) => {
-                const on = form.speakerIds.includes(sp.id);
-                return (
-                  <button
-                    key={sp.id}
-                    type="button"
-                    onClick={() => toggleSpeaker(sp.id)}
-                    className={`rounded-full border px-3 py-1.5 text-[13px] font-medium transition-all ${
-                      on ? 'border-accent bg-accent-soft text-accent-ink' : 'border-zinc-300 bg-surface text-zinc-600 hover:border-ink'
-                    }`}
-                  >
+          <Field>
+            <FieldLabel id="session-speakers-label">Speakers</FieldLabel>
+            {speakers.length > 0 ? (
+              <ToggleGroup
+                aria-labelledby="session-speakers-label"
+                multiple
+                variant="outline"
+                size="sm"
+                className="flex-wrap"
+                value={form.speakerIds}
+                onValueChange={(speakerIds: string[]) => setForm({ ...form, speakerIds })}
+              >
+                {speakers.map((sp) => (
+                  <ToggleGroupItem key={sp.id} value={sp.id}>
                     {sp.name}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </Field>
-      </div>
-    </Modal>
+                  </ToggleGroupItem>
+                ))}
+              </ToggleGroup>
+            ) : (
+              <FieldDescription>Add speakers first to assign them here.</FieldDescription>
+            )}
+          </Field>
+        </FieldGroup>
+        <DialogFooter>
+          <Button variant="ghost" onClick={onClose} disabled={busy}>
+            Cancel
+          </Button>
+          <Button onClick={save} disabled={busy}>
+            {busy ? <Spinner aria-hidden /> : null}
+            {existing ? 'Save' : 'Add session'}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

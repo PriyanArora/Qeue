@@ -192,6 +192,7 @@ class IdentityControllerIntegrationTests {
 
         assertThat(jwt.getSubject()).isEqualTo(body.get("userId").asText());
         assertThat(jwt.getClaimAsString("email")).isEqualTo(email);
+        assertThat(jwt.getClaimAsString("name")).isEqualTo("Token User");
         assertThat(jwt.getClaimAsString("role")).isEqualTo("ORGANIZER");
         assertThat(jwt.getIssuedAt()).isNotNull();
         assertThat(jwt.getExpiresAt()).isAfter(jwt.getIssuedAt().plusSeconds(59 * 60));

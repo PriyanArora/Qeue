@@ -1,69 +1,60 @@
 import { Link } from 'react-router-dom';
-import { MapPin, Users } from 'lucide-react';
+import { CalendarDays, MapPin, Users } from 'lucide-react';
 import type { EventSummary } from '../../lib/types';
-import { dateParts, eventFormatLabel, formatTime } from '../../lib/format';
+import { eventFormatLabel, formatDate, formatTime } from '../../lib/format';
+import { AspectRatio } from '@/components/ui/aspect-ratio';
+import { Badge } from '@/components/ui/badge';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Skeleton } from '@/components/ui/skeleton';
 import { EventBanner } from './EventBanner';
 
 export function EventCard({ event }: { event: EventSummary }) {
-  const { month, day } = dateParts(event.startsAt, event.timezone);
+  const location =
+    event.eventFormat === 'ONLINE' ? 'Online event' : `${event.venueName}, ${event.venueCity}`;
   return (
-    <Link
-      to={`/events/${event.id}`}
-      className="group flex flex-col overflow-hidden rounded-xl border border-white/[0.08] bg-white/[0.03] transition-all duration-200 hover:-translate-y-0.5 hover:border-white/20 hover:bg-white/[0.05] hover:shadow-pop"
-    >
-      <div className="relative aspect-[16/9] overflow-hidden border-b border-white/[0.06]">
-        <EventBanner event={event} rounded="rounded-none" />
-        <span className="absolute right-3 top-3 rounded bg-ink px-1.5 py-0.5 font-mono text-[10px] font-medium uppercase tracking-[0.08em] text-paper">
-          {eventFormatLabel[event.eventFormat]}
-        </span>
-      </div>
-      <div className="flex flex-1 gap-4 p-4">
-        {/* Date block: mono, exact. */}
-        <div className="flex w-12 shrink-0 flex-col items-center border-r border-white/[0.08] pr-4 pt-0.5 font-mono">
-          <span className="text-[10px] font-medium uppercase tracking-[0.12em] text-accent">
-            {month}
+    <Link to={`/events/${event.id}`} className="block rounded-xl focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+      <Card className="h-full pt-0 transition-colors hover:bg-muted/40">
+        <AspectRatio ratio={16 / 9}>
+          <EventBanner event={event} rounded="rounded-t-xl" />
+          <Badge variant="secondary" className="absolute top-3 right-3">
+            {eventFormatLabel[event.eventFormat]}
+          </Badge>
+        </AspectRatio>
+        <CardHeader>
+          <CardDescription>{event.category}</CardDescription>
+          <CardTitle className="line-clamp-2">{event.title}</CardTitle>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-1.5 text-muted-foreground">
+          <span className="flex items-center gap-2">
+            <CalendarDays className="size-4 shrink-0" />
+            {formatDate(event.startsAt, event.timezone)} · {formatTime(event.startsAt, event.timezone)}
           </span>
-          <span className="text-xl font-medium leading-tight text-ink">{day}</span>
-        </div>
-        <div className="min-w-0 flex-1">
-          <p className="microlabel">{event.category}</p>
-          <h3 className="mt-1 line-clamp-2 text-[15px] font-semibold leading-snug tracking-tight text-ink">
-            {event.title}
-          </h3>
-          <div className="mt-2.5 flex flex-col gap-1 text-[13px] text-zinc-500">
-            <span className="font-mono text-[12px]">
-              {formatTime(event.startsAt, event.timezone)} ·{' '}
-              {event.timezone.split('/').pop()?.replace('_', ' ')}
-            </span>
-            <span className="flex items-center gap-1.5">
-              <MapPin className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
-              <span className="truncate">
-                {event.eventFormat === 'ONLINE'
-                  ? 'Online event'
-                  : `${event.venueName}, ${event.venueCity}`}
-              </span>
-            </span>
-            <span className="flex items-center gap-1.5">
-              <Users className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
-              <span className="font-mono text-[12px]">{event.capacity}</span> capacity
-            </span>
-          </div>
-        </div>
-      </div>
+          <span className="flex items-center gap-2">
+            <MapPin className="size-4 shrink-0" />
+            <span className="truncate">{location}</span>
+          </span>
+          <span className="flex items-center gap-2">
+            <Users className="size-4 shrink-0" />
+            {event.capacity} capacity
+          </span>
+        </CardContent>
+      </Card>
     </Link>
   );
 }
 
 export function EventCardSkeleton() {
   return (
-    <div className="overflow-hidden rounded-xl border border-white/[0.08] bg-white/[0.03]">
-      <div className="skeleton aspect-[16/9]" />
-      <div className="space-y-2.5 p-4">
-        <div className="skeleton h-3 w-20" />
-        <div className="skeleton h-4 w-full" />
-        <div className="skeleton h-3 w-2/3" />
-        <div className="skeleton h-3 w-1/2" />
-      </div>
-    </div>
+    <Card className="pt-0">
+      <Skeleton className="aspect-video w-full rounded-b-none" />
+      <CardHeader>
+        <Skeleton className="h-3 w-20" />
+        <Skeleton className="h-4 w-full" />
+      </CardHeader>
+      <CardContent className="flex flex-col gap-2">
+        <Skeleton className="h-3 w-2/3" />
+        <Skeleton className="h-3 w-1/2" />
+      </CardContent>
+    </Card>
   );
 }

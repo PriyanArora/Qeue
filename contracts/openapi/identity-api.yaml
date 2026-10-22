@@ -144,6 +144,7 @@ components:
           example: Bearer
         accessToken:
           type: string
+          description: HS256 JWT with claims iss, sub (userId), email, name (displayName), role, iat, exp.
         expiresAt:
           type: string
           format: date-time

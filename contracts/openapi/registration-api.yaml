@@ -374,6 +374,7 @@ components:
           format: email
         attendeeDisplayNameSnapshot:
           type: string
+          description: The attendee's display name at the time of registration.
         registrationTypeId:
           type: [string, "null"]
           format: uuid

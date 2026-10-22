@@ -7,7 +7,7 @@ import java.util.UUID;
 import static org.springframework.http.HttpStatus.FORBIDDEN;
 
 /** The caller, read from the gateway's X-User-* headers by {@link CurrentUserResolver} (AUTH-10). */
-public record CurrentUser(UUID id, String email, String role) {
+public record CurrentUser(UUID id, String email, String name, String role) {
 
     /** The caller's id, or 403 unless the caller is an attendee. */
     public UUID requireAttendeeId() {

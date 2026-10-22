@@ -1,8 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Search, Download, Users, Eye } from 'lucide-react';
+import { toast } from 'sonner';
 import { organizerApi, ApiError } from '../../../lib/api';
 import { useApi } from '../../../hooks/useApi';
-import { useToast } from '../../../components/ui/Toast';
 import type {
   OrganizerRegistration,
   RegistrationListParams,
@@ -10,14 +10,27 @@ import type {
 } from '../../../lib/types';
 import { checkInMeta, formatDateTime, registrationStatusMeta } from '../../../lib/format';
 import { useEventContext } from '../EventManageLayout';
-import { SectionHeading, Card } from '../../../components/ui/Card';
-import { Button } from '../../../components/ui/Button';
-import { StatusBadge } from '../../../components/ui/Badge';
-import { Input, Select } from '../../../components/ui/Field';
-import { Modal } from '../../../components/ui/Modal';
-import { LoadingBlock, ErrorState, EmptyState } from '../../../components/ui/States';
+import { PageLoading } from '../../../components/layout/Page';
+import { Alert, AlertAction, AlertTitle } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
+import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from '@/components/ui/sheet';
+import { Spinner } from '@/components/ui/spinner';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
-const SORTS: { value: NonNullable<RegistrationListParams['sort']>; label: string }[] = [
+type Sort = NonNullable<RegistrationListParams['sort']>;
+
+const SORTS: { value: Sort; label: string }[] = [
   { value: 'createdAtDesc', label: 'Newest first' },
   { value: 'createdAtAsc', label: 'Oldest first' },
   { value: 'emailAsc', label: 'Email A–Z' },
@@ -26,31 +39,49 @@ const SORTS: { value: NonNullable<RegistrationListParams['sort']>; label: string
   { value: 'statusDesc', label: 'Status Z–A' },
 ];
 
+const STATUSES: { value: RegistrationStatus | null; label: string }[] = [
+  { value: null, label: 'All statuses' },
+  { value: 'CONFIRMED', label: 'Confirmed' },
+  { value: 'CANCELLED', label: 'Cancelled' },
+];
+
+const SEARCH_DEBOUNCE_MS = 300;
+
 export function AttendeesTab() {
   const { event } = useEventContext();
-  const toast = useToast();
 
-  const [status, setStatus] = useState<'' | RegistrationStatus>('');
-  const [typeId, setTypeId] = useState('');
+  const [status, setStatus] = useState<RegistrationStatus | null>(null);
+  const [typeId, setTypeId] = useState<string | null>(null);
   const [query, setQuery] = useState('');
-  const [sort, setSort] = useState<RegistrationListParams['sort']>('createdAtDesc');
+  const [debouncedQuery, setDebouncedQuery] = useState('');
+  const [sort, setSort] = useState<Sort>('createdAtDesc');
   const [detail, setDetail] = useState<OrganizerRegistration | null>(null);
   const [exporting, setExporting] = useState(false);
 
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedQuery(query.trim()), SEARCH_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [query]);
+
   const params = useMemo<RegistrationListParams>(
     () => ({
-      status: status || undefined,
-      registrationTypeId: typeId || undefined,
-      query: query.trim() || undefined,
+      status: status ?? undefined,
+      registrationTypeId: typeId ?? undefined,
+      query: debouncedQuery || undefined,
       sort,
     }),
-    [status, typeId, query, sort],
+    [status, typeId, debouncedQuery, sort],
   );
 
   const { data: types } = useApi((s) => organizerApi.types(event.id, s), [event.id]);
   const { data, loading, error, reload } = useApi(
     (s) => organizerApi.registrations(event.id, params, s),
     [event.id, params],
+  );
+
+  const typeItems = useMemo(
+    () => [{ value: null, label: 'All types' }, ...(types ?? []).map((t) => ({ value: t.id, label: t.name }))],
+    [types],
   );
 
   const exportCsv = async () => {
@@ -73,165 +104,182 @@ export function AttendeesTab() {
     }
   };
 
-  return (
-    <div>
-      <SectionHeading
-        title="Attendees"
-        description="Everyone registered for this event. Filter, search, and export the list."
-        action={
-          <Button size="sm" variant="outline" onClick={exportCsv} loading={exporting} leftIcon={<Download className="h-4 w-4" />}>
-            Export CSV
-          </Button>
-        }
-      />
+  const rows = data ?? [];
 
-      <div className="mb-5 flex flex-col gap-3 rounded-lg border border-zinc-200 bg-surface p-3 lg:flex-row lg:items-center">
-        <div className="relative flex-1">
-          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-zinc-400" />
-          <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search name or email" className="pl-10" />
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h2 className="text-lg font-semibold tracking-tight">Attendees</h2>
+          <p className="text-sm text-muted-foreground">
+            Everyone registered for this event. Filter, search, and export the list.
+          </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2.5">
-          <Select value={status} onChange={(e) => setStatus(e.target.value as '' | RegistrationStatus)} className="w-auto">
-            <option value="">All statuses</option>
-            <option value="CONFIRMED">Confirmed</option>
-            <option value="CANCELLED">Cancelled</option>
+        <Button size="sm" variant="outline" onClick={exportCsv} disabled={exporting}>
+          {exporting ? <Spinner aria-hidden /> : <Download />}
+          Export CSV
+        </Button>
+      </div>
+
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+        <InputGroup className="lg:flex-1">
+          <InputGroupAddon>
+            <Search />
+          </InputGroupAddon>
+          <InputGroupInput
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Search name or email"
+            aria-label="Search attendees"
+          />
+        </InputGroup>
+        <div className="flex flex-wrap items-center gap-2">
+          <Select items={STATUSES} value={status} onValueChange={setStatus}>
+            <SelectTrigger aria-label="Filter by status">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {STATUSES.map((s) => (
+                <SelectItem key={s.label} value={s.value}>{s.label}</SelectItem>
+              ))}
+            </SelectContent>
           </Select>
-          <Select value={typeId} onChange={(e) => setTypeId(e.target.value)} className="w-auto">
-            <option value="">All types</option>
-            {(types ?? []).map((t) => (
-              <option key={t.id} value={t.id}>{t.name}</option>
-            ))}
+          <Select items={typeItems} value={typeId} onValueChange={setTypeId}>
+            <SelectTrigger aria-label="Filter by registration type">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {typeItems.map((t) => (
+                <SelectItem key={t.label} value={t.value}>{t.label}</SelectItem>
+              ))}
+            </SelectContent>
           </Select>
-          <Select value={sort} onChange={(e) => setSort(e.target.value as RegistrationListParams['sort'])} className="w-auto">
-            {SORTS.map((s) => (
-              <option key={s.value} value={s.value}>{s.label}</option>
-            ))}
+          <Select items={SORTS} value={sort} onValueChange={(v) => { if (v) setSort(v); }}>
+            <SelectTrigger aria-label="Sort">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {SORTS.map((s) => (
+                <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>
+              ))}
+            </SelectContent>
           </Select>
         </div>
       </div>
 
       {loading ? (
-        <LoadingBlock />
+        <PageLoading />
       ) : error ? (
-        <ErrorState message={error} onRetry={reload} />
-      ) : (data ?? []).length === 0 ? (
-        <EmptyState icon={<Users className="h-6 w-6" />} title="No attendees found" description="No registrations match your current filters." />
+        <Alert variant="destructive">
+          <AlertTitle>{error}</AlertTitle>
+          <AlertAction>
+            <Button size="xs" variant="outline" onClick={reload}>Retry</Button>
+          </AlertAction>
+        </Alert>
+      ) : rows.length === 0 ? (
+        <Empty>
+          <EmptyHeader>
+            <EmptyMedia variant="icon"><Users /></EmptyMedia>
+            <EmptyTitle>No attendees found</EmptyTitle>
+            <EmptyDescription>No registrations match your current filters.</EmptyDescription>
+          </EmptyHeader>
+        </Empty>
       ) : (
-        <Card className="overflow-hidden">
-          {/* Desktop table */}
-          <div className="hidden overflow-x-auto md:block">
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr className="border-b border-zinc-200 font-mono text-[11px] uppercase tracking-[0.12em] text-zinc-500">
-                  <th className="px-5 py-3 font-medium">Attendee</th>
-                  <th className="px-5 py-3 font-medium">Type</th>
-                  <th className="px-5 py-3 font-medium">Status</th>
-                  <th className="px-5 py-3 font-medium">Check-in</th>
-                  <th className="px-5 py-3 font-medium">Registered</th>
-                  <th className="px-5 py-3" />
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-zinc-100">
-                {(data ?? []).map((r) => (
-                  <tr key={r.registrationId} className="hover:bg-zinc-50/60">
-                    <td className="px-5 py-3.5">
-                      <p className="font-medium text-ink">{r.attendeeDisplayNameSnapshot}</p>
-                      <p className="text-[12px] text-zinc-500">{r.attendeeEmail}</p>
-                    </td>
-                    <td className="px-5 py-3.5 text-zinc-600">{r.registrationTypeNameSnapshot ?? '-'}</td>
-                    <td className="px-5 py-3.5"><StatusBadge meta={registrationStatusMeta[r.status]} /></td>
-                    <td className="px-5 py-3.5"><StatusBadge meta={checkInMeta[r.checkInStatus]} /></td>
-                    <td className="px-5 py-3.5 text-[12px] text-zinc-500">{formatDateTime(r.createdAt)}</td>
-                    <td className="px-5 py-3.5 text-right">
-                      <button onClick={() => setDetail(r)} className="rounded-lg p-2 text-zinc-400 hover:bg-zinc-100 hover:text-ink" aria-label="View detail">
-                        <Eye className="h-4 w-4" />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-          {/* Mobile cards */}
-          <div className="divide-y divide-zinc-200 md:hidden">
-            {(data ?? []).map((r) => (
-              <button key={r.registrationId} onClick={() => setDetail(r)} className="flex w-full items-center justify-between gap-3 p-4 text-left">
-                <div className="min-w-0">
-                  <p className="truncate font-medium text-ink">{r.attendeeDisplayNameSnapshot}</p>
-                  <p className="truncate text-[12px] text-zinc-500">{r.attendeeEmail}</p>
-                  <div className="mt-1.5 flex flex-wrap gap-1.5">
-                    <StatusBadge meta={registrationStatusMeta[r.status]} />
-                    <StatusBadge meta={checkInMeta[r.checkInStatus]} />
-                  </div>
-                </div>
-                <Eye className="h-4 w-4 shrink-0 text-zinc-300" />
-              </button>
-            ))}
-          </div>
+        <Card className="py-0">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Attendee</TableHead>
+                <TableHead className="hidden md:table-cell">Type</TableHead>
+                <TableHead>Status</TableHead>
+                <TableHead className="hidden md:table-cell">Check-in</TableHead>
+                <TableHead className="hidden md:table-cell">Registered</TableHead>
+                <TableHead className="w-10" />
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.map((r) => (
+                <TableRow key={r.registrationId}>
+                  <TableCell>
+                    <p className="font-medium">{r.attendeeDisplayNameSnapshot}</p>
+                    <p className="text-xs text-muted-foreground">{r.attendeeEmail}</p>
+                  </TableCell>
+                  <TableCell className="hidden md:table-cell">{r.registrationTypeNameSnapshot ?? '-'}</TableCell>
+                  <TableCell><Badge variant={registrationStatusMeta[r.status].variant}>{registrationStatusMeta[r.status].label}</Badge></TableCell>
+                  <TableCell className="hidden md:table-cell"><Badge variant={checkInMeta[r.checkInStatus].variant}>{checkInMeta[r.checkInStatus].label}</Badge></TableCell>
+                  <TableCell className="hidden text-xs text-muted-foreground md:table-cell">{formatDateTime(r.createdAt)}</TableCell>
+                  <TableCell className="text-right">
+                    <Button size="icon-sm" variant="ghost" onClick={() => setDetail(r)} aria-label={`View details for ${r.attendeeEmail}`}>
+                      <Eye />
+                    </Button>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
         </Card>
       )}
 
-      {(data ?? []).length > 0 && (
-        <p className="mt-3 text-[12px] text-zinc-400">{(data ?? []).length} registration(s)</p>
-      )}
+      {rows.length > 0 ? <p className="text-xs text-muted-foreground">{rows.length} registration(s)</p> : null}
 
-      <RegistrationDetailModal registration={detail} onClose={() => setDetail(null)} />
+      <Sheet open={detail !== null} onOpenChange={(open) => { if (!open) setDetail(null); }}>
+        <SheetContent>
+          {detail ? <RegistrationDetail registration={detail} /> : null}
+        </SheetContent>
+      </Sheet>
     </div>
   );
 }
 
-function RegistrationDetailModal({
-  registration,
-  onClose,
-}: {
-  registration: OrganizerRegistration | null;
-  onClose: () => void;
-}) {
+function RegistrationDetail({ registration }: { registration: OrganizerRegistration }) {
+  const statusMeta = registrationStatusMeta[registration.status];
+  const checkMeta = checkInMeta[registration.checkInStatus];
   return (
-    <Modal open={!!registration} onClose={onClose} title="Registration detail" description={registration?.attendeeEmail}>
-      {registration && (
-        <div className="space-y-4">
-          <div className="grid grid-cols-2 gap-3">
-            <Info label="Name">{registration.attendeeDisplayNameSnapshot}</Info>
-            <Info label="Email">{registration.attendeeEmail}</Info>
-            <Info label="Type">{registration.registrationTypeNameSnapshot ?? '-'}</Info>
-            <Info label="Registered">{formatDateTime(registration.createdAt)}</Info>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <StatusBadge meta={registrationStatusMeta[registration.status]} />
-            <StatusBadge meta={checkInMeta[registration.checkInStatus]} />
-          </div>
-          {registration.checkedInAt && (
-            <p className="text-[13px] text-zinc-500">Checked in at {formatDateTime(registration.checkedInAt)}</p>
-          )}
-          {registration.cancelledAt && (
-            <p className="text-[13px] text-red-700">Cancelled at {formatDateTime(registration.cancelledAt)}</p>
-          )}
-          {registration.answers.length > 0 && (
-            <div>
-              <p className="mb-2 microlabel">Answers</p>
-              <ul className="space-y-2">
-                {registration.answers.map((a, i) => (
-                  <li key={i} className="rounded-lg bg-zinc-50 px-3.5 py-2.5">
-                    <p className="text-[12px] text-zinc-400">Question {i + 1}</p>
-                    <p className="text-sm text-zinc-800">{a.answerText}</p>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
+    <>
+      <SheetHeader>
+        <SheetTitle>Registration detail</SheetTitle>
+        <SheetDescription>{registration.attendeeEmail}</SheetDescription>
+      </SheetHeader>
+      <div className="space-y-4 px-4">
+        <dl className="grid grid-cols-2 gap-3">
+          <Info label="Name">{registration.attendeeDisplayNameSnapshot}</Info>
+          <Info label="Email">{registration.attendeeEmail}</Info>
+          <Info label="Type">{registration.registrationTypeNameSnapshot ?? '-'}</Info>
+          <Info label="Registered">{formatDateTime(registration.createdAt)}</Info>
+        </dl>
+        <div className="flex flex-wrap gap-2">
+          <Badge variant={statusMeta.variant}>{statusMeta.label}</Badge>
+          <Badge variant={checkMeta.variant}>{checkMeta.label}</Badge>
         </div>
-      )}
-    </Modal>
+        {registration.checkedInAt ? (
+          <p className="text-sm text-muted-foreground">Checked in at {formatDateTime(registration.checkedInAt)}</p>
+        ) : null}
+        {registration.cancelledAt ? (
+          <p className="text-sm text-destructive">Cancelled at {formatDateTime(registration.cancelledAt)}</p>
+        ) : null}
+        {registration.answers.length > 0 ? (
+          <div>
+            <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">Answers</p>
+            <ul className="space-y-2">
+              {registration.answers.map((a, i) => (
+                <li key={i} className="rounded-lg bg-muted/50 px-3 py-2">
+                  <p className="text-xs text-muted-foreground">Question {i + 1}</p>
+                  <p className="text-sm">{a.answerText}</p>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+      </div>
+    </>
   );
 }
 
 function Info({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div>
-      <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-zinc-500">{label}</p>
-      <p className="mt-0.5 break-words text-sm font-medium text-zinc-800">{children}</p>
+      <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</dt>
+      <dd className="mt-0.5 break-words text-sm font-medium">{children}</dd>
     </div>
   );
 }

@@ -1,0 +1,61 @@
+import { screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { RegistrationQuestion, RegistrationType } from '../lib/types';
+import { attendee, event, mockApi, renderApp } from '../test/app';
+
+afterEach(() => vi.unstubAllGlobals());
+
+const generalType: RegistrationType = {
+  id: 't1',
+  eventId: event.id,
+  name: 'General',
+  description: 'Standard admission',
+  capacity: 50,
+  active: true,
+  sortOrder: 0,
+};
+
+const dietQuestion: RegistrationQuestion = {
+  id: 'q1',
+  eventId: event.id,
+  questionText: 'Dietary needs',
+  questionType: 'TEXT',
+  required: true,
+  sortOrder: 0,
+  active: true,
+};
+
+describe('event registration', () => {
+  it('blocks submit until the required question is answered, then confirms', async () => {
+    const register = vi.fn((body: unknown) => {
+      expect(body).toMatchObject({
+        registrationTypeId: generalType.id,
+        answers: [{ questionId: dietQuestion.id, answerText: 'Vegan' }],
+      });
+      return { status: 201, body: { registrationId: 'r1', status: 'CONFIRMED' } };
+    });
+    mockApi({
+      'GET /api/auth/me': () => ({ body: attendee }),
+      [`GET /api/events/${event.id}`]: () => ({ body: event }),
+      [`GET /api/events/${event.id}/registration-types`]: () => ({ body: [generalType] }),
+      [`GET /api/events/${event.id}/registration-questions`]: () => ({ body: [dietQuestion] }),
+      [`POST /api/events/${event.id}/registrations`]: register,
+    });
+    const user = userEvent.setup();
+    renderApp(`/events/${event.id}/register`, attendee);
+
+    await user.click(await screen.findByRole('radio'));
+    await user.click(screen.getByRole('button', { name: 'Confirm registration' }));
+
+    expect(await screen.findByText('This question is required.')).toBeInTheDocument();
+    expect(register).not.toHaveBeenCalled();
+
+    await user.type(screen.getByLabelText(/Dietary needs/), 'Vegan');
+    await user.click(screen.getByRole('button', { name: 'Confirm registration' }));
+
+    expect(await screen.findByText("You're registered!")).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'View my tickets' })).toHaveAttribute('href', '/my/registrations');
+    expect(register).toHaveBeenCalledTimes(1);
+  });
+});

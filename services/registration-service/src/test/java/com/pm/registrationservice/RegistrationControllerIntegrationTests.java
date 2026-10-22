@@ -37,6 +37,8 @@ import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.ObjectMapper;
 
 import java.net.ConnectException;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -67,6 +69,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class RegistrationControllerIntegrationTests {
     private static final UUID ATTENDEE_ID = UUID.fromString("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb1");
     private static final String ATTENDEE_EMAIL = "attendee@qeue.local";
+    private static final String ATTENDEE_NAME = "Zoë 李";
 
     @Autowired
     private MockMvc mockMvc;
@@ -124,6 +127,7 @@ class RegistrationControllerIntegrationTests {
         org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
         headers.add("X-User-Id", UUID.randomUUID().toString());
         headers.add("X-User-Email", "organizer@example.com");
+        headers.add("X-User-Name", "Organizer");
         headers.add("X-User-Role", "ORGANIZER");
 
         mockMvc.perform(post("/api/events/{eventId}/registrations", eventId)
@@ -205,6 +209,8 @@ class RegistrationControllerIntegrationTests {
                 .getContentAsString();
         UUID registrationId = UUID.fromString(objectMapper.readTree(response).get("registrationId").asText());
 
+        assertThat(registrationRepository.findById(registrationId).orElseThrow().getAttendeeDisplayNameSnapshot())
+                .isEqualTo(ATTENDEE_NAME);
         EventInventory updated = inventoryRepository.findById(eventId).orElseThrow();
         assertThat(updated.getConfirmedCount()).isEqualTo(1);
 
@@ -983,11 +989,11 @@ class RegistrationControllerIntegrationTests {
         UUID leaverId = UUID.randomUUID();
         inventoryRepository.saveAndFlush(inventory(eventId, 5, 0, EventStatus.PUBLISHED));
         typeInventoryRepository.saveAndFlush(typeInventory(eventId, typeId, "General", 5));
-        UUID first = registrationService.register(eventId, UUID.randomUUID(), "cascade-one@example.com",
+        UUID first = registrationService.register(eventId, UUID.randomUUID(), "cascade-one@example.com", "Cascade One",
                 new RegistrationRequestDTO("cascade-one", typeId, List.of())).registrationId();
-        UUID second = registrationService.register(eventId, UUID.randomUUID(), "cascade-two@example.com",
+        UUID second = registrationService.register(eventId, UUID.randomUUID(), "cascade-two@example.com", "Cascade Two",
                 new RegistrationRequestDTO("cascade-two", typeId, List.of())).registrationId();
-        UUID leaver = registrationService.register(eventId, leaverId, "cascade-leaver@example.com",
+        UUID leaver = registrationService.register(eventId, leaverId, "cascade-leaver@example.com", "Cascade Leaver",
                 new RegistrationRequestDTO("cascade-leaver", typeId, List.of())).registrationId();
         registrationService.cancel(leaver, leaverId);
         assertThat(registrationRepository.countConfirmedByType(eventId))
@@ -1135,7 +1141,7 @@ class RegistrationControllerIntegrationTests {
 
     private boolean tryRegister(UUID eventId, UUID attendeeId, String email, String idempotencyKey) {
         try {
-            registrationService.register(eventId, attendeeId, email, new RegistrationRequestDTO(idempotencyKey, null, List.of()));
+            registrationService.register(eventId, attendeeId, email, email, new RegistrationRequestDTO(idempotencyKey, null, List.of()));
             return true;
         } catch (ResponseStatusException ex) {
             assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
@@ -1145,7 +1151,7 @@ class RegistrationControllerIntegrationTests {
 
     private boolean tryRegister(UUID eventId, UUID attendeeId, String email, String idempotencyKey, UUID registrationTypeId) {
         try {
-            registrationService.register(eventId, attendeeId, email, new RegistrationRequestDTO(idempotencyKey, registrationTypeId, List.of()));
+            registrationService.register(eventId, attendeeId, email, email, new RegistrationRequestDTO(idempotencyKey, registrationTypeId, List.of()));
             return true;
         } catch (ResponseStatusException ex) {
             assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
@@ -1157,6 +1163,7 @@ class RegistrationControllerIntegrationTests {
         org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
         headers.add("X-User-Id", attendeeId.toString());
         headers.add("X-User-Email", attendeeEmail);
+        headers.add("X-User-Name", URLEncoder.encode(ATTENDEE_NAME, StandardCharsets.UTF_8));
         headers.add("X-User-Role", "ATTENDEE");
         return headers;
     }
@@ -1165,6 +1172,7 @@ class RegistrationControllerIntegrationTests {
         org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
         headers.add("X-User-Id", organizerId.toString());
         headers.add("X-User-Email", organizerId + "@example.com");
+        headers.add("X-User-Name", "Organizer");
         headers.add("X-User-Role", "ORGANIZER");
         return headers;
     }

@@ -1,8 +1,12 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { AlertCircleIcon } from 'lucide-react';
 import { AuthShell } from './AuthShell';
-import { Button } from '../../components/ui/Button';
-import { Field, Input } from '../../components/ui/Field';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { Spinner } from '@/components/ui/spinner';
 import { useAuth } from '../../lib/auth';
 import { ApiError } from '../../lib/api';
 
@@ -42,57 +46,63 @@ export function LoginPage() {
       subtitle={
         <>
           New to Qeue?{' '}
-          <Link to="/signup" className="font-medium text-accent hover:underline">
+          <Link to="/signup" className="underline underline-offset-4 hover:text-foreground">
             Create an account
           </Link>
         </>
       }
     >
-      <form onSubmit={submit} className="space-y-4">
-        {error && (
-          <div className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-[13px] text-red-800">
-            {error}
-          </div>
-        )}
-        <Field label="Email" htmlFor="email" required>
-          <Input
-            id="email"
-            type="email"
-            autoComplete="email"
-            placeholder="you@example.com"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            required
-          />
-        </Field>
-        <Field label="Password" htmlFor="password" required>
-          <Input
-            id="password"
-            type="password"
-            autoComplete="current-password"
-            placeholder="••••••••"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            required
-          />
-        </Field>
-        <Button type="submit" loading={loading} className="w-full" size="lg">
-          Sign in
-        </Button>
+      <form onSubmit={submit}>
+        <FieldGroup>
+          {error ? (
+            <Alert variant="destructive">
+              <AlertCircleIcon />
+              <AlertTitle>{error}</AlertTitle>
+            </Alert>
+          ) : null}
+          <Field>
+            <FieldLabel htmlFor="email">Email</FieldLabel>
+            <Input
+              id="email"
+              type="email"
+              autoComplete="email"
+              placeholder="you@example.com"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+            />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="password">Password</FieldLabel>
+            <Input
+              id="password"
+              type="password"
+              autoComplete="current-password"
+              placeholder="••••••••"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+            />
+          </Field>
+          <Button type="submit" size="lg" className="w-full" disabled={loading}>
+            {loading ? <Spinner aria-hidden /> : null}
+            Sign in
+          </Button>
+        </FieldGroup>
       </form>
 
-      {import.meta.env.DEV && (
-        <div className="mt-6 rounded-lg border border-zinc-200 bg-zinc-50 p-3.5 text-[12px] leading-relaxed text-zinc-500">
-          <p className="microlabel">Local demo accounts</p>
-          <p className="mt-2 font-mono text-[12px]">
-            Organizer: <span className="text-zinc-700">organizer@qeue.local</span>
+      {import.meta.env.DEV ? (
+        <Alert className="mt-6">
+          <AlertTitle>Local demo accounts</AlertTitle>
+          <AlertDescription className="font-mono text-xs">
+            Organizer: organizer@qeue.local
             <br />
-            Attendee: <span className="text-zinc-700">attendee@qeue.local</span>
+            Attendee: attendee@qeue.local
             <br />
-            Password: <span className="text-zinc-700">LocalDevPassword1!</span>
-          </p>
-        </div>
-      )}
+            Password: LocalDevPassword1!
+          </AlertDescription>
+        </Alert>
+      ) : null}
     </AuthShell>
   );
 }

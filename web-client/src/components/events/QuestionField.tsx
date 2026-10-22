@@ -1,6 +1,11 @@
 import { Star } from 'lucide-react';
 import type { QuestionType } from '../../lib/types';
-import { Field, Input, Textarea } from '../ui/Field';
+import { Field, FieldError, FieldLabel } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+
+const RATINGS = ['1', '2', '3', '4', '5'];
 
 /**
  * Renders an input for a registration/survey question and reports its value
@@ -23,55 +28,41 @@ export function QuestionField({
   onChange: (v: string) => void;
   error?: string;
 }) {
+  const invalid = Boolean(error);
+  // ToggleGroup is single-select here; the group value holds at most one entry.
+  const pick = (group: string[]) => onChange(group[0] ?? '');
   return (
-    <Field label={label} htmlFor={id} required={required} error={error}>
-      {type === 'TEXT' && (
-        <Input id={id} value={value} onChange={(e) => onChange(e.target.value)} />
-      )}
-      {type === 'LONG_TEXT' && (
-        <Textarea id={id} value={value} onChange={(e) => onChange(e.target.value)} />
-      )}
-      {type === 'YES_NO' && (
-        <div className="flex gap-2">
-          {['YES', 'NO'].map((opt) => (
-            <button
-              key={opt}
-              type="button"
-              onClick={() => onChange(opt)}
-              aria-pressed={value === opt}
-              className={`flex-1 rounded-lg border px-4 py-2.5 text-sm font-medium transition-colors duration-200 ${
-                value === opt
-                  ? 'border-accent bg-accent-soft text-accent-ink'
-                  : 'border-zinc-300 bg-surface text-zinc-600 hover:border-ink hover:text-ink'
-              }`}
-            >
-              {opt === 'YES' ? 'Yes' : 'No'}
-            </button>
-          ))}
+    <Field data-invalid={invalid}>
+      {/* Toggle groups take aria-labelledby; only text inputs are labellable by htmlFor. */}
+      <FieldLabel id={`${id}-label`} htmlFor={type === 'TEXT' || type === 'LONG_TEXT' ? id : undefined}>
+        {label}
+        {required ? <span aria-hidden="true">*</span> : null}
+      </FieldLabel>
+      {type === 'TEXT' ? (
+        <Input id={id} value={value} required={required} aria-invalid={invalid} onChange={(e) => onChange(e.target.value)} />
+      ) : null}
+      {type === 'LONG_TEXT' ? (
+        <Textarea id={id} value={value} required={required} aria-invalid={invalid} onChange={(e) => onChange(e.target.value)} />
+      ) : null}
+      {type === 'YES_NO' ? (
+        <ToggleGroup aria-labelledby={`${id}-label`} variant="outline" value={value ? [value] : []} onValueChange={pick} className="w-full *:flex-1">
+          <ToggleGroupItem value="YES">Yes</ToggleGroupItem>
+          <ToggleGroupItem value="NO">No</ToggleGroupItem>
+        </ToggleGroup>
+      ) : null}
+      {type === 'RATING_1_TO_5' ? (
+        <div className="flex items-center gap-3">
+          <ToggleGroup aria-labelledby={`${id}-label`} value={value ? [value] : []} onValueChange={pick}>
+            {RATINGS.map((n) => (
+              <ToggleGroupItem key={n} value={n} aria-label={`${n} of 5`}>
+                <Star className={Number(value) >= Number(n) ? 'fill-current' : ''} />
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+          {value ? <span className="font-mono text-sm text-muted-foreground">{value}/5</span> : null}
         </div>
-      )}
-      {type === 'RATING_1_TO_5' && (
-        <div className="flex items-center gap-1.5">
-          {[1, 2, 3, 4, 5].map((n) => {
-            const active = Number(value) >= n;
-            return (
-              <button
-                key={n}
-                type="button"
-                onClick={() => onChange(String(n))}
-                aria-label={`${n} star${n > 1 ? 's' : ''}`}
-                aria-pressed={Number(value) === n}
-                className="rounded-lg p-1 transition-colors hover:bg-zinc-100"
-              >
-                <Star
-                  className={`h-6 w-6 ${active ? 'fill-accent text-accent' : 'fill-transparent text-zinc-300'}`}
-                />
-              </button>
-            );
-          })}
-          {value && <span className="ml-1.5 font-mono text-sm text-zinc-500">{value}/5</span>}
-        </div>
-      )}
+      ) : null}
+      <FieldError>{error}</FieldError>
     </Field>
   );
 }

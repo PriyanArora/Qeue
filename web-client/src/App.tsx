@@ -2,7 +2,7 @@ import { Suspense, lazy, useEffect } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AppLayout } from './components/layout/AppLayout';
 import { RequireAuth } from './components/layout/RequireAuth';
-import { LoadingBlock } from './components/ui/States';
+import { PageLoading } from './components/layout/Page';
 
 const LandingPage = lazy(() => import('./pages/LandingPage').then((m) => ({ default: m.LandingPage })));
 const BrowseEventsPage = lazy(() => import('./pages/BrowseEventsPage').then((m) => ({ default: m.BrowseEventsPage })));
@@ -57,7 +57,7 @@ function usePageTitle() {
 export function App() {
   usePageTitle();
   return (
-    <Suspense fallback={<LoadingBlock />}>
+    <Suspense fallback={<PageLoading />}>
       <Routes>
         {/* Auth screens use their own full-bleed layout */}
         <Route path="/login" element={<LoginPage />} />

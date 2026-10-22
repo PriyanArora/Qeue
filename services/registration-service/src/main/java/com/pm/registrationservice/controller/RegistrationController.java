@@ -33,7 +33,7 @@ public class RegistrationController {
     public ResponseEntity<RegistrationResponseDTO> register(@PathVariable UUID eventId,
                                                             CurrentUser user,
                                                             @Valid @RequestBody RegistrationRequestDTO request) {
-        RegistrationResponseDTO response = registrationService.register(eventId, user.requireAttendeeId(), user.email(), request);
+        RegistrationResponseDTO response = registrationService.register(eventId, user.requireAttendeeId(), user.email(), user.name(), request);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 

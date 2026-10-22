@@ -1,14 +1,12 @@
 import { useState } from 'react';
+import { toast } from 'sonner';
 import { organizerApi, ApiError } from '../../../lib/api';
-import { useToast } from '../../../components/ui/Toast';
 import type { EventRequest } from '../../../lib/types';
 import { useEventContext } from '../EventManageLayout';
-import { SectionHeading } from '../../../components/ui/Card';
 import { EventForm } from '../../../components/organizer/EventForm';
 
 export function EventEditTab() {
   const { event, reload } = useEventContext();
-  const toast = useToast();
   const [serverErrors, setServerErrors] = useState<Record<string, string>>({});
 
   const save = async (body: EventRequest) => {
@@ -28,8 +26,11 @@ export function EventEditTab() {
   };
 
   return (
-    <div className="max-w-3xl">
-      <SectionHeading title="Event details" description="Update the core information attendees see." />
+    <div className="flex max-w-3xl flex-col gap-4">
+      <div>
+        <h2 className="text-base font-semibold">Event details</h2>
+        <p className="text-sm text-muted-foreground">Update the core information attendees see.</p>
+      </div>
       <EventForm key={event.updatedAt} initial={event} submitLabel="Save changes" onSubmit={save} serverErrors={serverErrors} />
     </div>
   );

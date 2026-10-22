@@ -58,6 +58,7 @@ class GatewayRoutingIntegrationTests {
     static final String SECRET = "test-gateway-secret-minimum-32-characters";
     static final String ISSUER = "test-issuer";
     private static final UUID USER_ID = UUID.fromString("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1");
+    private static final String NAME = "Zoë 李";
     private static final String EVENT_ID = "11111111-1111-1111-1111-111111111001";
 
     private static final BlockingQueue<Received> received = new LinkedBlockingQueue<>();
@@ -114,7 +115,7 @@ class GatewayRoutingIntegrationTests {
     void routesEachPathToItsService(String method, String path, String role, String service) throws Exception {
         MockHttpServletRequestBuilder request = method.equals("POST") ? post(path).contentType(MediaType.APPLICATION_JSON).content("{}") : get(path);
         if (role != null) {
-            request.header("Authorization", "Bearer " + token(SECRET, ISSUER, role, Instant.now().plusSeconds(3600)));
+            request.header("Authorization", "Bearer " + validToken(role));
         }
 
         mockMvc.perform(request).andExpect(status().is2xxSuccessful());
@@ -171,10 +172,11 @@ class GatewayRoutingIntegrationTests {
         Instant later = Instant.now().plusSeconds(3600);
         return Stream.of(
                 Arguments.of("malformed", "invalid-token"),
-                Arguments.of("expired", token(SECRET, ISSUER, "ORGANIZER", Instant.now().minusSeconds(3600))),
-                Arguments.of("wrong issuer", token(SECRET, "someone-else", "ORGANIZER", later)),
-                Arguments.of("re-signed with another key", token("another-secret-that-is-also-32-bytes-long", ISSUER, "ORGANIZER", later)),
-                Arguments.of("unknown role", token(SECRET, ISSUER, "ADMIN", later)));
+                Arguments.of("expired", token(SECRET, ISSUER, "ORGANIZER", NAME, Instant.now().minusSeconds(3600))),
+                Arguments.of("wrong issuer", token(SECRET, "someone-else", "ORGANIZER", NAME, later)),
+                Arguments.of("re-signed with another key", token("another-secret-that-is-also-32-bytes-long", ISSUER, "ORGANIZER", NAME, later)),
+                Arguments.of("unknown role", token(SECRET, ISSUER, "ADMIN", NAME, later)),
+                Arguments.of("blank name", token(SECRET, ISSUER, "ORGANIZER", " ", later)));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -193,6 +195,7 @@ class GatewayRoutingIntegrationTests {
                         .header("Authorization", "Bearer " + validToken("ORGANIZER"))
                         .header("X-User-Id", "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb2")
                         .header("X-User-Role", "ATTENDEE")
+                        .header("X-User-Name", "Mallory")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
                 .andExpect(status().isCreated())
@@ -202,6 +205,7 @@ class GatewayRoutingIntegrationTests {
         assertThat(headers.get("X-User-Id")).containsExactly(USER_ID.toString());
         assertThat(headers.get("X-User-Email")).containsExactly("organizer@example.com");
         assertThat(headers.get("X-User-Role")).containsExactly("ORGANIZER");
+        assertThat(headers.get("X-User-Name")).containsExactly("Zo%C3%AB+%E6%9D%8E");
         assertThat(headers.containsKey("Authorization")).isFalse();
     }
 
@@ -247,10 +251,10 @@ class GatewayRoutingIntegrationTests {
     }
 
     private static String validToken(String role) {
-        return token(SECRET, ISSUER, role, Instant.now().plusSeconds(3600));
+        return token(SECRET, ISSUER, role, NAME, Instant.now().plusSeconds(3600));
     }
 
-    private static String token(String secret, String issuer, String role, Instant expiresAt) {
+    private static String token(String secret, String issuer, String role, String name, Instant expiresAt) {
         NimbusJwtEncoder encoder = NimbusJwtEncoder
                 .withSecretKey(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"))
                 .build();
@@ -258,6 +262,7 @@ class GatewayRoutingIntegrationTests {
                 .issuer(issuer)
                 .subject(USER_ID.toString())
                 .claim("email", "organizer@example.com")
+                .claim("name", name)
                 .claim("role", role)
                 .issuedAt(expiresAt.minusSeconds(7200))
                 .expiresAt(expiresAt)

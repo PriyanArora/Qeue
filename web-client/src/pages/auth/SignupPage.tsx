@@ -1,9 +1,23 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { CalendarCog, Ticket } from 'lucide-react';
+import { AlertCircleIcon, CalendarCogIcon, TicketIcon } from 'lucide-react';
 import { AuthShell } from './AuthShell';
-import { Button } from '../../components/ui/Button';
-import { Field, Input } from '../../components/ui/Field';
+import { Alert, AlertTitle } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import {
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+  FieldLegend,
+  FieldSet,
+  FieldTitle,
+} from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { Spinner } from '@/components/ui/spinner';
 import { useAuth } from '../../lib/auth';
 import { ApiError } from '../../lib/api';
 import type { Role } from '../../lib/types';
@@ -46,121 +60,100 @@ export function SignupPage() {
       subtitle={
         <>
           Already have one?{' '}
-          <Link to="/login" className="font-medium text-accent hover:underline">
+          <Link to="/login" className="underline underline-offset-4 hover:text-foreground">
             Sign in
           </Link>
         </>
       }
     >
-      <form onSubmit={submit} className="space-y-4">
-        {error && (
-          <div className="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-[13px] text-red-800">
-            {error}
-          </div>
-        )}
+      <form onSubmit={submit}>
+        <FieldGroup>
+          {error ? (
+            <Alert variant="destructive">
+              <AlertCircleIcon />
+              <AlertTitle>{error}</AlertTitle>
+            </Alert>
+          ) : null}
 
-        <div>
-          <p className="mb-2 text-[13px] font-medium text-zinc-700">I want to…</p>
-          <div className="grid grid-cols-2 gap-3">
-            <RoleOption
-              active={role === 'ATTENDEE'}
-              onClick={() => setRole('ATTENDEE')}
-              icon={<Ticket className="h-5 w-5" />}
-              title="Attend events"
-              desc="Register & get tickets"
-            />
-            <RoleOption
-              active={role === 'ORGANIZER'}
-              onClick={() => setRole('ORGANIZER')}
-              icon={<CalendarCog className="h-5 w-5" />}
-              title="Organize events"
-              desc="Build & run events"
-            />
-          </div>
-        </div>
+          <FieldSet>
+            <FieldLegend variant="label">I want to…</FieldLegend>
+            <RadioGroup value={role} onValueChange={(v) => setRole(v === 'ORGANIZER' ? 'ORGANIZER' : 'ATTENDEE')}>
+              <FieldLabel htmlFor="role-attendee">
+                <Field orientation="horizontal">
+                  <FieldContent>
+                    <FieldTitle>
+                      <TicketIcon className="size-4" aria-hidden />
+                      Attend events
+                    </FieldTitle>
+                    <FieldDescription>Register &amp; get tickets</FieldDescription>
+                  </FieldContent>
+                  <RadioGroupItem value="ATTENDEE" id="role-attendee" />
+                </Field>
+              </FieldLabel>
+              <FieldLabel htmlFor="role-organizer">
+                <Field orientation="horizontal">
+                  <FieldContent>
+                    <FieldTitle>
+                      <CalendarCogIcon className="size-4" aria-hidden />
+                      Organize events
+                    </FieldTitle>
+                    <FieldDescription>Build &amp; run events</FieldDescription>
+                  </FieldContent>
+                  <RadioGroupItem value="ORGANIZER" id="role-organizer" />
+                </Field>
+              </FieldLabel>
+            </RadioGroup>
+          </FieldSet>
 
-        <Field label="Full name" htmlFor="name" required error={fields.displayName}>
-          <Input
-            id="name"
-            autoComplete="name"
-            placeholder="Jane Doe"
-            value={displayName}
-            onChange={(e) => setDisplayName(e.target.value)}
-            required
-          />
-        </Field>
-        <Field label="Email" htmlFor="email" required error={fields.email}>
-          <Input
-            id="email"
-            type="email"
-            autoComplete="email"
-            placeholder="you@example.com"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            required
-          />
-        </Field>
-        <Field
-          label="Password"
-          htmlFor="password"
-          required
-          hint="At least 8 characters."
-          error={fields.password}
-        >
-          <Input
-            id="password"
-            type="password"
-            autoComplete="new-password"
-            placeholder="••••••••"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            minLength={8}
-            required
-          />
-        </Field>
-        <Button type="submit" loading={loading} className="w-full" size="lg">
-          Create account
-        </Button>
+          <Field data-invalid={!!fields.displayName}>
+            <FieldLabel htmlFor="name">Full name</FieldLabel>
+            <Input
+              id="name"
+              autoComplete="name"
+              placeholder="Jane Doe"
+              value={displayName}
+              onChange={(e) => setDisplayName(e.target.value)}
+              aria-invalid={!!fields.displayName}
+              required
+            />
+            <FieldError>{fields.displayName}</FieldError>
+          </Field>
+          <Field data-invalid={!!fields.email}>
+            <FieldLabel htmlFor="email">Email</FieldLabel>
+            <Input
+              id="email"
+              type="email"
+              autoComplete="email"
+              placeholder="you@example.com"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              aria-invalid={!!fields.email}
+              required
+            />
+            <FieldError>{fields.email}</FieldError>
+          </Field>
+          <Field data-invalid={!!fields.password}>
+            <FieldLabel htmlFor="password">Password</FieldLabel>
+            <Input
+              id="password"
+              type="password"
+              autoComplete="new-password"
+              placeholder="••••••••"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              aria-invalid={!!fields.password}
+              minLength={8}
+              required
+            />
+            <FieldDescription>At least 8 characters.</FieldDescription>
+            <FieldError>{fields.password}</FieldError>
+          </Field>
+          <Button type="submit" size="lg" className="w-full" disabled={loading}>
+            {loading ? <Spinner aria-hidden /> : null}
+            Create account
+          </Button>
+        </FieldGroup>
       </form>
     </AuthShell>
-  );
-}
-
-function RoleOption({
-  active,
-  onClick,
-  icon,
-  title,
-  desc,
-}: {
-  active: boolean;
-  onClick: () => void;
-  icon: React.ReactNode;
-  title: string;
-  desc: string;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      className={`flex flex-col items-start gap-2 rounded-lg border p-3.5 text-left transition-colors duration-200 ${
-        active
-          ? 'border-accent bg-accent-soft'
-          : 'border-zinc-300 bg-surface hover:border-ink'
-      }`}
-    >
-      <span
-        className={`flex h-9 w-9 items-center justify-center rounded-lg ${
-          active ? 'bg-accent text-white' : 'bg-zinc-100 text-zinc-500'
-        }`}
-      >
-        {icon}
-      </span>
-      <span>
-        <span className="block text-[13px] font-semibold text-ink">{title}</span>
-        <span className="block text-[11px] text-zinc-500">{desc}</span>
-      </span>
-    </button>
   );
 }

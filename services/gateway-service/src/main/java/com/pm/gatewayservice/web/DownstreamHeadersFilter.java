@@ -8,6 +8,9 @@ import org.springframework.security.oauth2.server.resource.authentication.JwtAut
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.function.ServerRequest;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+
 // Services trust X-User-*, so client copies are dropped and only the verified token's values go downstream (AUTH-7, AUTH-8).
 @Component
 public class DownstreamHeadersFilter implements HttpHeadersFilter.RequestHttpHeadersFilter {
@@ -24,6 +27,8 @@ public class DownstreamHeadersFilter implements HttpHeadersFilter.RequestHttpHea
             headers.set("X-User-Id", jwt.getSubject());
             headers.set("X-User-Email", jwt.getClaimAsString("email"));
             headers.set("X-User-Role", jwt.getClaimAsString("role"));
+            // Header values are ASCII-only, so the display name travels URL-encoded UTF-8.
+            headers.set("X-User-Name", URLEncoder.encode(jwt.getClaimAsString("name"), StandardCharsets.UTF_8));
         }
         headers.set(RequestIdFilter.HEADER, MDC.get(RequestIdFilter.MDC_KEY));
         return headers;

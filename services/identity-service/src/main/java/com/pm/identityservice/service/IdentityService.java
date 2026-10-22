@@ -90,6 +90,7 @@ public class IdentityService {
                 .issuer(jwtProperties.issuer())
                 .subject(user.getId().toString())
                 .claim("email", user.getEmail())
+                .claim("name", user.getDisplayName())
                 .claim("role", user.getRole().name())
                 .issuedAt(issuedAt)
                 .expiresAt(expiresAt)
