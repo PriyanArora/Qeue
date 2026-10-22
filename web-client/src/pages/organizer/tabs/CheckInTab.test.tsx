@@ -1,10 +1,8 @@
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { CheckInResponse } from '../../../lib/types';
 import { event, mockApi, organizer, renderApp } from '../../../test/app';
-
-afterEach(() => vi.unstubAllGlobals());
 
 describe('organizer check-in', () => {
   it('reports the first scan as checked in and a repeat scan as already checked in', async () => {

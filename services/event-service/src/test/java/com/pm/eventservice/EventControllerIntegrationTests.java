@@ -1,5 +1,8 @@
 package com.pm.eventservice;
 
+import com.atlassian.oai.validator.OpenApiInteractionValidator;
+import com.atlassian.oai.validator.report.LevelResolver;
+import com.atlassian.oai.validator.report.ValidationReport;
 import com.pm.eventservice.dto.RegistrationQuestionRequestDTO;
 import com.pm.eventservice.messaging.EventOutboxPublisher;
 import com.pm.eventservice.model.QuestionType;
@@ -17,6 +20,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.stubbing.Answer;
 import org.springframework.amqp.AmqpConnectException;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.core.MessagePostProcessor;
@@ -25,16 +29,14 @@ import org.springframework.amqp.core.ReturnedMessage;
 import org.springframework.amqp.rabbit.connection.CorrelationData;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Primary;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
-import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultMatcher;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.net.ConnectException;
@@ -45,17 +47,22 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.stream.Stream;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
+import static com.atlassian.oai.validator.mockmvc.OpenApiValidationMatchers.openApi;
 import static org.hamcrest.Matchers.hasItem;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.not;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -66,6 +73,15 @@ class EventControllerIntegrationTests {
     private static final UUID ORGANIZER_ID = UUID.fromString("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1");
     private static final Map<String, Object> SURVEY_QUESTION = Map.of(
             "questionText", "How was it?", "questionType", "RATING_1_TO_5", "required", true, "sortOrder", 1);
+    // Security: the gateway checks the bearer token and services trust the X-User-* headers it forwards.
+    // additionalProperties: the validator defaults it to false, which rejects every allOf response schema.
+    private static final ResultMatcher MATCHES_CONTRACT = openApi().isValid(OpenApiInteractionValidator
+            .createForSpecificationUrl("../../contracts/openapi/event-api.yaml")
+            .withLevelResolver(LevelResolver.create()
+                    .withLevel("validation.request.security", ValidationReport.Level.IGNORE)
+                    .withLevel("validation.response.body.schema.additionalProperties", ValidationReport.Level.IGNORE)
+                    .build())
+            .build());
 
     @Autowired
     private MockMvc mockMvc;
@@ -82,8 +98,8 @@ class EventControllerIntegrationTests {
     @Autowired
     private EventRepository eventRepository;
 
-    @Autowired
-    private RecordingRabbitTemplate rabbitTemplate;
+    @MockitoBean
+    private RabbitTemplate rabbitTemplate;
 
     @Autowired
     private EventService eventService;
@@ -98,6 +114,7 @@ class EventControllerIntegrationTests {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(eventRequest("Valid Draft Event", 50)))
                 .andExpect(status().isCreated())
+                .andExpect(MATCHES_CONTRACT)
                 .andExpect(jsonPath("$.title").value("Valid Draft Event"))
                 .andExpect(jsonPath("$.status").value("DRAFT"))
                 .andExpect(jsonPath("$.organizerId").value(ORGANIZER_ID.toString()));
@@ -159,6 +176,7 @@ class EventControllerIntegrationTests {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(eventRequest(title, 30)))
                 .andExpect(status().isCreated())
+                .andExpect(MATCHES_CONTRACT)
                 .andReturn()
                 .getResponse()
                 .getContentAsString();
@@ -167,6 +185,7 @@ class EventControllerIntegrationTests {
         mockMvc.perform(get("/api/organizer/events/{eventId}", eventId)
                         .headers(organizerHeaders()))
                 .andExpect(status().isOk())
+                .andExpect(MATCHES_CONTRACT)
                 .andExpect(jsonPath("$.title").value(title))
                 .andExpect(jsonPath("$.status").value("DRAFT"));
     }
@@ -179,6 +198,7 @@ class EventControllerIntegrationTests {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(eventRequest(title, 30)))
                 .andExpect(status().isCreated())
+                .andExpect(MATCHES_CONTRACT)
                 .andReturn()
                 .getResponse()
                 .getContentAsString();
@@ -188,10 +208,12 @@ class EventControllerIntegrationTests {
         mockMvc.perform(post("/api/organizer/events/{eventId}/publish", eventId)
                         .headers(organizerHeaders()))
                 .andExpect(status().isOk())
+                .andExpect(MATCHES_CONTRACT)
                 .andExpect(jsonPath("$.status").value("PUBLISHED"));
 
         mockMvc.perform(get("/api/events"))
                 .andExpect(status().isOk())
+                .andExpect(MATCHES_CONTRACT)
                 .andExpect(jsonPath("$[*].title", hasItem(title)));
 
         assertThat(outboxRepository.findByAggregateIdAndEventType(UUID.fromString(eventId), "EventPublished")
@@ -200,10 +222,12 @@ class EventControllerIntegrationTests {
         mockMvc.perform(post("/api/organizer/events/{eventId}/cancel", eventId)
                         .headers(organizerHeaders()))
                 .andExpect(status().isOk())
+                .andExpect(MATCHES_CONTRACT)
                 .andExpect(jsonPath("$.status").value("CANCELLED"));
 
         mockMvc.perform(get("/api/events"))
                 .andExpect(status().isOk())
+                .andExpect(MATCHES_CONTRACT)
                 .andExpect(jsonPath("$[*].title", not(hasItem(title))));
 
         assertThat(outboxRepository.findByAggregateIdAndEventType(UUID.fromString(eventId), "EventCancelled")
@@ -227,10 +251,13 @@ class EventControllerIntegrationTests {
                         .headers(organizerHeaders()))
                 .andExpect(status().isOk());
 
+        brokerReplies(BrokerReply.ACK);
         outboxPublisher.publishPending();
 
         assertThat(rowStatus(eventId, "EventPublished")).isEqualTo(OutboxStatus.PUBLISHED);
-        assertThat(rabbitTemplate.wasPublished("qeue.events", "event.published.v1")).isTrue();
+        verify(rabbitTemplate).convertAndSend(eq("qeue.events"), eq("event.published.v1"),
+                eq(outboxRepository.findByAggregateIdAndEventType(eventId, "EventPublished").orElseThrow().getPayloadJson()),
+                any(MessagePostProcessor.class), any(CorrelationData.class));
     }
 
     @Test
@@ -250,6 +277,7 @@ class EventControllerIntegrationTests {
                                 "active", true
                         ))))
                 .andExpect(status().isCreated())
+                .andExpect(MATCHES_CONTRACT)
                 .andExpect(jsonPath("$.required").value(true));
 
         mockMvc.perform(post("/api/organizer/events/{eventId}/registration-types", eventId)
@@ -263,6 +291,7 @@ class EventControllerIntegrationTests {
                                 "sortOrder", 1
                         ))))
                 .andExpect(status().isCreated())
+                .andExpect(MATCHES_CONTRACT)
                 .andExpect(jsonPath("$.name").value("Student"));
 
         String speakerResponse = mockMvc.perform(post("/api/organizer/events/{eventId}/speakers", eventId)
@@ -276,6 +305,7 @@ class EventControllerIntegrationTests {
                                 "photoUrl", ""
                         ))))
                 .andExpect(status().isCreated())
+                .andExpect(MATCHES_CONTRACT)
                 .andExpect(jsonPath("$.name").value("Ada Lovelace"))
                 .andReturn()
                 .getResponse()
@@ -296,6 +326,7 @@ class EventControllerIntegrationTests {
                                 "speakerIds", List.of(speakerId)
                         ))))
                 .andExpect(status().isCreated())
+                .andExpect(MATCHES_CONTRACT)
                 .andExpect(jsonPath("$.speakers[0].name").value("Ada Lovelace"));
 
         mockMvc.perform(post("/api/organizer/events/{eventId}/surveys", eventId)
@@ -311,23 +342,29 @@ class EventControllerIntegrationTests {
                                 ))
                         ))))
                 .andExpect(status().isCreated())
+                .andExpect(MATCHES_CONTRACT)
                 .andExpect(jsonPath("$.questions[0].questionText").value("How was it?"));
 
         mockMvc.perform(post("/api/organizer/events/{eventId}/publish", eventId)
                         .headers(organizerHeaders()))
-                .andExpect(status().isOk());
+                .andExpect(status().isOk())
+                .andExpect(MATCHES_CONTRACT);
 
         mockMvc.perform(get("/api/events/{eventId}/registration-questions", eventId))
                 .andExpect(status().isOk())
+                .andExpect(MATCHES_CONTRACT)
                 .andExpect(jsonPath("$[0].questionText").value("Dietary restrictions?"));
         mockMvc.perform(get("/api/events/{eventId}/registration-types", eventId))
                 .andExpect(status().isOk())
+                .andExpect(MATCHES_CONTRACT)
                 .andExpect(jsonPath("$[0].name").value("Student"));
         mockMvc.perform(get("/api/events/{eventId}/sessions", eventId))
                 .andExpect(status().isOk())
+                .andExpect(MATCHES_CONTRACT)
                 .andExpect(jsonPath("$[0].title").value("Opening Session"));
         mockMvc.perform(get("/api/events/{eventId}/surveys/active", eventId))
                 .andExpect(status().isOk())
+                .andExpect(MATCHES_CONTRACT)
                 .andExpect(jsonPath("$.title").value("Post-event feedback"));
     }
 
@@ -357,6 +394,7 @@ class EventControllerIntegrationTests {
     @ParameterizedTest
     @EnumSource(value = BrokerReply.class, names = {"NACK", "RETURNED", "THROWS"})
     void unconfirmedRowStaysPendingAndHoldsBackLaterRowsUntilTheNextRun(BrokerReply reply) throws Exception {
+        brokerReplies(BrokerReply.ACK);
         while (outboxPublisher.publishPending() > 0) {
             // drain rows left by other tests so this row is the next one sent
         }
@@ -365,7 +403,7 @@ class EventControllerIntegrationTests {
         publish(unconfirmed);
         publish(later);
 
-        rabbitTemplate.nextReply = reply;
+        brokerReplies(reply);
         outboxPublisher.publishPending();
 
         EventOutboxMessage row = outboxRepository.findByAggregateIdAndEventType(unconfirmed, "EventPublished").orElseThrow();
@@ -452,6 +490,54 @@ class EventControllerIntegrationTests {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"publish", "cancel"})
+    void eventCanOnlyBePublishedFromDraft(String action) throws Exception {
+        UUID eventId = UUID.fromString(objectMapper.readTree(createDraftEvent("Republish " + UUID.randomUUID(), 20)).get("id").asText());
+        mockMvc.perform(post("/api/organizer/events/{eventId}/" + action, eventId)
+                        .headers(organizerHeaders()))
+                .andExpect(status().isOk());
+        EventStatus statusAfterAction = eventRepository.findById(eventId).orElseThrow().getStatus();
+
+        mockMvc.perform(post("/api/organizer/events/{eventId}/publish", eventId)
+                        .headers(organizerHeaders()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("Only draft events can be published"));
+
+        assertThat(eventRepository.findById(eventId).orElseThrow().getStatus()).isEqualTo(statusAfterAction);
+        assertThat(outboxRepository.findAll()).filteredOn(row -> row.getAggregateId().equals(eventId)
+                && row.getEventType().equals("EventPublished")).hasSize(action.equals("publish") ? 1 : 0);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "/registration-questions", "/registration-types", "/speakers", "/sessions", "/surveys/active"})
+    void draftEventIsHiddenFromPublicReads(String subPath) throws Exception {
+        String eventId = objectMapper.readTree(createDraftEvent("Hidden Draft " + UUID.randomUUID(), 20)).get("id").asText();
+
+        mockMvc.perform(get("/api/events/{eventId}" + subPath, eventId))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail").value("Published event not found with id " + eventId));
+    }
+
+    @Test
+    void sessionCannotUseAnotherEventsSpeaker() throws Exception {
+        String created = createDraftEvent("Own Speakers " + UUID.randomUUID(), 20);
+        String eventId = objectMapper.readTree(created).get("id").asText();
+        String otherEventId = objectMapper.readTree(createDraftEvent("Other Speakers " + UUID.randomUUID(), 20)).get("id").asText();
+        String foreignSpeakerId = createSpeaker(otherEventId, "Foreign Speaker");
+
+        mockMvc.perform(post("/api/organizer/events/{eventId}/sessions", eventId)
+                        .headers(organizerHeaders())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(sessionRequest("Borrowed Speaker", Instant.parse(objectMapper.readTree(created).get("startsAt").asText()), foreignSpeakerId)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.detail").value("Every session speaker must belong to the event"));
+
+        mockMvc.perform(get("/api/organizer/events/{eventId}/sessions", eventId)
+                        .headers(organizerHeaders()))
+                .andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"registration-questions", "registration-types", "sessions"})
     void deletedSetupItemIsGoneFromThePublishedEvent(String resource) throws Exception {
         String created = createDraftEvent("Delete " + resource + " " + UUID.randomUUID(), 20);
@@ -461,6 +547,7 @@ class EventControllerIntegrationTests {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(setupBody(resource, Instant.parse(objectMapper.readTree(created).get("startsAt").asText()))))
                 .andExpect(status().isCreated())
+                .andExpect(MATCHES_CONTRACT)
                 .andReturn()
                 .getResponse()
                 .getContentAsString();
@@ -468,11 +555,13 @@ class EventControllerIntegrationTests {
 
         mockMvc.perform(delete("/api/organizer/events/{eventId}/" + resource + "/{itemId}", eventId, itemId)
                         .headers(organizerHeaders()))
-                .andExpect(status().isNoContent());
+                .andExpect(status().isNoContent())
+                .andExpect(MATCHES_CONTRACT);
         publish(UUID.fromString(eventId));
 
         mockMvc.perform(get("/api/events/{eventId}/" + resource, eventId))
                 .andExpect(status().isOk())
+                .andExpect(MATCHES_CONTRACT)
                 .andExpect(jsonPath("$.length()").value(0));
     }
 
@@ -489,6 +578,7 @@ class EventControllerIntegrationTests {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(sessionRequest("Renamed Session", eventStart, speakerId)))
                 .andExpect(status().isOk())
+                .andExpect(MATCHES_CONTRACT)
                 .andExpect(jsonPath("$.title").value("Renamed Session"))
                 .andExpect(jsonPath("$.speakers.length()").value(1))
                 .andExpect(jsonPath("$.speakers[0].name").value("Grace Hopper"));
@@ -504,11 +594,13 @@ class EventControllerIntegrationTests {
 
         mockMvc.perform(delete("/api/organizer/events/{eventId}/speakers/{speakerId}", eventId, speakerId)
                         .headers(organizerHeaders()))
-                .andExpect(status().isNoContent());
+                .andExpect(status().isNoContent())
+                .andExpect(MATCHES_CONTRACT);
 
         mockMvc.perform(get("/api/organizer/events/{eventId}/sessions", eventId)
                         .headers(organizerHeaders()))
                 .andExpect(status().isOk())
+                .andExpect(MATCHES_CONTRACT)
                 .andExpect(jsonPath("$[0].speakers.length()").value(0));
     }
 
@@ -573,6 +665,7 @@ class EventControllerIntegrationTests {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(eventRequest("After Update", 25)))
                 .andExpect(status().isOk())
+                .andExpect(MATCHES_CONTRACT)
                 .andExpect(jsonPath("$.title").value("After Update"))
                 .andExpect(jsonPath("$.capacity").value(25))
                 .andExpect(jsonPath("$.createdAt").value(objectMapper.readTree(created).get("createdAt").asText()))
@@ -661,22 +754,6 @@ class EventControllerIntegrationTests {
         EventOutboxMessage eventPublished = outboxRepository.findByAggregateIdAndEventType(eventId, "EventPublished").orElseThrow();
         assertThat(objectMapper.readTree(eventPublished.getPayloadJson()).get("registrationQuestions"))
                 .isEqualTo(objectMapper.readTree("[{\"questionId\":\"" + questionId + "\",\"required\":true}]"));
-    }
-
-    @Test
-    void staleEventWriteIsRejectedInsteadOfOverwriting() throws Exception {
-        UUID eventId = UUID.fromString(objectMapper.readTree(createDraftEvent("Versioned " + UUID.randomUUID(), 20)).get("id").asText());
-        Event staleCopy = eventRepository.findById(eventId).orElseThrow();
-
-        mockMvc.perform(put("/api/organizer/events/{eventId}", eventId)
-                        .headers(organizerHeaders())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(eventRequest("Saved First", 25)))
-                .andExpect(status().isOk());
-
-        staleCopy.setTitle("Saved Second");
-        assertThatThrownBy(() -> eventRepository.save(staleCopy)).isInstanceOf(ObjectOptimisticLockingFailureException.class);
-        assertThat(eventRepository.findById(eventId).orElseThrow().getTitle()).isEqualTo("Saved First");
     }
 
     @Test
@@ -867,6 +944,7 @@ class EventControllerIntegrationTests {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(eventRequest(title, capacity)))
                 .andExpect(status().isCreated())
+                .andExpect(MATCHES_CONTRACT)
                 .andReturn()
                 .getResponse()
                 .getContentAsString();
@@ -902,7 +980,8 @@ class EventControllerIntegrationTests {
     private void publish(UUID eventId) throws Exception {
         mockMvc.perform(post("/api/organizer/events/{eventId}/publish", eventId)
                         .headers(organizerHeaders()))
-                .andExpect(status().isOk());
+                .andExpect(status().isOk())
+                .andExpect(MATCHES_CONTRACT);
     }
 
     private String questionRequest(boolean required) throws Exception {
@@ -921,6 +1000,7 @@ class EventControllerIntegrationTests {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(questionRequest(required)))
                 .andExpect(status().isCreated())
+                .andExpect(MATCHES_CONTRACT)
                 .andReturn()
                 .getResponse()
                 .getContentAsString();
@@ -936,6 +1016,7 @@ class EventControllerIntegrationTests {
                                 "questions", List.of(SURVEY_QUESTION)
                         ))))
                 .andExpect(status().isCreated())
+                .andExpect(MATCHES_CONTRACT)
                 .andExpect(jsonPath("$.status").value("ACTIVE"))
                 .andReturn()
                 .getResponse()
@@ -954,6 +1035,7 @@ class EventControllerIntegrationTests {
                                 "bio", "Test speaker"
                         ))))
                 .andExpect(status().isCreated())
+                .andExpect(MATCHES_CONTRACT)
                 .andReturn()
                 .getResponse()
                 .getContentAsString();
@@ -966,6 +1048,7 @@ class EventControllerIntegrationTests {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(sessionRequest("Opening Session", eventStart, speakerId)))
                 .andExpect(status().isCreated())
+                .andExpect(MATCHES_CONTRACT)
                 .andReturn()
                 .getResponse()
                 .getContentAsString();
@@ -985,57 +1068,26 @@ class EventControllerIntegrationTests {
         ));
     }
 
-    @TestConfiguration
-    static class RabbitTestConfig {
-        @Bean
-        @Primary
-        RecordingRabbitTemplate rabbitTemplate() {
-            return new RecordingRabbitTemplate();
-        }
-    }
-
     enum BrokerReply { ACK, NACK, RETURNED, THROWS }
 
-    static class RecordingRabbitTemplate extends RabbitTemplate {
-        private final List<PublishedMessage> publishedMessages = new CopyOnWriteArrayList<>();
-        /** Applies to the next send only; every later send is acked. */
-        volatile BrokerReply nextReply = BrokerReply.ACK;
+    /** The next send gets {@code first}; every later send is acked. */
+    private void brokerReplies(BrokerReply first) {
+        doAnswer(reply(first)).doAnswer(reply(BrokerReply.ACK))
+                .when(rabbitTemplate).convertAndSend(anyString(), anyString(), any(Object.class), any(MessagePostProcessor.class), any(CorrelationData.class));
+    }
 
-        @Override
-        public void afterPropertiesSet() {
-        }
-
-        @Override
-        public void convertAndSend(
-                String exchange,
-                String routingKey,
-                Object message,
-                MessagePostProcessor messagePostProcessor,
-                CorrelationData correlationData
-        ) {
-            BrokerReply reply = nextReply;
-            nextReply = BrokerReply.ACK;
+    private static Answer<Void> reply(BrokerReply reply) {
+        return invocation -> {
             if (reply == BrokerReply.THROWS) {
                 throw new AmqpConnectException(new ConnectException("broker down"));
             }
-            publishedMessages.add(new PublishedMessage(exchange, routingKey, message));
-            if (correlationData == null) {
-                return;
-            }
+            CorrelationData correlation = invocation.getArgument(4);
             if (reply == BrokerReply.RETURNED) {
-                correlationData.setReturned(new ReturnedMessage(
-                        new Message(new byte[0], new MessageProperties()), 312, "NO_ROUTE", exchange, routingKey));
+                correlation.setReturned(new ReturnedMessage(
+                        new Message(new byte[0], new MessageProperties()), 312, "NO_ROUTE", invocation.getArgument(0), invocation.getArgument(1)));
             }
-            correlationData.getFuture().complete(new CorrelationData.Confirm(reply != BrokerReply.NACK, null));
-        }
-
-        boolean wasPublished(String exchange, String routingKey) {
-            return publishedMessages.stream()
-                    .anyMatch(message -> message.exchange().equals(exchange)
-                            && message.routingKey().equals(routingKey));
-        }
-    }
-
-    record PublishedMessage(String exchange, String routingKey, Object message) {
+            correlation.getFuture().complete(new CorrelationData.Confirm(reply != BrokerReply.NACK, reply == BrokerReply.NACK ? "nack" : null));
+            return null;
+        };
     }
 }

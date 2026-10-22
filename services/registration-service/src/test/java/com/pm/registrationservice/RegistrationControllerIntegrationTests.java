@@ -1,5 +1,8 @@
 package com.pm.registrationservice;
 
+import com.atlassian.oai.validator.OpenApiInteractionValidator;
+import com.atlassian.oai.validator.report.LevelResolver;
+import com.atlassian.oai.validator.report.ValidationReport;
 import com.pm.registrationservice.dto.RegistrationRequestDTO;
 import com.pm.registrationservice.messaging.EventInventoryConsumer;
 import com.pm.registrationservice.messaging.RegistrationOutboxPublisher;
@@ -32,6 +35,7 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultMatcher;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.ObjectMapper;
@@ -51,8 +55,10 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.IntStream;
 
+import static com.atlassian.oai.validator.mockmvc.OpenApiValidationMatchers.openApi;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
@@ -70,6 +76,17 @@ class RegistrationControllerIntegrationTests {
     private static final UUID ATTENDEE_ID = UUID.fromString("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb1");
     private static final String ATTENDEE_EMAIL = "attendee@qeue.local";
     private static final String ATTENDEE_NAME = "Zoë 李";
+    // Security: the gateway checks the bearer token and services trust the X-User-* headers it forwards.
+    // additionalProperties: the validator defaults it to false, which rejects every allOf response schema.
+    // format.email: the CSV test registers a formula-like email on purpose.
+    private static final ResultMatcher MATCHES_CONTRACT = openApi().isValid(OpenApiInteractionValidator
+            .createForSpecificationUrl("../../contracts/openapi/registration-api.yaml")
+            .withLevelResolver(LevelResolver.create()
+                    .withLevel("validation.request.security", ValidationReport.Level.IGNORE)
+                    .withLevel("validation.response.body.schema.additionalProperties", ValidationReport.Level.IGNORE)
+                    .withLevel("validation.response.body.schema.format.email", ValidationReport.Level.IGNORE)
+                    .build())
+            .build());
 
     @Autowired
     private MockMvc mockMvc;
@@ -118,6 +135,7 @@ class RegistrationControllerIntegrationTests {
         mockMvc.perform(get("/api/me/registrations")
                         .headers(attendeeHeaders(UUID.randomUUID(), "list@example.com")))
                 .andExpect(status().isOk())
+                .andExpect(MATCHES_CONTRACT)
                 .andExpect(jsonPath("$").isArray());
     }
 
@@ -202,6 +220,7 @@ class RegistrationControllerIntegrationTests {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(registrationRequest("available-" + eventId)))
                 .andExpect(status().isCreated())
+                .andExpect(MATCHES_CONTRACT)
                 .andExpect(jsonPath("$.eventId").value(eventId.toString()))
                 .andExpect(jsonPath("$.status").value("CONFIRMED"))
                 .andReturn()
@@ -321,6 +340,7 @@ class RegistrationControllerIntegrationTests {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(registrationRequest("cancel-own")))
                 .andExpect(status().isCreated())
+                .andExpect(MATCHES_CONTRACT)
                 .andReturn()
                 .getResponse()
                 .getContentAsString();
@@ -329,6 +349,7 @@ class RegistrationControllerIntegrationTests {
         mockMvc.perform(delete("/api/registrations/{registrationId}", registrationId)
                         .headers(attendeeHeaders(attendeeId, "cancel-own@example.com")))
                 .andExpect(status().isOk())
+                .andExpect(MATCHES_CONTRACT)
                 .andExpect(jsonPath("$.status").value("CANCELLED"));
 
         assertThat(inventoryRepository.findById(eventId).orElseThrow().getConfirmedCount()).isEqualTo(0);
@@ -383,6 +404,62 @@ class RegistrationControllerIntegrationTests {
                 .andExpect(jsonPath("$.detail").value("Cannot cancel another attendee's registration"));
     }
 
+    @ParameterizedTest
+    @CsvSource(quoteCharacter = '"', value = {
+            "false, 403, Cannot view another attendee's ticket",
+            "true,  409, Only confirmed registrations have tickets"
+    })
+    void ticketIsOnlyForItsOwnAttendeeWhileConfirmed(boolean cancelledByOwner, int expectedStatus, String expectedDetail) throws Exception {
+        UUID eventId = UUID.randomUUID();
+        UUID ownerId = UUID.randomUUID();
+        inventoryRepository.saveAndFlush(inventory(eventId, 3, 0, EventStatus.PUBLISHED));
+        String registrationId = registerAndReadId(eventId, ownerId, "ticket-owner@example.com", "ticket-owner");
+        if (cancelledByOwner) {
+            mockMvc.perform(delete("/api/registrations/{registrationId}", registrationId)
+                            .headers(attendeeHeaders(ownerId, "ticket-owner@example.com")))
+                    .andExpect(status().isOk());
+        }
+        UUID readerId = cancelledByOwner ? ownerId : UUID.randomUUID();
+
+        mockMvc.perform(get("/api/me/registrations/{registrationId}/ticket", registrationId)
+                        .headers(attendeeHeaders(readerId, "ticket-reader@example.com")))
+                .andExpect(status().is(expectedStatus))
+                .andExpect(jsonPath("$.detail").value(expectedDetail));
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "OTHER_EVENT, 409, Registration type is not available",
+            "INACTIVE,    409, Registration type is not available",
+            "MISSING,     400, Registration type is required"
+    })
+    void registrationNeedsAnActiveTypeOfThisEvent(String typeCase, int expectedStatus, String expectedDetail) throws Exception {
+        UUID eventId = UUID.randomUUID();
+        inventoryRepository.saveAndFlush(inventory(eventId, 5, 0, EventStatus.PUBLISHED));
+        typeInventoryRepository.saveAndFlush(typeInventory(eventId, UUID.randomUUID(), "Standard", 5));
+        RegistrationTypeInventory inactive = typeInventory(eventId, UUID.randomUUID(), "Retired", 5);
+        inactive.setActive(false);
+        typeInventoryRepository.saveAndFlush(inactive);
+        UUID otherEventId = UUID.randomUUID();
+        inventoryRepository.saveAndFlush(inventory(otherEventId, 5, 0, EventStatus.PUBLISHED));
+        RegistrationTypeInventory otherEvents = typeInventoryRepository.saveAndFlush(typeInventory(otherEventId, UUID.randomUUID(), "Elsewhere", 5));
+        Map<String, Object> body = new HashMap<>(Map.of("idempotencyKey", "type-" + eventId));
+        body.put("registrationTypeId", switch (typeCase) {
+            case "OTHER_EVENT" -> otherEvents.getRegistrationTypeId();
+            case "INACTIVE" -> inactive.getRegistrationTypeId();
+            default -> null;
+        });
+
+        mockMvc.perform(post("/api/events/{eventId}/registrations", eventId)
+                        .headers(attendeeHeaders(UUID.randomUUID(), "typed@example.com"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(body)))
+                .andExpect(status().is(expectedStatus))
+                .andExpect(jsonPath("$.detail").value(expectedDetail));
+
+        assertThat(inventoryRepository.findById(eventId).orElseThrow().getConfirmedCount()).isZero();
+    }
+
     @Test
     void eventPublishedMessageUpsertsInventory() throws Exception {
         UUID eventId = UUID.randomUUID();
@@ -394,6 +471,25 @@ class RegistrationControllerIntegrationTests {
         assertThat(inventory.getCapacity()).isEqualTo(44);
         assertThat(inventory.getConfirmedCount()).isEqualTo(0);
         assertThat(inventory.getEventStatus()).isEqualTo(EventStatus.PUBLISHED);
+    }
+
+    @Test
+    void eventPublishedMessageProjectsEachRegistrationType() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        UUID studentId = UUID.randomUUID();
+        UUID vipId = UUID.randomUUID();
+
+        eventInventoryConsumer.consumeEventMessage(eventMessage("EventPublished", eventId, "Typed Lab", 30, Map.of("registrationTypes", List.of(
+                Map.of("registrationTypeId", studentId, "name", "Student", "capacity", 20, "active", true),
+                Map.of("registrationTypeId", vipId, "name", "VIP", "capacity", 5, "active", false)))));
+
+        assertThat(typeInventoryRepository.findAllById(List.of(studentId, vipId)))
+                .extracting(RegistrationTypeInventory::getRegistrationTypeId, RegistrationTypeInventory::getEventId,
+                        RegistrationTypeInventory::getName, RegistrationTypeInventory::getCapacity,
+                        RegistrationTypeInventory::getConfirmedCount, RegistrationTypeInventory::isActive)
+                .containsExactlyInAnyOrder(
+                        tuple(studentId, eventId, "Student", 20, 0, true),
+                        tuple(vipId, eventId, "VIP", 5, 0, false));
     }
 
     @Test
@@ -477,6 +573,7 @@ class RegistrationControllerIntegrationTests {
                         .queryParam("status", "CONFIRMED")
                         .queryParam("sort", "emailAsc"))
                 .andExpect(status().isOk())
+                .andExpect(MATCHES_CONTRACT)
                 .andExpect(jsonPath("$[*].attendeeEmail").value(org.hamcrest.Matchers.contains(
                         "alpha@example.com", "mike@example.com", "zulu@example.com")))
                 .andExpect(jsonPath("$[0].answers[0].answerText").value("Vegetarian"));
@@ -485,11 +582,13 @@ class RegistrationControllerIntegrationTests {
                         .headers(organizerHeaders(organizerId))
                         .queryParam("registrationTypeId", typeId.toString()))
                 .andExpect(status().isOk())
+                .andExpect(MATCHES_CONTRACT)
                 .andExpect(jsonPath("$[*].attendeeEmail").value(org.hamcrest.Matchers.contains("mike@example.com")));
 
         mockMvc.perform(get("/api/organizer/events/{eventId}/registrations/export.csv", eventId)
                         .headers(organizerHeaders(organizerId)))
                 .andExpect(status().isOk())
+                .andExpect(MATCHES_CONTRACT)
                 .andExpect(content -> assertThat(content.getResponse().getContentAsString()).contains(questionId + "=Vegetarian"));
     }
 
@@ -527,6 +626,7 @@ class RegistrationControllerIntegrationTests {
         String ticketResponse = mockMvc.perform(get("/api/me/registrations/{registrationId}/ticket", registrationId)
                         .headers(attendeeHeaders(attendeeId, "ticket@example.com")))
                 .andExpect(status().isOk())
+                .andExpect(MATCHES_CONTRACT)
                 .andReturn()
                 .getResponse()
                 .getContentAsString();
@@ -537,6 +637,7 @@ class RegistrationControllerIntegrationTests {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("ticketCode", ticketCode))))
                 .andExpect(status().isOk())
+                .andExpect(MATCHES_CONTRACT)
                 .andExpect(jsonPath("$.status").value("CHECKED_IN"))
                 .andExpect(jsonPath("$.firstCheckIn").value(true));
 
@@ -545,6 +646,7 @@ class RegistrationControllerIntegrationTests {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("ticketCode", ticketCode))))
                 .andExpect(status().isOk())
+                .andExpect(MATCHES_CONTRACT)
                 .andExpect(jsonPath("$.status").value("CHECKED_IN"))
                 .andExpect(jsonPath("$.firstCheckIn").value(false));
 
@@ -553,6 +655,7 @@ class RegistrationControllerIntegrationTests {
         String cancelledTicketResponse = mockMvc.perform(get("/api/me/registrations/{registrationId}/ticket", cancelledRegistrationId)
                         .headers(attendeeHeaders(cancelledAttendeeId, "cancelled-ticket@example.com")))
                 .andExpect(status().isOk())
+                .andExpect(MATCHES_CONTRACT)
                 .andReturn()
                 .getResponse()
                 .getContentAsString();
@@ -561,6 +664,7 @@ class RegistrationControllerIntegrationTests {
         mockMvc.perform(delete("/api/registrations/{registrationId}", cancelledRegistrationId)
                         .headers(attendeeHeaders(cancelledAttendeeId, "cancelled-ticket@example.com")))
                 .andExpect(status().isOk())
+                .andExpect(MATCHES_CONTRACT)
                 .andExpect(jsonPath("$.status").value("CANCELLED"));
 
         mockMvc.perform(post("/api/organizer/events/{eventId}/check-in", eventId)
@@ -608,6 +712,7 @@ class RegistrationControllerIntegrationTests {
         String ticketResponse = mockMvc.perform(get("/api/me/registrations/{registrationId}/ticket", firstRegistrationId)
                         .headers(attendeeHeaders(firstAttendeeId, "analytics-one@example.com")))
                 .andExpect(status().isOk())
+                .andExpect(MATCHES_CONTRACT)
                 .andReturn()
                 .getResponse()
                 .getContentAsString();
@@ -615,15 +720,18 @@ class RegistrationControllerIntegrationTests {
                         .headers(organizerHeaders(organizerId))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("ticketCode", objectMapper.readTree(ticketResponse).get("ticketCode").asText()))))
-                .andExpect(status().isOk());
+                .andExpect(status().isOk())
+                .andExpect(MATCHES_CONTRACT);
 
         mockMvc.perform(delete("/api/registrations/{registrationId}", secondRegistrationId)
                         .headers(attendeeHeaders(secondAttendeeId, "analytics-two@example.com")))
-                .andExpect(status().isOk());
+                .andExpect(status().isOk())
+                .andExpect(MATCHES_CONTRACT);
 
         mockMvc.perform(get("/api/organizer/events/{eventId}/analytics", eventId)
                         .headers(organizerHeaders(organizerId)))
                 .andExpect(status().isOk())
+                .andExpect(MATCHES_CONTRACT)
                 .andExpect(jsonPath("$.capacity").value(3))
                 .andExpect(jsonPath("$.confirmedRegistrations").value(1))
                 .andExpect(jsonPath("$.cancelledRegistrations").value(1))
@@ -654,6 +762,7 @@ class RegistrationControllerIntegrationTests {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(requestBody))
                 .andExpect(status().isCreated())
+                .andExpect(MATCHES_CONTRACT)
                 .andExpect(jsonPath("$.answers[0].answerText").value("Useful"));
 
         mockMvc.perform(post("/api/events/{eventId}/surveys/{surveyId}/responses", eventId, surveyId)
@@ -673,6 +782,7 @@ class RegistrationControllerIntegrationTests {
         mockMvc.perform(get("/api/organizer/events/{eventId}/surveys/{surveyId}/responses", eventId, surveyId)
                         .headers(organizerHeaders(organizerId)))
                 .andExpect(status().isOk())
+                .andExpect(MATCHES_CONTRACT)
                 .andExpect(jsonPath("$[0].surveyId").value(surveyId.toString()));
     }
 
@@ -1124,6 +1234,7 @@ class RegistrationControllerIntegrationTests {
         String response = mockMvc.perform(get("/api/me/registrations/{registrationId}/ticket", registrationId)
                         .headers(attendeeHeaders(attendeeId, email)))
                 .andExpect(status().isOk())
+                .andExpect(MATCHES_CONTRACT)
                 .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
                         .string(HttpHeaders.CACHE_CONTROL, "no-store"))
                 .andReturn()
@@ -1301,6 +1412,7 @@ class RegistrationControllerIntegrationTests {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(registrationRequest(idempotencyKey)))
                 .andExpect(status().isCreated())
+                .andExpect(MATCHES_CONTRACT)
                 .andReturn()
                 .getResponse()
                 .getContentAsString();
@@ -1315,7 +1427,8 @@ class RegistrationControllerIntegrationTests {
                                 "idempotencyKey", idempotencyKey,
                                 "answers", answers
                         ))))
-                .andExpect(status().isCreated());
+                .andExpect(status().isCreated())
+                .andExpect(MATCHES_CONTRACT);
     }
 
     private EventInventory inventory(UUID eventId, int capacity, int confirmedCount, EventStatus status) {

@@ -1,9 +1,7 @@
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { attendee, mockApi, renderApp } from '../../test/app';
-
-afterEach(() => vi.unstubAllGlobals());
 
 async function signIn(password: string) {
   const user = userEvent.setup();

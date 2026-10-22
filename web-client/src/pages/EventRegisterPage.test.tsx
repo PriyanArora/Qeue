@@ -1,10 +1,8 @@
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { RegistrationQuestion, RegistrationType } from '../lib/types';
 import { attendee, event, mockApi, renderApp } from '../test/app';
-
-afterEach(() => vi.unstubAllGlobals());
 
 const generalType: RegistrationType = {
   id: 't1',
@@ -57,6 +55,37 @@ describe('event registration', () => {
     expect(await screen.findByText("You're registered!")).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'View my tickets' })).toHaveAttribute('href', '/my/registrations');
     expect(register).toHaveBeenCalledTimes(1);
+  });
+
+  it('retries a failed submit with the same idempotency key', async () => {
+    const keys: unknown[] = [];
+    mockApi({
+      'GET /api/auth/me': () => ({ body: attendee }),
+      [`GET /api/events/${event.id}`]: () => ({ body: event }),
+      [`GET /api/events/${event.id}/registration-types`]: () => ({ body: [generalType] }),
+      [`GET /api/events/${event.id}/registration-questions`]: () => ({ body: [] }),
+      [`POST /api/events/${event.id}/registrations`]: (body) => {
+        keys.push((body as { idempotencyKey: unknown }).idempotencyKey);
+        return keys.length === 1
+          ? { status: 503, body: { status: 503, detail: 'Try again shortly.' } }
+          : { status: 201, body: { registrationId: 'r1', status: 'CONFIRMED' } };
+      },
+    });
+    const user = userEvent.setup();
+    renderApp(`/events/${event.id}/register`, attendee);
+
+    await user.click(await screen.findByRole('radio'));
+    const confirm = screen.getByRole('button', { name: 'Confirm registration' });
+    await user.click(confirm);
+    await waitFor(() => expect(keys).toHaveLength(1));
+    await waitFor(() => expect(confirm).toBeEnabled());
+
+    await user.click(confirm);
+    expect(await screen.findByText("You're registered!")).toBeInTheDocument();
+
+    expect(keys).toHaveLength(2);
+    expect(keys[0]).toMatch(/^reg-/);
+    expect(keys[1]).toBe(keys[0]);
   });
 
   it('shows registration closed once the event has started', async () => {

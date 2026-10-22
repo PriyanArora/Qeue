@@ -1,5 +1,8 @@
 package com.pm.identityservice;
 
+import com.atlassian.oai.validator.OpenApiInteractionValidator;
+import com.atlassian.oai.validator.report.LevelResolver;
+import com.atlassian.oai.validator.report.ValidationReport;
 import com.pm.identityservice.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -14,6 +17,7 @@ import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultMatcher;
 import tools.jackson.databind.ObjectMapper;
 
 import javax.crypto.spec.SecretKeySpec;
@@ -21,6 +25,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.UUID;
 
+import static com.atlassian.oai.validator.mockmvc.OpenApiValidationMatchers.openApi;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -43,6 +48,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 class IdentityControllerIntegrationTests {
     static final String SECRET = "test-identity-secret-minimum-32-characters";
+    // The gateway checks the bearer token on /me and forwards X-User-Id.
+    private static final ResultMatcher MATCHES_CONTRACT = openApi().isValid(OpenApiInteractionValidator
+            .createForSpecificationUrl("../../contracts/openapi/identity-api.yaml")
+            .withLevelResolver(LevelResolver.create().withLevel("validation.request.security", ValidationReport.Level.IGNORE).build())
+            .build());
 
     @Autowired
     private MockMvc mockMvc;
@@ -64,6 +74,7 @@ class IdentityControllerIntegrationTests {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(registerRequest(email, "Register User", "ORGANIZER")))
                 .andExpect(status().isCreated())
+                .andExpect(MATCHES_CONTRACT)
                 .andExpect(jsonPath("$.email").value(email))
                 .andExpect(jsonPath("$.role").value("ORGANIZER"))
                 .andExpect(jsonPath("$.tokenType").value("Bearer"))
@@ -109,12 +120,14 @@ class IdentityControllerIntegrationTests {
         mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(registerRequest(email, "Login User", "ATTENDEE")))
-                .andExpect(status().isCreated());
+                .andExpect(status().isCreated())
+                .andExpect(MATCHES_CONTRACT);
 
         mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(loginRequest(email, "ValidPassword1!")))
                 .andExpect(status().isOk())
+                .andExpect(MATCHES_CONTRACT)
                 .andExpect(jsonPath("$.email").value(email))
                 .andExpect(jsonPath("$.role").value("ATTENDEE"))
                 .andExpect(jsonPath("$.accessToken").isNotEmpty());
@@ -205,6 +218,7 @@ class IdentityControllerIntegrationTests {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(registerRequest(email, "Me User", "ORGANIZER")))
                 .andExpect(status().isCreated())
+                .andExpect(MATCHES_CONTRACT)
                 .andReturn()
                 .getResponse()
                 .getContentAsString();
@@ -214,6 +228,7 @@ class IdentityControllerIntegrationTests {
         mockMvc.perform(get("/api/auth/me")
                         .header("X-User-Id", userId))
                 .andExpect(status().isOk())
+                .andExpect(MATCHES_CONTRACT)
                 .andExpect(jsonPath("$.email").value(email))
                 .andExpect(jsonPath("$.displayName").value("Me User"))
                 .andExpect(jsonPath("$.role").value("ORGANIZER"));
