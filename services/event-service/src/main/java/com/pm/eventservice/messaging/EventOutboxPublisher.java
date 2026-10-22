@@ -1,6 +1,5 @@
 package com.pm.eventservice.messaging;
 
-import com.pm.eventservice.config.EventRabbitProperties;
 import com.pm.eventservice.model.EventOutboxMessage;
 import com.pm.eventservice.model.OutboxStatus;
 import com.pm.eventservice.repository.EventOutboxRepository;
@@ -10,6 +9,7 @@ import org.springframework.amqp.AmqpException;
 import org.springframework.amqp.core.MessageProperties;
 import org.springframework.amqp.rabbit.connection.CorrelationData;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -18,6 +18,8 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
+import static com.pm.eventservice.config.EventRabbitConfig.EXCHANGE;
+
 @Component
 public class EventOutboxPublisher {
     private static final Logger log = LoggerFactory.getLogger(EventOutboxPublisher.class);
@@ -25,19 +27,19 @@ public class EventOutboxPublisher {
 
     private final EventOutboxRepository outboxRepository;
     private final RabbitTemplate rabbitTemplate;
-    private final EventRabbitProperties properties;
+    private final boolean publisherEnabled;
 
     public EventOutboxPublisher(EventOutboxRepository outboxRepository,
                                 RabbitTemplate rabbitTemplate,
-                                EventRabbitProperties properties) {
+                                @Value("${qeue.rabbitmq.publisher-enabled}") boolean publisherEnabled) {
         this.outboxRepository = outboxRepository;
         this.rabbitTemplate = rabbitTemplate;
-        this.properties = properties;
+        this.publisherEnabled = publisherEnabled;
     }
 
-    @Scheduled(fixedDelayString = "${qeue.rabbitmq.publisher-fixed-delay-ms:5000}")
+    @Scheduled(fixedDelay = 5000)
     public void publishPendingIfEnabled() {
-        if (properties.isPublisherEnabled()) {
+        if (publisherEnabled) {
             publishPending();
         }
     }
@@ -59,7 +61,7 @@ public class EventOutboxPublisher {
         CorrelationData correlation = new CorrelationData(message.getId().toString());
         try {
             rabbitTemplate.convertAndSend(
-                    properties.getExchange(),
+                    EXCHANGE,
                     message.getRoutingKey(),
                     message.getPayloadJson(),
                     rabbitMessage -> {

@@ -73,6 +73,12 @@ services:
       IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD:-change-me-local-only}
       IDENTITY_JWT_SECRET: ${IDENTITY_JWT_SECRET:?IDENTITY_JWT_SECRET must be set (openssl rand -base64 48)}
       IDENTITY_JWT_ISSUER: ${IDENTITY_JWT_ISSUER:-qeue-identity}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:4001/actuator/health/readiness"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
     depends_on:
       postgres:
         condition: service_healthy
@@ -92,6 +98,12 @@ services:
       RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-qeue_local}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-change-me-local-only}
       EVENT_OUTBOX_PUBLISHER_ENABLED: "true"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:4000/actuator/health/readiness"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
     depends_on:
       postgres:
         condition: service_healthy
@@ -115,6 +127,12 @@ services:
       RABBITMQ_LISTENER_ENABLED: "true"
       REGISTRATION_OUTBOX_PUBLISHER_ENABLED: "true"
       REGISTRATION_TICKET_SECRET: ${REGISTRATION_TICKET_SECRET:?REGISTRATION_TICKET_SECRET must be set (openssl rand -base64 48)}
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:4002/actuator/health/readiness"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
     depends_on:
       postgres:
         condition: service_healthy
@@ -138,6 +156,12 @@ services:
       MAILHOG_ENABLED: "true"
       MAILHOG_HOST: mailhog
       MAILHOG_PORT: 1025
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:4003/actuator/health/readiness"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
     depends_on:
       postgres:
         condition: service_healthy
@@ -159,6 +183,12 @@ services:
       IDENTITY_JWT_ISSUER: ${IDENTITY_JWT_ISSUER:-qeue-identity}
     ports:
       - "${GATEWAY_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8080/actuator/health/readiness"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
     depends_on:
       identity-service:
         condition: service_healthy

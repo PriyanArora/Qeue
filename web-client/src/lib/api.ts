@@ -38,7 +38,7 @@ export function setToken(token: string | null): void {
   else localStorage.removeItem(TOKEN_KEY);
 }
 
-/** Error thrown for non-2xx responses, carrying the parsed API error body. */
+/** Error thrown for non-2xx responses, carrying the ProblemDetail `detail` and `fields`. */
 export class ApiError extends Error {
   status: number;
   fields?: Record<string, string>;
@@ -49,6 +49,12 @@ export class ApiError extends Error {
     this.status = status;
     this.fields = fields;
   }
+}
+
+/** RFC 9457 error body from the gateway and services; `fields` maps form field to message. */
+interface ProblemDetail {
+  detail?: string;
+  fields?: Record<string, string>;
 }
 
 interface RequestOptions {
@@ -91,11 +97,12 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
       setToken(null);
       window.dispatchEvent(new Event('qeue:unauthorized'));
     }
-    const message =
-      (data && typeof data === 'object' && 'message' in data && (data as any).message) ||
-      defaultMessage(response.status);
-    const fields = data && typeof data === 'object' ? (data as any).fields : undefined;
-    throw new ApiError(response.status, String(message), fields);
+    const problem: ProblemDetail = data && typeof data === 'object' ? data : {};
+    throw new ApiError(
+      response.status,
+      problem.detail || defaultMessage(response.status),
+      problem.fields,
+    );
   }
 
   return data as T;

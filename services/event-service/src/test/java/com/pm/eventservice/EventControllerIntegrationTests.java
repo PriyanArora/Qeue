@@ -79,6 +79,8 @@ class EventControllerIntegrationTests {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(eventRequest("", 50)))
                 .andExpect(status().isBadRequest())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.detail").value("Validation failed"))
                 .andExpect(jsonPath("$.fields.title").value("Title is required"));
     }
 
@@ -115,7 +117,7 @@ class EventControllerIntegrationTests {
                                 Map.entry("capacity", 10)
                         ))))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value("End time must be after start time"));
+                .andExpect(jsonPath("$.detail").value("End time must be after start time"));
     }
 
     @Test
@@ -323,7 +325,7 @@ class EventControllerIntegrationTests {
                                 "speakerIds", List.of()
                         ))))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message").value("Session must be inside event time range"));
+                .andExpect(jsonPath("$.detail").value("Session must be inside event time range"));
     }
 
     @ParameterizedTest
@@ -416,9 +418,71 @@ class EventControllerIntegrationTests {
                 .andExpect(jsonPath("$.fields.active").value("Active is required"));
     }
 
+    @Test
+    void organizerRouteWithoutUserHeadersIsUnauthorizedProblem() throws Exception {
+        mockMvc.perform(get("/api/organizer/events"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.title").value("Unauthorized"))
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.instance").value("/api/organizer/events"));
+    }
+
+    @Test
+    void badEventIdIsBadRequest() throws Exception {
+        mockMvc.perform(get("/api/events/not-a-uuid"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
+    }
+
+    @Test
+    void wrongMethodIsMethodNotAllowed() throws Exception {
+        mockMvc.perform(delete("/api/events"))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
+    }
+
+    @Test
+    void unknownSpeakerDetailNamesWhatIsMissing() throws Exception {
+        String eventId = objectMapper.readTree(createDraftEvent("Missing Speaker " + UUID.randomUUID(), 20)).get("id").asText();
+
+        mockMvc.perform(delete("/api/organizer/events/{eventId}/speakers/{speakerId}", eventId, UUID.randomUUID())
+                        .headers(organizerHeaders()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail").value("Speaker not found"));
+    }
+
+    @Test
+    void updatingDraftSavesChangesAndRefreshesUpdatedAt() throws Exception {
+        String created = createDraftEvent("Before Update " + UUID.randomUUID(), 20);
+        String eventId = objectMapper.readTree(created).get("id").asText();
+        String createdUpdatedAt = objectMapper.readTree(created).get("updatedAt").asText();
+
+        mockMvc.perform(put("/api/organizer/events/{eventId}", eventId)
+                        .headers(organizerHeaders())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(eventRequest("After Update", 25)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value("After Update"))
+                .andExpect(jsonPath("$.capacity").value(25))
+                .andExpect(jsonPath("$.createdAt").value(objectMapper.readTree(created).get("createdAt").asText()))
+                .andExpect(jsonPath("$.updatedAt").value(not(createdUpdatedAt)));
+    }
+
+    @Test
+    void actuatorReportsReadinessAndLiveness() throws Exception {
+        mockMvc.perform(get("/actuator/health/readiness"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UP"));
+        mockMvc.perform(get("/actuator/health/liveness"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UP"));
+    }
+
     private org.springframework.http.HttpHeaders organizerHeaders() {
         org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
         headers.add("X-User-Id", ORGANIZER_ID.toString());
+        headers.add("X-User-Email", "organizer@example.com");
         headers.add("X-User-Role", "ORGANIZER");
         return headers;
     }

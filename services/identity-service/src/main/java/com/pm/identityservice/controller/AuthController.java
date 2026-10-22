@@ -4,15 +4,14 @@ import com.pm.identityservice.dto.AuthResponseDTO;
 import com.pm.identityservice.dto.LoginRequestDTO;
 import com.pm.identityservice.dto.RegisterRequestDTO;
 import com.pm.identityservice.dto.UserResponseDTO;
-import com.pm.identityservice.security.JwtPrincipal;
 import com.pm.identityservice.service.IdentityService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
-import java.util.Map;
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/api")
@@ -21,11 +20,6 @@ public class AuthController {
 
     public AuthController(IdentityService identityService) {
         this.identityService = identityService;
-    }
-
-    @GetMapping("/internal/health")
-    public Map<String, String> health() {
-        return Map.of("status", "UP", "service", "identity-service");
     }
 
     @PostMapping("/auth/register")
@@ -39,7 +33,11 @@ public class AuthController {
     }
 
     @GetMapping("/auth/me")
-    public UserResponseDTO me(@AuthenticationPrincipal JwtPrincipal principal) {
-        return identityService.getCurrentUser(principal.userId());
+    // The gateway verifies the token and sets X-User-Id (AUTH-11).
+    public UserResponseDTO me(@RequestHeader(name = "X-User-Id", required = false) UUID userId) {
+        if (userId == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authentication is required");
+        }
+        return identityService.getCurrentUser(userId);
     }
 }

@@ -1,6 +1,6 @@
 package com.pm.notificationworker;
 
-import com.pm.notificationworker.config.NotificationRabbitProperties;
+import com.pm.notificationworker.config.NotificationRabbitConfig;
 import com.pm.notificationworker.exception.NotificationDeliveryFailedException;
 import com.pm.notificationworker.messaging.RegistrationNotificationConsumer;
 import com.pm.notificationworker.model.NotificationLog;
@@ -36,7 +36,7 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 @SpringBootTest(properties = {
-        "qeue.rabbitmq.listener-enabled=true",
+        "spring.rabbitmq.listener.simple.auto-startup=true",
         "qeue.notification.mailhog-enabled=true"
 })
 @Import({TestcontainersConfiguration.class, NotificationRetryIntegrationTests.RabbitConfiguration.class})
@@ -62,9 +62,6 @@ class NotificationRetryIntegrationTests {
 
     @Autowired
     private RabbitTemplate rabbitTemplate;
-
-    @Autowired
-    private NotificationRabbitProperties rabbitProperties;
 
     @Autowired
     private ObjectMapper objectMapper;
@@ -94,8 +91,8 @@ class NotificationRetryIntegrationTests {
         doThrow(new MailSendException("SMTP down")).doNothing().when(mailSender).send(any(SimpleMailMessage.class));
 
         rabbitTemplate.convertAndSend(
-                rabbitProperties.getExchange(),
-                rabbitProperties.getRegistrationConfirmedRoutingKey(),
+                NotificationRabbitConfig.EXCHANGE,
+                NotificationRabbitConfig.REGISTRATION_CONFIRMED_ROUTING_KEY,
                 confirmedMessage(registrationId));
 
         await().atMost(Duration.ofSeconds(15)).untilAsserted(() ->
@@ -104,7 +101,7 @@ class NotificationRetryIntegrationTests {
                         .get()
                         .extracting(NotificationLog::getStatus)
                         .isEqualTo(NotificationStatus.SENT));
-        assertThat(rabbitTemplate.receive(rabbitProperties.getNotificationDeadLetterQueue())).isNull();
+        assertThat(rabbitTemplate.receive(NotificationRabbitConfig.DEAD_LETTER_QUEUE)).isNull();
     }
 
     private NotificationLog confirmedLog(UUID registrationId) {

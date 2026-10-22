@@ -2,10 +2,8 @@ package com.pm.notificationworker.service;
 
 import com.pm.notificationworker.config.NotificationProperties;
 import com.pm.notificationworker.messaging.RegistrationNotificationMessage;
-import com.pm.notificationworker.model.NotificationTemplate;
 import com.pm.notificationworker.model.NotificationStatus;
 import com.pm.notificationworker.model.NotificationType;
-import com.pm.notificationworker.repository.NotificationTemplateRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.mail.MailException;
@@ -19,23 +17,16 @@ public class NotificationDeliveryService {
 
     private final NotificationProperties properties;
     private final JavaMailSender mailSender;
-    private final NotificationTemplateRepository templateRepository;
 
-    public NotificationDeliveryService(NotificationProperties properties,
-                                       JavaMailSender mailSender,
-                                       NotificationTemplateRepository templateRepository) {
+    public NotificationDeliveryService(NotificationProperties properties, JavaMailSender mailSender) {
         this.properties = properties;
         this.mailSender = mailSender;
-        this.templateRepository = templateRepository;
     }
 
     public NotificationDeliveryResult deliver(NotificationType type, RegistrationNotificationMessage message) {
-        NotificationTemplate template = templateRepository
-                .findFirstByNotificationTypeAndActiveTrueOrderByUpdatedAtDesc(type)
-                .orElse(null);
-        String subject = render(template != null ? template.getSubjectTemplate() : fallbackSubject(type), message);
-        String body = render(template != null ? template.getBodyTemplate() : fallbackBody(type), message);
-        if (!properties.isMailhogEnabled()) {
+        String subject = render(subjectFor(type), message);
+        String body = render(bodyFor(type), message);
+        if (!properties.mailhogEnabled()) {
             log.info(
                     "Notification recorded without SMTP action=notification_log_only type={} registrationId={} eventId={}",
                     type,
@@ -65,7 +56,7 @@ public class NotificationDeliveryService {
         }
     }
 
-    private String fallbackSubject(NotificationType type) {
+    private String subjectFor(NotificationType type) {
         return switch (type) {
             case REGISTRATION_CONFIRMED -> "Registration confirmed: {{eventTitle}}";
             case REGISTRATION_CANCELLED -> "Registration cancelled: {{eventTitle}}";
@@ -74,9 +65,10 @@ public class NotificationDeliveryService {
         };
     }
 
-    private String fallbackBody(NotificationType type) {
+    private String bodyFor(NotificationType type) {
         return switch (type) {
-            case REGISTRATION_CONFIRMED -> "Your registration for {{eventTitle}} is confirmed.";
+            case REGISTRATION_CONFIRMED -> "Your registration for {{eventTitle}} is confirmed. "
+                    + "Start: {{startsAt}}. Venue: {{venueName}}. Type: {{registrationTypeName}}.";
             case REGISTRATION_CANCELLED -> "Your registration for {{eventTitle}} was cancelled.";
             case CHECK_IN_CONFIRMATION -> "You are checked in for {{eventTitle}}.";
             case EVENT_CANCELLED -> "{{eventTitle}} was cancelled.";

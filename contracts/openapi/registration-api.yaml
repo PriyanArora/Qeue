@@ -272,27 +272,27 @@ components:
     BadRequest:
       description: Bad request.
       content:
-        application/json:
+        application/problem+json:
           schema:
-            $ref: "#/components/schemas/ApiError"
+            $ref: "#/components/schemas/ProblemDetail"
     Forbidden:
       description: Forbidden.
       content:
-        application/json:
+        application/problem+json:
           schema:
-            $ref: "#/components/schemas/ApiError"
+            $ref: "#/components/schemas/ProblemDetail"
     NotFound:
       description: Not found.
       content:
-        application/json:
+        application/problem+json:
           schema:
-            $ref: "#/components/schemas/ApiError"
+            $ref: "#/components/schemas/ProblemDetail"
     Conflict:
       description: Conflict.
       content:
-        application/json:
+        application/problem+json:
           schema:
-            $ref: "#/components/schemas/ApiError"
+            $ref: "#/components/schemas/ProblemDetail"
   schemas:
     RegistrationRequest:
       type: object
@@ -486,13 +486,20 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SurveyAnswer"
-    ApiError:
+    ProblemDetail:
       type: object
-      required: [error, message]
+      description: RFC 9457 problem detail. `type` is omitted, which means `about:blank`. `fields` appears only on validation errors.
+      required: [title, status]
       properties:
-        error:
+        type:
           type: string
-        message:
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
           type: string
         fields:
           type: object

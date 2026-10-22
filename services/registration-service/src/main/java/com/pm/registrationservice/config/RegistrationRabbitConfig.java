@@ -1,63 +1,60 @@
 package com.pm.registrationservice.config;
 
 import org.springframework.amqp.core.*;
-import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
+/** RabbitMQ names are fixed by the AsyncAPI contract, so they are constants, not settings. */
 @Configuration
 @EnableScheduling
-@EnableConfigurationProperties(RegistrationRabbitProperties.class)
 public class RegistrationRabbitConfig {
+    public static final String EXCHANGE = "qeue.events";
+    public static final String EVENT_PUBLISHED_ROUTING_KEY = "event.published.v1";
+    public static final String EVENT_CANCELLED_ROUTING_KEY = "event.cancelled.v1";
+    public static final String REGISTRATION_CONFIRMED_ROUTING_KEY = "registration.confirmed.v1";
+    public static final String REGISTRATION_CANCELLED_ROUTING_KEY = "registration.cancelled.v1";
+    public static final String CHECK_IN_COMPLETED_ROUTING_KEY = "checkin.completed.v1";
+    public static final String INVENTORY_QUEUE = "registration.event-inventory";
+    public static final String INVENTORY_DEAD_LETTER_EXCHANGE = "qeue.events.dlx";
+    public static final String INVENTORY_DEAD_LETTER_QUEUE = "registration.event-inventory.dlq";
+    public static final String INVENTORY_DEAD_LETTER_ROUTING_KEY = "registration.event-inventory.failed";
 
     @Bean
-    TopicExchange eventExchange(RegistrationRabbitProperties properties) {
-        return new TopicExchange(properties.getExchange(), true, false);
+    TopicExchange eventExchange() {
+        return new TopicExchange(EXCHANGE, true, false);
     }
 
     @Bean
-    DirectExchange inventoryDeadLetterExchange(RegistrationRabbitProperties properties) {
-        return new DirectExchange(properties.getInventoryDeadLetterExchange(), true, false);
+    DirectExchange inventoryDeadLetterExchange() {
+        return new DirectExchange(INVENTORY_DEAD_LETTER_EXCHANGE, true, false);
     }
 
     @Bean
-    Queue inventoryQueue(RegistrationRabbitProperties properties) {
-        return QueueBuilder.durable(properties.getInventoryQueue())
-                .deadLetterExchange(properties.getInventoryDeadLetterExchange())
-                .deadLetterRoutingKey(properties.getInventoryDeadLetterRoutingKey())
+    Queue inventoryQueue() {
+        return QueueBuilder.durable(INVENTORY_QUEUE)
+                .deadLetterExchange(INVENTORY_DEAD_LETTER_EXCHANGE)
+                .deadLetterRoutingKey(INVENTORY_DEAD_LETTER_ROUTING_KEY)
                 .build();
     }
 
     @Bean
-    Queue inventoryDeadLetterQueue(RegistrationRabbitProperties properties) {
-        return QueueBuilder.durable(properties.getInventoryDeadLetterQueue()).build();
+    Queue inventoryDeadLetterQueue() {
+        return QueueBuilder.durable(INVENTORY_DEAD_LETTER_QUEUE).build();
     }
 
     @Bean
-    Binding eventPublishedInventoryBinding(Queue inventoryQueue,
-                                           TopicExchange eventExchange,
-                                           RegistrationRabbitProperties properties) {
-        return BindingBuilder.bind(inventoryQueue)
-                .to(eventExchange)
-                .with(properties.getEventPublishedRoutingKey());
+    Binding eventPublishedInventoryBinding(Queue inventoryQueue, TopicExchange eventExchange) {
+        return BindingBuilder.bind(inventoryQueue).to(eventExchange).with(EVENT_PUBLISHED_ROUTING_KEY);
     }
 
     @Bean
-    Binding eventCancelledInventoryBinding(Queue inventoryQueue,
-                                           TopicExchange eventExchange,
-                                           RegistrationRabbitProperties properties) {
-        return BindingBuilder.bind(inventoryQueue)
-                .to(eventExchange)
-                .with(properties.getEventCancelledRoutingKey());
+    Binding eventCancelledInventoryBinding(Queue inventoryQueue, TopicExchange eventExchange) {
+        return BindingBuilder.bind(inventoryQueue).to(eventExchange).with(EVENT_CANCELLED_ROUTING_KEY);
     }
 
     @Bean
-    Binding inventoryDeadLetterBinding(Queue inventoryDeadLetterQueue,
-                                       DirectExchange inventoryDeadLetterExchange,
-                                       RegistrationRabbitProperties properties) {
-        return BindingBuilder.bind(inventoryDeadLetterQueue)
-                .to(inventoryDeadLetterExchange)
-                .with(properties.getInventoryDeadLetterRoutingKey());
+    Binding inventoryDeadLetterBinding(Queue inventoryDeadLetterQueue, DirectExchange inventoryDeadLetterExchange) {
+        return BindingBuilder.bind(inventoryDeadLetterQueue).to(inventoryDeadLetterExchange).with(INVENTORY_DEAD_LETTER_ROUTING_KEY);
     }
 }

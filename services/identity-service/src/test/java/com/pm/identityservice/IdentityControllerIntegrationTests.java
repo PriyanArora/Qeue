@@ -1,5 +1,6 @@
 package com.pm.identityservice;
 
+import com.pm.identityservice.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -7,31 +8,42 @@ import org.springframework.context.annotation.Import;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtValidators;
+import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.ObjectMapper;
 
+import javax.crypto.spec.SecretKeySpec;
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest(properties = {
-        "identity.jwt.secret=test-identity-secret-minimum-32-characters",
+        "identity.jwt.secret=" + IdentityControllerIntegrationTests.SECRET,
         "identity.jwt.issuer=qeue-identity",
         "identity.jwt.expiration-minutes=60"
 })
 @Import(TestcontainersConfiguration.class)
 @AutoConfigureMockMvc
 class IdentityControllerIntegrationTests {
+    static final String SECRET = "test-identity-secret-minimum-32-characters";
+
     @Autowired
     private MockMvc mockMvc;
 
@@ -40,6 +52,9 @@ class IdentityControllerIntegrationTests {
 
     @MockitoSpyBean
     private PasswordEncoder passwordEncoder;
+
+    @MockitoSpyBean
+    private UserRepository userRepository;
 
     @Test
     void registersUserAndReturnsToken() throws Exception {
@@ -67,7 +82,25 @@ class IdentityControllerIntegrationTests {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(registerRequest(email.toUpperCase(), "Duplicate User", "ATTENDEE")))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.message").value("Email is already registered"));
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.detail").value("Email is already registered"));
+    }
+
+    @Test
+    void racingSignUpHitsUniqueIndexAndGetsConflict() throws Exception {
+        String email = randomEmail("race");
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(registerRequest(email, "Race User", "ATTENDEE")))
+                .andExpect(status().isCreated());
+        // The second sign-up passed the exists check before the first one committed.
+        doReturn(false).when(userRepository).existsByEmail(email);
+
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(registerRequest(email, "Race User", "ATTENDEE")))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("Email is already registered"));
     }
 
     @Test
@@ -93,7 +126,7 @@ class IdentityControllerIntegrationTests {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(loginRequest(randomEmail("missing"), "WrongPassword1!")))
                 .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.message").value("Invalid email or password"));
+                .andExpect(jsonPath("$.detail").value("Invalid email or password"));
     }
 
     @Test
@@ -109,6 +142,8 @@ class IdentityControllerIntegrationTests {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(request))
                 .andExpect(status().isBadRequest())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.detail").value("Validation failed"))
                 .andExpect(jsonPath("$.fields.password").value("Password must be between 8 and 72 characters"));
     }
 
@@ -131,14 +166,39 @@ class IdentityControllerIntegrationTests {
                 .andExpect(status().isUnauthorized())
                 .andReturn().getResponse().getContentAsString();
 
-        assertThat(objectMapper.readTree(unknownEmailBody).get("message"))
-                .isEqualTo(objectMapper.readTree(wrongPasswordBody).get("message"));
+        assertThat(objectMapper.readTree(unknownEmailBody).get("detail"))
+                .isEqualTo(objectMapper.readTree(wrongPasswordBody).get("detail"));
         // One BCrypt check per login: the wrong password and the unknown email.
         verify(passwordEncoder, times(2)).matches(any(), anyString());
     }
 
     @Test
-    void returnsCurrentUserForValidToken() throws Exception {
+    void issuesTokenThatNimbusDecoderVerifiesWithGatewayClaims() throws Exception {
+        String email = randomEmail("token");
+        String registerResponse = mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(registerRequest(email, "Token User", "ORGANIZER")))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        var body = objectMapper.readTree(registerResponse);
+
+        // Same decoder setup the gateway uses (AUTH-4).
+        NimbusJwtDecoder decoder = NimbusJwtDecoder
+                .withSecretKey(new SecretKeySpec(SECRET.getBytes(StandardCharsets.UTF_8), "HmacSHA256"))
+                .macAlgorithm(MacAlgorithm.HS256)
+                .build();
+        decoder.setJwtValidator(JwtValidators.createDefaultWithIssuer("qeue-identity"));
+        Jwt jwt = decoder.decode(body.get("accessToken").asText());
+
+        assertThat(jwt.getSubject()).isEqualTo(body.get("userId").asText());
+        assertThat(jwt.getClaimAsString("email")).isEqualTo(email);
+        assertThat(jwt.getClaimAsString("role")).isEqualTo("ORGANIZER");
+        assertThat(jwt.getIssuedAt()).isNotNull();
+        assertThat(jwt.getExpiresAt()).isAfter(jwt.getIssuedAt().plusSeconds(59 * 60));
+    }
+
+    @Test
+    void returnsCurrentUserFromGatewayHeader() throws Exception {
         String email = randomEmail("me");
         String registerResponse = mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -148,14 +208,48 @@ class IdentityControllerIntegrationTests {
                 .getResponse()
                 .getContentAsString();
 
-        String accessToken = objectMapper.readTree(registerResponse).get("accessToken").asText();
+        String userId = objectMapper.readTree(registerResponse).get("userId").asText();
 
         mockMvc.perform(get("/api/auth/me")
-                        .header("Authorization", "Bearer " + accessToken))
+                        .header("X-User-Id", userId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.email").value(email))
                 .andExpect(jsonPath("$.displayName").value("Me User"))
                 .andExpect(jsonPath("$.role").value("ORGANIZER"));
+    }
+
+    @Test
+    void currentUserWithoutGatewayHeaderIsUnauthorized() throws Exception {
+        mockMvc.perform(get("/api/auth/me"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.detail").value("Authentication is required"));
+    }
+
+    @Test
+    void badUserIdHeaderIsBadRequestNotServerError() throws Exception {
+        mockMvc.perform(get("/api/auth/me")
+                        .header("X-User-Id", "not-a-uuid"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
+    }
+
+    @Test
+    void wrongHttpMethodIsMethodNotAllowedNotServerError() throws Exception {
+        mockMvc.perform(delete("/api/auth/login"))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(405));
+    }
+
+    @Test
+    void exposesReadinessAndLivenessProbes() throws Exception {
+        mockMvc.perform(get("/actuator/health/readiness"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UP"));
+        mockMvc.perform(get("/actuator/health/liveness"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UP"));
     }
 
     private String registerRequest(String email, String displayName, String role) throws Exception {

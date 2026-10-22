@@ -1,6 +1,6 @@
 package com.pm.registrationservice;
 
-import com.pm.registrationservice.config.RegistrationRabbitProperties;
+import com.pm.registrationservice.config.RegistrationRabbitConfig;
 import com.pm.registrationservice.messaging.EventInventoryMessage;
 import com.pm.registrationservice.repository.EventInventoryRepository;
 import org.junit.jupiter.api.Test;
@@ -27,7 +27,7 @@ import static org.mockito.Mockito.doThrow;
 
 @SpringBootTest(properties = {
         "qeue.ticket.secret=test-ticket-secret-with-at-least-32-bytes",
-        "qeue.rabbitmq.listener-enabled=true"
+        "spring.rabbitmq.listener.simple.auto-startup=true"
 })
 @Import({TestcontainersConfiguration.class, RegistrationRetryIntegrationTests.RabbitConfiguration.class})
 class RegistrationRetryIntegrationTests {
@@ -46,9 +46,6 @@ class RegistrationRetryIntegrationTests {
 
     @Autowired
     private RabbitTemplate rabbitTemplate;
-
-    @Autowired
-    private RegistrationRabbitProperties rabbitProperties;
 
     @Autowired
     private EventInventoryRepository inventoryRepository;
@@ -70,10 +67,10 @@ class RegistrationRetryIntegrationTests {
         doThrow(new IllegalStateException("transient failure")).doCallRealMethod()
                 .when(objectMapper).readValue(eq(payload), eq(EventInventoryMessage.class));
 
-        rabbitTemplate.convertAndSend(rabbitProperties.getExchange(), rabbitProperties.getEventPublishedRoutingKey(), payload);
+        rabbitTemplate.convertAndSend(RegistrationRabbitConfig.EXCHANGE, RegistrationRabbitConfig.EVENT_PUBLISHED_ROUTING_KEY, payload);
 
         await().atMost(Duration.ofSeconds(15)).untilAsserted(() ->
                 assertThat(inventoryRepository.findById(eventId)).isPresent());
-        assertThat(rabbitTemplate.receive(rabbitProperties.getInventoryDeadLetterQueue())).isNull();
+        assertThat(rabbitTemplate.receive(RegistrationRabbitConfig.INVENTORY_DEAD_LETTER_QUEUE)).isNull();
     }
 }

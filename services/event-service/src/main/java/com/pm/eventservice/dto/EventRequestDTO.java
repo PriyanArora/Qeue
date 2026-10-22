@@ -9,7 +9,7 @@ import com.pm.eventservice.model.EventFormat;
 
 import java.time.Instant;
 
-public record EventUpdateRequestDTO(
+public record EventRequestDTO(
         @NotBlank(message = "Title is required")
         @Size(max = 120, message = "Title cannot exceed 120 characters")
         String title,

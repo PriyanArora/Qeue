@@ -27,6 +27,8 @@ public interface RegistrationRepository extends JpaRepository<Registration, UUID
 
     List<Registration> findByStatus(RegistrationStatus status);
 
+    Optional<Registration> findByIdAndEventId(UUID id, UUID eventId);
+
     @Query("select registration.eventId from Registration registration where registration.id = :id")
     Optional<UUID> findEventIdById(@Param("id") UUID id);
 

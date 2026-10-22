@@ -1,7 +1,6 @@
 package com.pm.registrationservice;
 
 import com.pm.registrationservice.dto.RegistrationRequestDTO;
-import com.pm.registrationservice.exception.ConflictException;
 import com.pm.registrationservice.messaging.EventInventoryConsumer;
 import com.pm.registrationservice.messaging.RegistrationOutboxPublisher;
 import com.pm.registrationservice.model.*;
@@ -21,11 +20,13 @@ import org.springframework.context.annotation.Import;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.ObjectMapper;
 
 import java.time.Instant;
@@ -46,6 +47,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.verify;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -116,7 +118,50 @@ class RegistrationControllerIntegrationTests {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(registrationRequest("wrong-role-" + eventId)))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.message").value("Attendee role is required"));
+                .andExpect(jsonPath("$.detail").value("Attendee role is required"));
+    }
+
+    @Test
+    void rejectsRequestWithoutUserHeadersAsUnauthorized() throws Exception {
+        mockMvc.perform(get("/api/me/registrations"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.instance").value("/api/me/registrations"));
+    }
+
+    @Test
+    void frameworkErrorsAreClientErrorsNotServerErrors() throws Exception {
+        UUID organizerId = UUID.randomUUID();
+        EventInventory inventory = inventory(UUID.randomUUID(), 5, 0, EventStatus.PUBLISHED);
+        inventory.setOrganizerId(organizerId);
+        inventoryRepository.saveAndFlush(inventory);
+
+        mockMvc.perform(get("/api/me/registrations/not-a-uuid/ticket")
+                        .headers(attendeeHeaders(UUID.randomUUID(), "bad-id@example.com")))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
+        mockMvc.perform(put("/api/me/registrations")
+                        .headers(attendeeHeaders(UUID.randomUUID(), "bad-verb@example.com")))
+                .andExpect(status().isMethodNotAllowed());
+        mockMvc.perform(get("/api/organizer/events/{eventId}/registrations", inventory.getEventId())
+                        .headers(organizerHeaders(organizerId))
+                        .queryParam("status", "PENDING"))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(get("/api/organizer/events/{eventId}/registrations", inventory.getEventId())
+                        .headers(organizerHeaders(organizerId))
+                        .queryParam("sort", "nameAsc"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void exposesActuatorProbes() throws Exception {
+        mockMvc.perform(get("/actuator/health/liveness"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UP"));
+        mockMvc.perform(get("/actuator/health/readiness"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("UP"));
     }
 
     @Test
@@ -177,7 +222,7 @@ class RegistrationControllerIntegrationTests {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(registrationRequest("soldout-" + eventId)))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.message").value("Event is sold out"));
+                .andExpect(jsonPath("$.detail").value("Event is sold out"));
     }
 
     @Test
@@ -190,7 +235,7 @@ class RegistrationControllerIntegrationTests {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(registrationRequest("cancelled-" + eventId)))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.message").value("Event is not available for registration"));
+                .andExpect(jsonPath("$.detail").value("Event is not available for registration"));
     }
 
     @Test
@@ -210,7 +255,7 @@ class RegistrationControllerIntegrationTests {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(registrationRequest("duplicate-two")))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.message").value("Attendee is already registered for this event"));
+                .andExpect(jsonPath("$.detail").value("Attendee is already registered for this event"));
     }
 
     @Test
@@ -329,7 +374,7 @@ class RegistrationControllerIntegrationTests {
         mockMvc.perform(delete("/api/registrations/{registrationId}", registrationId)
                         .headers(attendeeHeaders(UUID.randomUUID(), "other@example.com")))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.message").value("Cannot cancel another attendee's registration"));
+                .andExpect(jsonPath("$.detail").value("Cannot cancel another attendee's registration"));
     }
 
     @Test
@@ -437,7 +482,7 @@ class RegistrationControllerIntegrationTests {
         mockMvc.perform(get("/api/organizer/events/{eventId}/registrations", eventId)
                         .headers(organizerHeaders(UUID.randomUUID())))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.message").value("Organizer does not own this event"));
+                .andExpect(jsonPath("$.detail").value("Organizer does not own this event"));
     }
 
     @Test
@@ -494,7 +539,7 @@ class RegistrationControllerIntegrationTests {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("ticketCode", cancelledTicketCode))))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.message").value("Cancelled registrations cannot be checked in"));
+                .andExpect(jsonPath("$.detail").value("Cancelled registrations cannot be checked in"));
     }
 
     @Test
@@ -586,14 +631,14 @@ class RegistrationControllerIntegrationTests {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(requestBody))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.message").value("Survey already submitted"));
+                .andExpect(jsonPath("$.detail").value("Survey already submitted"));
 
         mockMvc.perform(post("/api/events/{eventId}/surveys/{surveyId}/responses", eventId, surveyId)
                         .headers(attendeeHeaders(UUID.randomUUID(), "not-registered@example.com"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(requestBody))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.message").value("Only confirmed attendees can submit this survey"));
+                .andExpect(jsonPath("$.detail").value("Only confirmed attendees can submit this survey"));
 
         mockMvc.perform(get("/api/organizer/events/{eventId}/surveys/{surveyId}/responses", eventId, surveyId)
                         .headers(organizerHeaders(organizerId)))
@@ -693,13 +738,13 @@ class RegistrationControllerIntegrationTests {
                     try {
                         registrationService.checkIn(organizerId, eventId, new com.pm.registrationservice.dto.CheckInRequestDTO(ticketCode));
                         return "checked in";
-                    } catch (ConflictException ex) {
-                        return ex.getMessage();
+                    } catch (ResponseStatusException ex) {
+                        return ex.getStatusCode().value() + " " + ex.getReason();
                     }
                 }
         );
 
-        assertThat(results).containsExactly("Cancelled registrations cannot be checked in");
+        assertThat(results).containsExactly("409 Cancelled registrations cannot be checked in");
         assertThat(outboxRows(registrationId, "CheckInCompleted")).isZero();
     }
 
@@ -755,7 +800,7 @@ class RegistrationControllerIntegrationTests {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(registrationRequest("reused-key")))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.message").value("Idempotency key was already used for another event"));
+                .andExpect(jsonPath("$.detail").value("Idempotency key was already used for another event"));
     }
 
     @Test
@@ -913,7 +958,8 @@ class RegistrationControllerIntegrationTests {
         try {
             registrationService.register(eventId, attendeeId, email, new RegistrationRequestDTO(idempotencyKey, null, List.of()));
             return true;
-        } catch (ConflictException ex) {
+        } catch (ResponseStatusException ex) {
+            assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
             return false;
         }
     }
@@ -922,7 +968,8 @@ class RegistrationControllerIntegrationTests {
         try {
             registrationService.register(eventId, attendeeId, email, new RegistrationRequestDTO(idempotencyKey, registrationTypeId, List.of()));
             return true;
-        } catch (ConflictException ex) {
+        } catch (ResponseStatusException ex) {
+            assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
             return false;
         }
     }
@@ -938,6 +985,7 @@ class RegistrationControllerIntegrationTests {
     private org.springframework.http.HttpHeaders organizerHeaders(UUID organizerId) {
         org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
         headers.add("X-User-Id", organizerId.toString());
+        headers.add("X-User-Email", organizerId + "@example.com");
         headers.add("X-User-Role", "ORGANIZER");
         return headers;
     }

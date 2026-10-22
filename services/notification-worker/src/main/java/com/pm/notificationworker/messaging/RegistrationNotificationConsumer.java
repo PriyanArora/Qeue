@@ -1,5 +1,6 @@
 package com.pm.notificationworker.messaging;
 
+import com.pm.notificationworker.config.NotificationRabbitConfig;
 import com.pm.notificationworker.service.NotificationService;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.stereotype.Component;
@@ -17,10 +18,7 @@ public class RegistrationNotificationConsumer {
         this.notificationService = notificationService;
     }
 
-    @RabbitListener(
-            queues = "${qeue.rabbitmq.notification-queue}",
-            autoStartup = "${qeue.rabbitmq.listener-enabled:false}"
-    )
+    @RabbitListener(queues = NotificationRabbitConfig.NOTIFICATION_QUEUE)
     public void consumeRegistrationMessage(String payloadJson) {
         notificationService.handleRegistrationMessage(readMessage(payloadJson));
     }

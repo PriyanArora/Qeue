@@ -1,6 +1,7 @@
 package com.pm.eventservice.model;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.CreationTimestamp;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -30,6 +31,7 @@ public class EventOutboxMessage {
     private OutboxStatus status;
 
     @Column(nullable = false)
+    @CreationTimestamp
     private Instant createdAt;
 
     private Instant publishedAt;
@@ -84,10 +86,6 @@ public class EventOutboxMessage {
 
     public Instant getCreatedAt() {
         return createdAt;
-    }
-
-    public void setCreatedAt(Instant createdAt) {
-        this.createdAt = createdAt;
     }
 
     public Instant getPublishedAt() {

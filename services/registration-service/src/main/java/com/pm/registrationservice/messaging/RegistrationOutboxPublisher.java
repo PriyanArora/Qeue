@@ -1,6 +1,6 @@
 package com.pm.registrationservice.messaging;
 
-import com.pm.registrationservice.config.RegistrationRabbitProperties;
+import com.pm.registrationservice.config.RegistrationRabbitConfig;
 import com.pm.registrationservice.model.OutboxStatus;
 import com.pm.registrationservice.model.RegistrationOutboxMessage;
 import com.pm.registrationservice.repository.RegistrationOutboxRepository;
@@ -10,6 +10,7 @@ import org.springframework.amqp.AmqpException;
 import org.springframework.amqp.core.MessageProperties;
 import org.springframework.amqp.rabbit.connection.CorrelationData;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -25,19 +26,19 @@ public class RegistrationOutboxPublisher {
 
     private final RegistrationOutboxRepository outboxRepository;
     private final RabbitTemplate rabbitTemplate;
-    private final RegistrationRabbitProperties properties;
+    private final boolean publisherEnabled;
 
     public RegistrationOutboxPublisher(RegistrationOutboxRepository outboxRepository,
                                        RabbitTemplate rabbitTemplate,
-                                       RegistrationRabbitProperties properties) {
+                                       @Value("${qeue.rabbitmq.publisher-enabled}") boolean publisherEnabled) {
         this.outboxRepository = outboxRepository;
         this.rabbitTemplate = rabbitTemplate;
-        this.properties = properties;
+        this.publisherEnabled = publisherEnabled;
     }
 
-    @Scheduled(fixedDelayString = "${qeue.rabbitmq.publisher-fixed-delay-ms:5000}")
+    @Scheduled(fixedDelay = 5000)
     public void publishPendingIfEnabled() {
-        if (properties.isPublisherEnabled()) {
+        if (publisherEnabled) {
             publishPending();
         }
     }
@@ -60,7 +61,7 @@ public class RegistrationOutboxPublisher {
         String failure;
         try {
             rabbitTemplate.convertAndSend(
-                    properties.getExchange(),
+                    RegistrationRabbitConfig.EXCHANGE,
                     message.getRoutingKey(),
                     message.getPayloadJson(),
                     rabbitMessage -> {

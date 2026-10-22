@@ -1,15 +1,12 @@
 package com.pm.eventservice.service;
 
 import com.pm.eventservice.dto.*;
-import com.pm.eventservice.exception.BadRequestException;
-import com.pm.eventservice.exception.ConflictException;
-import com.pm.eventservice.exception.EventNotFoundException;
-import com.pm.eventservice.exception.ForbiddenException;
 import com.pm.eventservice.mapper.EventMapper;
 import com.pm.eventservice.model.*;
 import com.pm.eventservice.repository.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
@@ -18,6 +15,13 @@ import java.time.ZoneId;
 import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+
+import static com.pm.eventservice.config.EventRabbitConfig.EVENT_CANCELLED_ROUTING_KEY;
+import static com.pm.eventservice.config.EventRabbitConfig.EVENT_PUBLISHED_ROUTING_KEY;
+import static org.springframework.http.HttpStatus.BAD_REQUEST;
+import static org.springframework.http.HttpStatus.CONFLICT;
+import static org.springframework.http.HttpStatus.FORBIDDEN;
+import static org.springframework.http.HttpStatus.NOT_FOUND;
 
 @Service
 public class EventService {
@@ -64,11 +68,7 @@ public class EventService {
 
     @Transactional(readOnly = true)
     public EventDetailResponseDTO getPublishedEvent(UUID eventId) {
-        Event event = findEvent(eventId);
-        if (event.getStatus() != EventStatus.PUBLISHED) {
-            throw new EventNotFoundException("Published event not found with id " + eventId);
-        }
-        return EventMapper.toDetail(event);
+        return EventMapper.toDetail(requirePublishedEvent(eventId));
     }
 
     @Transactional(readOnly = true)
@@ -85,49 +85,39 @@ public class EventService {
     }
 
     @Transactional
-    public EventDetailResponseDTO createDraft(UUID organizerId, EventCreateRequestDTO request) {
+    public EventDetailResponseDTO createDraft(UUID organizerId, EventRequestDTO request) {
         validateEventRequest(request.startsAt(), request.endsAt(), request.timezone());
-        Instant now = Instant.now();
         Event event = new Event();
         event.setOrganizerId(organizerId);
-        applyEventRequest(event, request.title(), request.description(), request.eventFormat(), request.category(),
-                request.bannerImageUrl(), request.venueName(), request.venueCity(), request.venueAddress(),
-                request.timezone(), request.startsAt(), request.endsAt(), request.capacity());
+        applyEventRequest(event, request);
         event.setStatus(EventStatus.DRAFT);
-        event.setCreatedAt(now);
-        event.setUpdatedAt(now);
-        return EventMapper.toDetail(eventRepository.save(event));
+        return flushedDetail(eventRepository.save(event));
     }
 
     @Transactional
-    public EventDetailResponseDTO updateDraft(UUID organizerId, UUID eventId, EventUpdateRequestDTO request) {
+    public EventDetailResponseDTO updateDraft(UUID organizerId, UUID eventId, EventRequestDTO request) {
         validateEventRequest(request.startsAt(), request.endsAt(), request.timezone());
         Event event = findOwnedEvent(organizerId, eventId);
         if (event.getStatus() != EventStatus.DRAFT) {
-            throw new ConflictException("Only draft events can be updated");
+            throw new ResponseStatusException(CONFLICT, "Only draft events can be updated");
         }
-        applyEventRequest(event, request.title(), request.description(), request.eventFormat(), request.category(),
-                request.bannerImageUrl(), request.venueName(), request.venueCity(), request.venueAddress(),
-                request.timezone(), request.startsAt(), request.endsAt(), request.capacity());
-        event.setUpdatedAt(Instant.now());
-        return EventMapper.toDetail(eventRepository.save(event));
+        applyEventRequest(event, request);
+        return flushedDetail(event);
     }
 
     @Transactional
     public EventDetailResponseDTO publish(UUID organizerId, UUID eventId) {
         Event event = findOwnedEvent(organizerId, eventId);
         if (event.getStatus() != EventStatus.DRAFT) {
-            throw new ConflictException("Only draft events can be published");
+            throw new ResponseStatusException(CONFLICT, "Only draft events can be published");
         }
         validateEventRequest(event.getStartsAt(), event.getEndsAt(), event.getTimezone());
         if (event.getCapacity() == null || event.getCapacity() < 1) {
-            throw new ConflictException("Event capacity must be at least 1 before publishing");
+            throw new ResponseStatusException(CONFLICT, "Event capacity must be at least 1 before publishing");
         }
         event.setStatus(EventStatus.PUBLISHED);
-        event.setUpdatedAt(Instant.now());
-        Event saved = eventRepository.save(event);
-        createOutboxMessage(saved, "EventPublished", "event.published.v1");
-        return EventMapper.toDetail(saved);
+        createOutboxMessage(event, "EventPublished", EVENT_PUBLISHED_ROUTING_KEY);
+        return flushedDetail(event);
     }
 
     @Transactional
@@ -138,13 +128,17 @@ public class EventService {
             return EventMapper.toDetail(event);
         }
         event.setStatus(EventStatus.CANCELLED);
-        event.setUpdatedAt(Instant.now());
-        Event saved = eventRepository.save(event);
         // A draft was never announced, so no other service has anything to cancel.
         if (previousStatus == EventStatus.PUBLISHED) {
-            createOutboxMessage(saved, "EventCancelled", "event.cancelled.v1");
+            createOutboxMessage(event, "EventCancelled", EVENT_CANCELLED_ROUTING_KEY);
         }
-        return EventMapper.toDetail(saved);
+        return flushedDetail(event);
+    }
+
+    // Flush so Hibernate fills createdAt/updatedAt before the response reads them.
+    private EventDetailResponseDTO flushedDetail(Event event) {
+        eventRepository.flush();
+        return EventMapper.toDetail(event);
     }
 
     @Transactional(readOnly = true)
@@ -162,12 +156,9 @@ public class EventService {
     @Transactional
     public RegistrationQuestionResponseDTO createQuestion(UUID organizerId, UUID eventId, RegistrationQuestionRequestDTO request) {
         findOwnedEvent(organizerId, eventId);
-        Instant now = Instant.now();
         RegistrationQuestion question = new RegistrationQuestion();
         question.setEventId(eventId);
         applyQuestionRequest(question, request);
-        question.setCreatedAt(now);
-        question.setUpdatedAt(now);
         return toQuestionResponse(questionRepository.save(question));
     }
 
@@ -176,8 +167,7 @@ public class EventService {
         findOwnedEvent(organizerId, eventId);
         RegistrationQuestion question = findQuestion(eventId, questionId);
         applyQuestionRequest(question, request);
-        question.setUpdatedAt(Instant.now());
-        return toQuestionResponse(questionRepository.save(question));
+        return toQuestionResponse(question);
     }
 
     @Transactional
@@ -185,8 +175,6 @@ public class EventService {
         findOwnedEvent(organizerId, eventId);
         RegistrationQuestion question = findQuestion(eventId, questionId);
         question.setActive(false);
-        question.setUpdatedAt(Instant.now());
-        questionRepository.save(question);
     }
 
     @Transactional(readOnly = true)
@@ -204,12 +192,9 @@ public class EventService {
     @Transactional
     public RegistrationTypeResponseDTO createType(UUID organizerId, UUID eventId, RegistrationTypeRequestDTO request) {
         findEditableOwnedEvent(organizerId, eventId);
-        Instant now = Instant.now();
         RegistrationType type = new RegistrationType();
         type.setEventId(eventId);
         applyTypeRequest(type, request);
-        type.setCreatedAt(now);
-        type.setUpdatedAt(now);
         return toTypeResponse(typeRepository.save(type));
     }
 
@@ -218,8 +203,7 @@ public class EventService {
         findEditableOwnedEvent(organizerId, eventId);
         RegistrationType type = findType(eventId, typeId);
         applyTypeRequest(type, request);
-        type.setUpdatedAt(Instant.now());
-        return toTypeResponse(typeRepository.save(type));
+        return toTypeResponse(type);
     }
 
     @Transactional
@@ -227,8 +211,6 @@ public class EventService {
         findEditableOwnedEvent(organizerId, eventId);
         RegistrationType type = findType(eventId, typeId);
         type.setActive(false);
-        type.setUpdatedAt(Instant.now());
-        typeRepository.save(type);
     }
 
     @Transactional(readOnly = true)
@@ -246,12 +228,9 @@ public class EventService {
     @Transactional
     public SpeakerResponseDTO createSpeaker(UUID organizerId, UUID eventId, SpeakerRequestDTO request) {
         findOwnedEvent(organizerId, eventId);
-        Instant now = Instant.now();
         Speaker speaker = new Speaker();
         speaker.setEventId(eventId);
         applySpeakerRequest(speaker, request);
-        speaker.setCreatedAt(now);
-        speaker.setUpdatedAt(now);
         return toSpeakerResponse(speakerRepository.save(speaker));
     }
 
@@ -260,8 +239,7 @@ public class EventService {
         findOwnedEvent(organizerId, eventId);
         Speaker speaker = findSpeaker(eventId, speakerId);
         applySpeakerRequest(speaker, request);
-        speaker.setUpdatedAt(Instant.now());
-        return toSpeakerResponse(speakerRepository.save(speaker));
+        return toSpeakerResponse(speaker);
     }
 
     @Transactional
@@ -288,12 +266,9 @@ public class EventService {
     public SessionResponseDTO createSession(UUID organizerId, UUID eventId, SessionRequestDTO request) {
         Event event = findOwnedEvent(organizerId, eventId);
         validateSessionRequest(event, request);
-        Instant now = Instant.now();
         EventSession session = new EventSession();
         session.setEventId(eventId);
         applySessionRequest(session, request);
-        session.setCreatedAt(now);
-        session.setUpdatedAt(now);
         EventSession saved = sessionRepository.save(session);
         replaceSessionSpeakers(eventId, saved.getId(), request.speakerIds());
         return toSessionResponse(saved);
@@ -305,10 +280,8 @@ public class EventService {
         validateSessionRequest(event, request);
         EventSession session = findSession(eventId, sessionId);
         applySessionRequest(session, request);
-        session.setUpdatedAt(Instant.now());
-        EventSession saved = sessionRepository.save(session);
-        replaceSessionSpeakers(eventId, saved.getId(), request.speakerIds());
-        return toSessionResponse(saved);
+        replaceSessionSpeakers(eventId, sessionId, request.speakerIds());
+        return toSessionResponse(session);
     }
 
     @Transactional
@@ -330,33 +303,30 @@ public class EventService {
         requirePublishedEvent(eventId);
         return surveyRepository.findFirstByEventIdAndStatusOrderByCreatedAtDesc(eventId, SurveyStatus.ACTIVE)
                 .map(this::toSurveyResponse)
-                .orElseThrow(() -> new EventNotFoundException("Active survey not found"));
+                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Active survey not found"));
     }
 
     @Transactional
     public SurveyResponseDTO createSurvey(UUID organizerId, UUID eventId, SurveyRequestDTO request) {
         findOwnedEvent(organizerId, eventId);
-        Instant now = Instant.now();
         Survey survey = new Survey();
         survey.setEventId(eventId);
         survey.setTitle(request.title());
         survey.setStatus(request.status());
-        survey.setCreatedAt(now);
-        survey.setUpdatedAt(now);
         Survey saved = surveyRepository.save(survey);
-        replaceSurveyQuestions(saved.getId(), request.questions());
+        saveSurveyQuestions(saved.getId(), request.questions());
         return toSurveyResponse(saved);
     }
 
     private Event findEvent(UUID eventId) {
         return eventRepository.findById(eventId)
-                .orElseThrow(() -> new EventNotFoundException("Event not found with id " + eventId));
+                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Event not found with id " + eventId));
     }
 
     private Event findOwnedEvent(UUID organizerId, UUID eventId) {
         Event event = findEvent(eventId);
         if (!event.getOrganizerId().equals(organizerId)) {
-            throw new ForbiddenException("Organizer does not own this event");
+            throw new ResponseStatusException(FORBIDDEN, "Organizer does not own this event");
         }
         return event;
     }
@@ -364,7 +334,7 @@ public class EventService {
     private Event findEditableOwnedEvent(UUID organizerId, UUID eventId) {
         Event event = findOwnedEvent(organizerId, eventId);
         if (event.getStatus() != EventStatus.DRAFT) {
-            throw new ConflictException("This event setup can only be changed while the event is a draft");
+            throw new ResponseStatusException(CONFLICT, "This event setup can only be changed while the event is a draft");
         }
         return event;
     }
@@ -372,85 +342,57 @@ public class EventService {
     private Event requirePublishedEvent(UUID eventId) {
         Event event = findEvent(eventId);
         if (event.getStatus() != EventStatus.PUBLISHED) {
-            throw new EventNotFoundException("Published event not found with id " + eventId);
+            throw new ResponseStatusException(NOT_FOUND, "Published event not found with id " + eventId);
         }
         return event;
     }
 
     private RegistrationQuestion findQuestion(UUID eventId, UUID questionId) {
-        RegistrationQuestion question = questionRepository.findById(questionId)
-                .orElseThrow(() -> new EventNotFoundException("Registration question not found"));
-        if (!question.getEventId().equals(eventId)) {
-            throw new EventNotFoundException("Registration question not found");
-        }
-        return question;
+        return questionRepository.findByIdAndEventId(questionId, eventId)
+                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Registration question not found"));
     }
 
     private RegistrationType findType(UUID eventId, UUID typeId) {
-        RegistrationType type = typeRepository.findById(typeId)
-                .orElseThrow(() -> new EventNotFoundException("Registration type not found"));
-        if (!type.getEventId().equals(eventId)) {
-            throw new EventNotFoundException("Registration type not found");
-        }
-        return type;
+        return typeRepository.findByIdAndEventId(typeId, eventId)
+                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Registration type not found"));
     }
 
     private Speaker findSpeaker(UUID eventId, UUID speakerId) {
-        Speaker speaker = speakerRepository.findById(speakerId)
-                .orElseThrow(() -> new EventNotFoundException("Speaker not found"));
-        if (!speaker.getEventId().equals(eventId)) {
-            throw new EventNotFoundException("Speaker not found");
-        }
-        return speaker;
+        return speakerRepository.findByIdAndEventId(speakerId, eventId)
+                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Speaker not found"));
     }
 
     private EventSession findSession(UUID eventId, UUID sessionId) {
-        EventSession session = sessionRepository.findById(sessionId)
-                .orElseThrow(() -> new EventNotFoundException("Session not found"));
-        if (!session.getEventId().equals(eventId)) {
-            throw new EventNotFoundException("Session not found");
-        }
-        return session;
+        return sessionRepository.findByIdAndEventId(sessionId, eventId)
+                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Session not found"));
     }
 
-    private void applyEventRequest(Event event,
-                                   String title,
-                                   String description,
-                                   EventFormat eventFormat,
-                                   String category,
-                                   String bannerImageUrl,
-                                   String venueName,
-                                   String venueCity,
-                                   String venueAddress,
-                                   String timezone,
-                                   Instant startsAt,
-                                   Instant endsAt,
-                                   Integer capacity) {
-        event.setTitle(title);
-        event.setDescription(description);
-        event.setEventFormat(eventFormat);
-        event.setCategory(category);
-        event.setBannerImageUrl(blankToNull(bannerImageUrl));
-        event.setVenueName(venueName);
-        event.setVenueCity(venueCity);
-        event.setVenueAddress(venueAddress);
-        event.setTimezone(timezone);
-        event.setStartsAt(startsAt);
-        event.setEndsAt(endsAt);
-        event.setCapacity(capacity);
+    private void applyEventRequest(Event event, EventRequestDTO request) {
+        event.setTitle(request.title());
+        event.setDescription(request.description());
+        event.setEventFormat(request.eventFormat());
+        event.setCategory(request.category());
+        event.setBannerImageUrl(blankToNull(request.bannerImageUrl()));
+        event.setVenueName(request.venueName());
+        event.setVenueCity(request.venueCity());
+        event.setVenueAddress(request.venueAddress());
+        event.setTimezone(request.timezone());
+        event.setStartsAt(request.startsAt());
+        event.setEndsAt(request.endsAt());
+        event.setCapacity(request.capacity());
     }
 
     private void validateEventRequest(Instant startsAt, Instant endsAt, String timezone) {
         if (startsAt == null || endsAt == null) {
-            throw new BadRequestException("Start and end times are required");
+            throw new ResponseStatusException(BAD_REQUEST, "Start and end times are required");
         }
         if (!endsAt.isAfter(startsAt)) {
-            throw new BadRequestException("End time must be after start time");
+            throw new ResponseStatusException(BAD_REQUEST, "End time must be after start time");
         }
         try {
             ZoneId.of(timezone);
         } catch (RuntimeException ex) {
-            throw new BadRequestException("Timezone is invalid");
+            throw new ResponseStatusException(BAD_REQUEST, "Timezone is invalid");
         }
     }
 
@@ -490,10 +432,10 @@ public class EventService {
 
     private void validateSessionRequest(Event event, SessionRequestDTO request) {
         if (request.endsAt() == null || request.startsAt() == null || !request.endsAt().isAfter(request.startsAt())) {
-            throw new BadRequestException("Session end time must be after start time");
+            throw new ResponseStatusException(BAD_REQUEST, "Session end time must be after start time");
         }
         if (request.startsAt().isBefore(event.getStartsAt()) || request.endsAt().isAfter(event.getEndsAt())) {
-            throw new BadRequestException("Session must be inside event time range");
+            throw new ResponseStatusException(BAD_REQUEST, "Session must be inside event time range");
         }
     }
 
@@ -502,13 +444,13 @@ public class EventService {
         if (speakerIds == null || speakerIds.isEmpty()) {
             return;
         }
-        List<Speaker> speakers = speakerRepository.findByIdIn(new LinkedHashSet<>(speakerIds));
+        List<Speaker> speakers = speakerRepository.findAllById(new LinkedHashSet<>(speakerIds));
         Set<UUID> found = speakers.stream()
                 .filter(speaker -> speaker.getEventId().equals(eventId))
                 .map(Speaker::getId)
                 .collect(Collectors.toSet());
         if (!found.containsAll(new LinkedHashSet<>(speakerIds))) {
-            throw new BadRequestException("Every session speaker must belong to the event");
+            throw new ResponseStatusException(BAD_REQUEST, "Every session speaker must belong to the event");
         }
         for (UUID speakerId : new LinkedHashSet<>(speakerIds)) {
             SessionSpeaker link = new SessionSpeaker();
@@ -518,8 +460,7 @@ public class EventService {
         }
     }
 
-    private void replaceSurveyQuestions(UUID surveyId, List<SurveyQuestionRequestDTO> requests) {
-        surveyQuestionRepository.deleteBySurveyId(surveyId);
+    private void saveSurveyQuestions(UUID surveyId, List<SurveyQuestionRequestDTO> requests) {
         if (requests == null) {
             return;
         }
@@ -576,7 +517,7 @@ public class EventService {
 
     private SessionResponseDTO toSessionResponse(EventSession session) {
         List<SessionSpeaker> links = sessionSpeakerRepository.findBySessionId(session.getId());
-        Map<UUID, Speaker> speakers = speakerRepository.findByIdIn(links.stream().map(SessionSpeaker::getSpeakerId).toList())
+        Map<UUID, Speaker> speakers = speakerRepository.findAllById(links.stream().map(SessionSpeaker::getSpeakerId).toList())
                 .stream()
                 .collect(Collectors.toMap(Speaker::getId, Function.identity()));
         List<SpeakerResponseDTO> speakerResponses = links.stream()
@@ -628,7 +569,6 @@ public class EventService {
         message.setRoutingKey(routingKey);
         message.setPayloadJson(toPayloadJson(event, eventType));
         message.setStatus(OutboxStatus.PENDING);
-        message.setCreatedAt(Instant.now());
         outboxRepository.save(message);
     }
 

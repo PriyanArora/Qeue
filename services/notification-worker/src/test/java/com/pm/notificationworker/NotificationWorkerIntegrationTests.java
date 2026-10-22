@@ -10,10 +10,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.mail.MailSendException;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
+import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import tools.jackson.databind.ObjectMapper;
 
 import java.net.ServerSocket;
@@ -31,6 +33,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 // A restarted cached context starts the disabled listener; port 1 keeps it off any real local broker.
 @SpringBootTest(properties = "spring.rabbitmq.port=1")
 @Import(TestcontainersConfiguration.class)
+@AutoConfigureMockMvc
 @ExtendWith(OutputCaptureExtension.class)
 class NotificationWorkerIntegrationTests {
 
@@ -45,6 +48,18 @@ class NotificationWorkerIntegrationTests {
 
     @Autowired
     private JavaMailSenderImpl mailSender;
+
+    @Autowired
+    private MockMvcTester mvc;
+
+    @Test
+    void servesOnlyActuatorHealthOverHttp() {
+        assertThat(mvc.get().uri("/actuator/health/liveness")).hasStatusOk()
+                .bodyJson().extractingPath("$.status").isEqualTo("UP");
+        assertThat(mvc.get().uri("/actuator/health/readiness")).hasStatusOk()
+                .bodyJson().extractingPath("$.status").isEqualTo("UP");
+        assertThat(mvc.get().uri("/api/internal/health")).hasStatus(404);
+    }
 
     @Test
     void recordsConfirmedNotification() throws Exception {

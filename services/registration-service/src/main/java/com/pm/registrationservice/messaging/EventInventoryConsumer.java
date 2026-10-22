@@ -1,5 +1,6 @@
 package com.pm.registrationservice.messaging;
 
+import com.pm.registrationservice.config.RegistrationRabbitConfig;
 import com.pm.registrationservice.model.EventInventory;
 import com.pm.registrationservice.model.EventStatus;
 import com.pm.registrationservice.model.RegistrationTypeInventory;
@@ -29,10 +30,7 @@ public class EventInventoryConsumer {
         this.objectMapper = objectMapper;
     }
 
-    @RabbitListener(
-            queues = "${qeue.rabbitmq.inventory-queue}",
-            autoStartup = "${qeue.rabbitmq.listener-enabled:false}"
-    )
+    @RabbitListener(queues = RegistrationRabbitConfig.INVENTORY_QUEUE)
     @Transactional
     public void consumeEventMessage(String payloadJson) {
         EventInventoryMessage message = readMessage(payloadJson);
