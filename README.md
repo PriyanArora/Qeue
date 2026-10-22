@@ -240,6 +240,8 @@ kubectl kustomize deploy/k8s/overlays/local
 - Registration API: `contracts/openapi/registration-api.yaml`
 - Platform events: `contracts/asyncapi/event-platform-events.yaml`
 
+After editing an OpenAPI file, run `npm run gen:api` in `web-client/` to regenerate `src/lib/api-types.ts`; CI fails if it is stale.
+
 Manual request examples live in `api-requests/`.
 
 ## Local Kubernetes

@@ -36,6 +36,8 @@ function TypesSection() {
   const { event } = useEventContext();
   const toast = useToast();
   const { data, loading, error, reload } = useApi((s) => organizerApi.types(event.id, s), [event.id]);
+  // Setup is frozen at publish (ADR 0004); the API answers 409 after that.
+  const editable = event.status === 'DRAFT';
   const [editing, setEditing] = useState<RegistrationType | null>(null);
   const [creating, setCreating] = useState(false);
   const [removing, setRemoving] = useState<RegistrationType | null>(null);
@@ -59,9 +61,11 @@ function TypesSection() {
         title="Registration types"
         description="Offer tiers like General, VIP, or Student, each with its own capacity."
         action={
-          <Button size="sm" onClick={() => setCreating(true)} leftIcon={<Plus className="h-4 w-4" />}>
-            Add type
-          </Button>
+          editable && (
+            <Button size="sm" onClick={() => setCreating(true)} leftIcon={<Plus className="h-4 w-4" />}>
+              Add type
+            </Button>
+          )
         }
       />
       {loading ? (
@@ -72,7 +76,7 @@ function TypesSection() {
         <EmptyState
           title="No registration types"
           description="Add at least one type if you want tiered registration. Otherwise attendees register without choosing a type."
-          action={<Button size="sm" onClick={() => setCreating(true)}>Add your first type</Button>}
+          action={editable && <Button size="sm" onClick={() => setCreating(true)}>Add your first type</Button>}
         />
       ) : (
         <div className="space-y-2.5">
@@ -90,12 +94,16 @@ function TypesSection() {
               </div>
               <div className="flex items-center gap-3">
                 <Badge className="border-accent/40 bg-accent-soft text-accent-ink">{t.capacity} seats</Badge>
-                <button onClick={() => setEditing(t)} className="rounded-lg p-2 text-zinc-400 hover:bg-zinc-100 hover:text-ink" aria-label="Edit">
-                  <Pencil className="h-4 w-4" />
-                </button>
-                <button onClick={() => setRemoving(t)} className="rounded-lg p-2 text-zinc-400 hover:bg-red-50 hover:text-red-700" aria-label="Remove">
-                  <Trash2 className="h-4 w-4" />
-                </button>
+                {editable && (
+                  <>
+                    <button onClick={() => setEditing(t)} className="rounded-lg p-2 text-zinc-400 hover:bg-zinc-100 hover:text-ink" aria-label="Edit">
+                      <Pencil className="h-4 w-4" />
+                    </button>
+                    <button onClick={() => setRemoving(t)} className="rounded-lg p-2 text-zinc-400 hover:bg-red-50 hover:text-red-700" aria-label="Remove">
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </>
+                )}
               </div>
             </Card>
           ))}
@@ -207,6 +215,8 @@ function QuestionsSection() {
   const { event } = useEventContext();
   const toast = useToast();
   const { data, loading, error, reload } = useApi((s) => organizerApi.questions(event.id, s), [event.id]);
+  // Setup is frozen at publish (ADR 0004); the API answers 409 after that.
+  const editable = event.status === 'DRAFT';
   const [editing, setEditing] = useState<RegistrationQuestion | null>(null);
   const [creating, setCreating] = useState(false);
   const [removing, setRemoving] = useState<RegistrationQuestion | null>(null);
@@ -230,9 +240,11 @@ function QuestionsSection() {
         title="Registration questions"
         description="Collect extra info from attendees during registration."
         action={
-          <Button size="sm" onClick={() => setCreating(true)} leftIcon={<Plus className="h-4 w-4" />}>
-            Add question
-          </Button>
+          editable && (
+            <Button size="sm" onClick={() => setCreating(true)} leftIcon={<Plus className="h-4 w-4" />}>
+              Add question
+            </Button>
+          )
         }
       />
       {loading ? (
@@ -243,7 +255,7 @@ function QuestionsSection() {
         <EmptyState
           title="No questions yet"
           description="Add questions to gather dietary needs, t-shirt sizes, or anything else."
-          action={<Button size="sm" onClick={() => setCreating(true)}>Add your first question</Button>}
+          action={editable && <Button size="sm" onClick={() => setCreating(true)}>Add your first question</Button>}
         />
       ) : (
         <div className="space-y-2.5">
@@ -261,12 +273,16 @@ function QuestionsSection() {
                 </div>
               </div>
               <div className="flex items-center gap-1">
-                <button onClick={() => setEditing(q)} className="rounded-lg p-2 text-zinc-400 hover:bg-zinc-100 hover:text-ink" aria-label="Edit">
-                  <Pencil className="h-4 w-4" />
-                </button>
-                <button onClick={() => setRemoving(q)} className="rounded-lg p-2 text-zinc-400 hover:bg-red-50 hover:text-red-700" aria-label="Remove">
-                  <Trash2 className="h-4 w-4" />
-                </button>
+                {editable && (
+                  <>
+                    <button onClick={() => setEditing(q)} className="rounded-lg p-2 text-zinc-400 hover:bg-zinc-100 hover:text-ink" aria-label="Edit">
+                      <Pencil className="h-4 w-4" />
+                    </button>
+                    <button onClick={() => setRemoving(q)} className="rounded-lg p-2 text-zinc-400 hover:bg-red-50 hover:text-red-700" aria-label="Remove">
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </>
+                )}
               </div>
             </Card>
           ))}

@@ -14,6 +14,7 @@ public record RegistrationNotificationMessage(
         String venueName,
         String registrationTypeName,
         String status,
+        String reason,
         Instant createdAt,
         Instant cancelledAt
 ) {

@@ -59,6 +59,10 @@ public class Event {
     @Column(nullable = false, length = 24)
     private EventStatus status;
 
+    // Concurrent writes to one event: the later commit gets 409 instead of overwriting.
+    @Version
+    private long version;
+
     @Column(nullable = false)
     @CreationTimestamp
     private Instant createdAt;

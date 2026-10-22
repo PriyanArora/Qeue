@@ -33,8 +33,12 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /api/registrations/{registrationId}:
     delete:
       operationId: cancelRegistration
@@ -47,6 +51,10 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /api/me/registrations:
     get:
       operationId: listMyRegistrations
@@ -82,6 +90,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
   /api/organizer/events/{eventId}/registrations:
     get:
       operationId: listOrganizerRegistrations
@@ -115,8 +125,12 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/OrganizerRegistration"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /api/organizer/events/{eventId}/registrations/{registrationId}:
     get:
       operationId: getOrganizerRegistration
@@ -152,6 +166,8 @@ paths:
                 type: string
         "403":
           $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /api/organizer/events/{eventId}/check-in:
     post:
       operationId: checkIn
@@ -174,12 +190,16 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/CheckInResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "403":
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /api/organizer/events/{eventId}/analytics:
     get:
       operationId: eventAnalytics
@@ -194,6 +214,8 @@ paths:
                 $ref: "#/components/schemas/Analytics"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /api/events/{eventId}/surveys/{surveyId}/responses:
     post:
       operationId: submitSurvey
@@ -213,8 +235,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/SurveySubmission"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
   /api/organizer/events/{eventId}/surveys/{surveyId}/responses:
@@ -234,6 +260,8 @@ paths:
                   $ref: "#/components/schemas/SurveySubmission"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
 components:
   securitySchemes:
     bearerAuth:
@@ -293,6 +321,12 @@ components:
         application/problem+json:
           schema:
             $ref: "#/components/schemas/ProblemDetail"
+    ServiceUnavailable:
+      description: The event's row lock timed out; nothing changed, retry (CAP-7).
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetail"
   schemas:
     RegistrationRequest:
       type: object
@@ -301,9 +335,8 @@ components:
         idempotencyKey:
           type: string
         registrationTypeId:
-          type: string
+          type: [string, "null"]
           format: uuid
-          nullable: true
         answers:
           type: array
           maxItems: 50
@@ -342,12 +375,10 @@ components:
         attendeeDisplayNameSnapshot:
           type: string
         registrationTypeId:
-          type: string
+          type: [string, "null"]
           format: uuid
-          nullable: true
         registrationTypeNameSnapshot:
-          type: string
-          nullable: true
+          type: [string, "null"]
         status:
           type: string
           enum: [CONFIRMED, CANCELLED]
@@ -358,13 +389,11 @@ components:
           type: string
           format: date-time
         cancelledAt:
-          type: string
+          type: [string, "null"]
           format: date-time
-          nullable: true
         checkedInAt:
-          type: string
+          type: [string, "null"]
           format: date-time
-          nullable: true
         answers:
           type: array
           items:
@@ -456,13 +485,11 @@ components:
           type: string
           format: uuid
         answerText:
-          type: string
-          nullable: true
+          type: [string, "null"]
         ratingValue:
-          type: integer
+          type: [integer, "null"]
           minimum: 1
           maximum: 5
-          nullable: true
     SurveySubmission:
       type: object
       required: [submissionId, surveyId, eventId, attendeeId, submittedAt, answers]

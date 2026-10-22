@@ -17,6 +17,7 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -53,16 +54,18 @@ class RegistrationRetryIntegrationTests {
     @Test
     void listenerRetriesFailedProjectionInsteadOfDeadLettering() throws Exception {
         UUID eventId = UUID.randomUUID();
-        String payload = objectMapper.writeValueAsString(Map.of(
-                "eventType", "EventPublished",
-                "eventId", eventId,
-                "organizerId", UUID.randomUUID(),
-                "title", "Retry Lab",
-                "startsAt", Instant.now().plusSeconds(86400),
-                "venueName", "Test Hall",
-                "timezone", "UTC",
-                "capacity", 10,
-                "status", "PUBLISHED"
+        String payload = objectMapper.writeValueAsString(Map.ofEntries(
+                Map.entry("eventType", "EventPublished"),
+                Map.entry("eventId", eventId),
+                Map.entry("organizerId", UUID.randomUUID()),
+                Map.entry("title", "Retry Lab"),
+                Map.entry("startsAt", Instant.now().plusSeconds(86400)),
+                Map.entry("venueName", "Test Hall"),
+                Map.entry("timezone", "UTC"),
+                Map.entry("capacity", 10),
+                Map.entry("status", "PUBLISHED"),
+                Map.entry("registrationTypes", List.of()),
+                Map.entry("registrationQuestions", List.of())
         ));
         doThrow(new IllegalStateException("transient failure")).doCallRealMethod()
                 .when(objectMapper).readValue(eq(payload), eq(EventInventoryMessage.class));

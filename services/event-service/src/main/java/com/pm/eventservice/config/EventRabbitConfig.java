@@ -11,6 +11,7 @@ public class EventRabbitConfig {
     public static final String EXCHANGE = "qeue.events";
     public static final String EVENT_PUBLISHED_ROUTING_KEY = "event.published.v1";
     public static final String EVENT_CANCELLED_ROUTING_KEY = "event.cancelled.v1";
+    public static final String SURVEY_PUBLISHED_ROUTING_KEY = "survey.published.v1";
 
     @Bean
     TopicExchange eventExchange() {

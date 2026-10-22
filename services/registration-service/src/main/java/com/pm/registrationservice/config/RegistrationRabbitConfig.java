@@ -12,6 +12,7 @@ public class RegistrationRabbitConfig {
     public static final String EXCHANGE = "qeue.events";
     public static final String EVENT_PUBLISHED_ROUTING_KEY = "event.published.v1";
     public static final String EVENT_CANCELLED_ROUTING_KEY = "event.cancelled.v1";
+    public static final String SURVEY_PUBLISHED_ROUTING_KEY = "survey.published.v1";
     public static final String REGISTRATION_CONFIRMED_ROUTING_KEY = "registration.confirmed.v1";
     public static final String REGISTRATION_CANCELLED_ROUTING_KEY = "registration.cancelled.v1";
     public static final String CHECK_IN_COMPLETED_ROUTING_KEY = "checkin.completed.v1";
@@ -51,6 +52,11 @@ public class RegistrationRabbitConfig {
     @Bean
     Binding eventCancelledInventoryBinding(Queue inventoryQueue, TopicExchange eventExchange) {
         return BindingBuilder.bind(inventoryQueue).to(eventExchange).with(EVENT_CANCELLED_ROUTING_KEY);
+    }
+
+    @Bean
+    Binding surveyPublishedInventoryBinding(Queue inventoryQueue, TopicExchange eventExchange) {
+        return BindingBuilder.bind(inventoryQueue).to(eventExchange).with(SURVEY_PUBLISHED_ROUTING_KEY);
     }
 
     @Bean

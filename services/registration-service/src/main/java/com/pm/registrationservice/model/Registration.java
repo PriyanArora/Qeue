@@ -1,13 +1,10 @@
 package com.pm.registrationservice.model;
 
 import jakarta.persistence.*;
-import org.hibernate.annotations.DynamicUpdate;
 
 import java.time.Instant;
 import java.util.UUID;
 
-// Writes only changed columns, so the boot-time hash recompute cannot overwrite a concurrent cancel.
-@DynamicUpdate
 @Entity
 @Table(name = "registrations")
 public class Registration {
@@ -52,8 +49,9 @@ public class Registration {
     @Column(nullable = false, length = 120)
     private String idempotencyKey;
 
-    @Column(length = 30)
-    private String activeRegistrationKey;
+    @Version
+    @Column(nullable = false)
+    private Long version;
 
     @Column(nullable = false)
     private Instant createdAt;
@@ -170,14 +168,6 @@ public class Registration {
 
     public void setIdempotencyKey(String idempotencyKey) {
         this.idempotencyKey = idempotencyKey;
-    }
-
-    public String getActiveRegistrationKey() {
-        return activeRegistrationKey;
-    }
-
-    public void setActiveRegistrationKey(String activeRegistrationKey) {
-        this.activeRegistrationKey = activeRegistrationKey;
     }
 
     public Instant getCreatedAt() {

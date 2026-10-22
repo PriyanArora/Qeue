@@ -8,7 +8,5 @@ import java.util.List;
 import java.util.UUID;
 
 public interface SurveyAnswerRepository extends JpaRepository<SurveyAnswer, UUID> {
-    List<SurveyAnswer> findBySubmissionId(UUID submissionId);
-
     List<SurveyAnswer> findBySubmissionIdIn(Collection<UUID> submissionIds);
 }

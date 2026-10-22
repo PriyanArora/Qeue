@@ -1,6 +1,7 @@
 package com.pm.notificationworker;
 
 import com.pm.notificationworker.messaging.RegistrationNotificationConsumer;
+import com.pm.notificationworker.model.NotificationLog;
 import com.pm.notificationworker.model.NotificationStatus;
 import com.pm.notificationworker.model.NotificationType;
 import com.pm.notificationworker.repository.NotificationLogRepository;
@@ -21,6 +22,7 @@ import tools.jackson.databind.ObjectMapper;
 import java.net.ServerSocket;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
@@ -80,13 +82,54 @@ class NotificationWorkerIntegrationTests {
     void recordsCancelledNotification() throws Exception {
         UUID registrationId = UUID.randomUUID();
 
-        consumer.consumeRegistrationMessage(registrationMessage("RegistrationCancelled", registrationId));
+        consumer.consumeRegistrationMessage(cancelledMessage(registrationId, "ATTENDEE"));
 
         var log = notificationLogRepository
                 .findByRegistrationIdAndNotificationType(registrationId, NotificationType.REGISTRATION_CANCELLED)
                 .orElseThrow();
         assertEquals(NotificationStatus.SKIPPED, log.getStatus());
         assertEquals("Registration cancelled: Springfield Java Meetup", log.getRenderedSubject());
+    }
+
+    @Test
+    void recordsEventCancelledNotification() throws Exception {
+        UUID registrationId = UUID.randomUUID();
+
+        consumer.consumeRegistrationMessage(cancelledMessage(registrationId, "EVENT_CANCELLED"));
+
+        var log = notificationLogRepository
+                .findByRegistrationIdAndNotificationType(registrationId, NotificationType.EVENT_CANCELLED)
+                .orElseThrow();
+        assertEquals(NotificationStatus.SKIPPED, log.getStatus());
+        assertEquals("Event cancelled: Springfield Java Meetup", log.getRenderedSubject());
+        assertThat(notificationLogRepository.existsByRegistrationIdAndNotificationType(
+                registrationId, NotificationType.REGISTRATION_CANCELLED)).isFalse();
+    }
+
+    @Test
+    void attendeeAndEventCancellationAreDedupedSeparately() throws Exception {
+        UUID registrationId = UUID.randomUUID();
+
+        consumer.consumeRegistrationMessage(cancelledMessage(registrationId, "ATTENDEE"));
+        consumer.consumeRegistrationMessage(cancelledMessage(registrationId, "EVENT_CANCELLED"));
+
+        assertThat(notificationLogRepository.findAll())
+                .filteredOn(log -> log.getRegistrationId().equals(registrationId))
+                .extracting(NotificationLog::getNotificationType)
+                .containsExactlyInAnyOrder(NotificationType.REGISTRATION_CANCELLED, NotificationType.EVENT_CANCELLED);
+    }
+
+    @Test
+    void rejectsCancellationWithoutKnownReason() throws Exception {
+        UUID registrationId = UUID.randomUUID();
+
+        assertThatThrownBy(() -> consumer.consumeRegistrationMessage(
+                registrationMessage("RegistrationCancelled", registrationId)))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> consumer.consumeRegistrationMessage(cancelledMessage(registrationId, "ORGANIZER")))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(notificationLogRepository.findAll())
+                .noneMatch(log -> log.getRegistrationId().equals(registrationId));
     }
 
     @Test
@@ -147,7 +190,17 @@ class NotificationWorkerIntegrationTests {
     }
 
     private String registrationMessage(String eventType, UUID registrationId) throws Exception {
-        return objectMapper.writeValueAsString(Map.of(
+        return objectMapper.writeValueAsString(payload(eventType, registrationId));
+    }
+
+    private String cancelledMessage(UUID registrationId, String reason) throws Exception {
+        Map<String, Object> payload = payload("RegistrationCancelled", registrationId);
+        payload.put("reason", reason);
+        return objectMapper.writeValueAsString(payload);
+    }
+
+    private Map<String, Object> payload(String eventType, UUID registrationId) {
+        return new HashMap<>(Map.of(
                 "eventType", eventType,
                 "registrationId", registrationId,
                 "eventId", UUID.randomUUID(),

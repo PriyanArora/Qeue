@@ -1,9 +1,14 @@
 package com.pm.eventservice;
 
+import com.pm.eventservice.dto.RegistrationQuestionRequestDTO;
 import com.pm.eventservice.messaging.EventOutboxPublisher;
+import com.pm.eventservice.model.QuestionType;
 import com.pm.eventservice.model.EventOutboxMessage;
 import com.pm.eventservice.model.OutboxStatus;
+import com.pm.eventservice.model.Event;
 import com.pm.eventservice.repository.EventOutboxRepository;
+import com.pm.eventservice.repository.EventRepository;
+import com.pm.eventservice.service.EventService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -22,17 +27,23 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import tools.jackson.databind.ObjectMapper;
 
 import static org.hamcrest.Matchers.hasItem;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -58,7 +69,16 @@ class EventControllerIntegrationTests {
     private EventOutboxPublisher outboxPublisher;
 
     @Autowired
+    private EventRepository eventRepository;
+
+    @Autowired
     private RecordingRabbitTemplate rabbitTemplate;
+
+    @Autowired
+    private EventService eventService;
+
+    @Autowired
+    private TransactionTemplate transactionTemplate;
 
     @Test
     void createsValidDraftEvent() throws Exception {
@@ -470,6 +490,102 @@ class EventControllerIntegrationTests {
     }
 
     @Test
+    void eventPublishedCarriesActiveQuestionsAndAnnouncesDraftActiveSurveyAfterIt() throws Exception {
+        UUID eventId = UUID.fromString(objectMapper.readTree(createDraftEvent("Published Setup " + UUID.randomUUID(), 20)).get("id").asText());
+        String questionId = createQuestion(eventId, true);
+        String surveyId = createSurvey(eventId);
+
+        publish(eventId);
+
+        EventOutboxMessage eventPublished = outboxRepository.findByAggregateIdAndEventType(eventId, "EventPublished").orElseThrow();
+        assertThat(objectMapper.readTree(eventPublished.getPayloadJson()).get("registrationQuestions"))
+                .isEqualTo(objectMapper.readTree("[{\"questionId\":\"" + questionId + "\",\"required\":true}]"));
+        EventOutboxMessage surveyPublished = outboxRepository.findByAggregateIdAndEventType(eventId, "SurveyPublished").orElseThrow();
+        assertThat(surveyPublished.getRoutingKey()).isEqualTo("survey.published.v1");
+        assertThat(objectMapper.readTree(surveyPublished.getPayloadJson()).get("surveyId").asText()).isEqualTo(surveyId);
+        assertThat(surveyPublished.getCreatedAt()).isAfter(eventPublished.getCreatedAt());
+    }
+
+    @Test
+    void activeSurveyCreatedAfterPublishWritesSurveyPublished() throws Exception {
+        UUID eventId = UUID.fromString(objectMapper.readTree(createDraftEvent("Late Survey " + UUID.randomUUID(), 20)).get("id").asText());
+        publish(eventId);
+        assertThat(outboxRepository.findByAggregateIdAndEventType(eventId, "SurveyPublished")).isEmpty();
+
+        String surveyId = createSurvey(eventId);
+
+        EventOutboxMessage row = outboxRepository.findByAggregateIdAndEventType(eventId, "SurveyPublished").orElseThrow();
+        assertThat(objectMapper.readTree(row.getPayloadJson()).get("eventId").asText()).isEqualTo(eventId.toString());
+        assertThat(objectMapper.readTree(row.getPayloadJson()).get("surveyId").asText()).isEqualTo(surveyId);
+    }
+
+    @Test
+    void registrationQuestionsAreFrozenAfterPublish() throws Exception {
+        UUID eventId = UUID.fromString(objectMapper.readTree(createDraftEvent("Frozen Questions " + UUID.randomUUID(), 20)).get("id").asText());
+        String questionId = createQuestion(eventId, false);
+        publish(eventId);
+
+        mockMvc.perform(post("/api/organizer/events/{eventId}/registration-questions", eventId)
+                        .headers(organizerHeaders())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(questionRequest(true)))
+                .andExpect(status().isConflict());
+        mockMvc.perform(put("/api/organizer/events/{eventId}/registration-questions/{questionId}", eventId, questionId)
+                        .headers(organizerHeaders())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(questionRequest(true)))
+                .andExpect(status().isConflict());
+        mockMvc.perform(delete("/api/organizer/events/{eventId}/registration-questions/{questionId}", eventId, questionId)
+                        .headers(organizerHeaders()))
+                .andExpect(status().isConflict());
+        mockMvc.perform(get("/api/events/{eventId}/registration-questions", eventId))
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].required").value(false));
+    }
+
+    @Test
+    void publishWaitsForAnInFlightQuestionAndCarriesIt() throws Exception {
+        UUID eventId = UUID.fromString(objectMapper.readTree(createDraftEvent("Racing Question " + UUID.randomUUID(), 20)).get("id").asText());
+        CompletableFuture<Void> publishing = new CompletableFuture<>();
+
+        UUID questionId = transactionTemplate.execute(status -> {
+            UUID id = eventService.createQuestion(ORGANIZER_ID, eventId,
+                    new RegistrationQuestionRequestDTO("Dietary restrictions?", QuestionType.TEXT, true, 1, true)).id();
+            CompletableFuture.runAsync(() -> {
+                try {
+                    publish(eventId);
+                    publishing.complete(null);
+                } catch (Throwable failure) {
+                    publishing.completeExceptionally(failure);
+                }
+            });
+            assertThatThrownBy(() -> publishing.get(1, TimeUnit.SECONDS)).isInstanceOf(TimeoutException.class);
+            return id;
+        });
+
+        publishing.get(10, TimeUnit.SECONDS);
+        EventOutboxMessage eventPublished = outboxRepository.findByAggregateIdAndEventType(eventId, "EventPublished").orElseThrow();
+        assertThat(objectMapper.readTree(eventPublished.getPayloadJson()).get("registrationQuestions"))
+                .isEqualTo(objectMapper.readTree("[{\"questionId\":\"" + questionId + "\",\"required\":true}]"));
+    }
+
+    @Test
+    void staleEventWriteIsRejectedInsteadOfOverwriting() throws Exception {
+        UUID eventId = UUID.fromString(objectMapper.readTree(createDraftEvent("Versioned " + UUID.randomUUID(), 20)).get("id").asText());
+        Event staleCopy = eventRepository.findById(eventId).orElseThrow();
+
+        mockMvc.perform(put("/api/organizer/events/{eventId}", eventId)
+                        .headers(organizerHeaders())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(eventRequest("Saved First", 25)))
+                .andExpect(status().isOk());
+
+        staleCopy.setTitle("Saved Second");
+        assertThatThrownBy(() -> eventRepository.save(staleCopy)).isInstanceOf(ObjectOptimisticLockingFailureException.class);
+        assertThat(eventRepository.findById(eventId).orElseThrow().getTitle()).isEqualTo("Saved First");
+    }
+
+    @Test
     void actuatorReportsReadinessAndLiveness() throws Exception {
         mockMvc.perform(get("/actuator/health/readiness"))
                 .andExpect(status().isOk())
@@ -513,6 +629,50 @@ class EventControllerIntegrationTests {
                 .andReturn()
                 .getResponse()
                 .getContentAsString();
+    }
+
+    private void publish(UUID eventId) throws Exception {
+        mockMvc.perform(post("/api/organizer/events/{eventId}/publish", eventId)
+                        .headers(organizerHeaders()))
+                .andExpect(status().isOk());
+    }
+
+    private String questionRequest(boolean required) throws Exception {
+        return objectMapper.writeValueAsString(Map.of(
+                "questionText", "Dietary restrictions?",
+                "questionType", "TEXT",
+                "required", required,
+                "sortOrder", 1,
+                "active", true
+        ));
+    }
+
+    private String createQuestion(UUID eventId, boolean required) throws Exception {
+        String response = mockMvc.perform(post("/api/organizer/events/{eventId}/registration-questions", eventId)
+                        .headers(organizerHeaders())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(questionRequest(required)))
+                .andExpect(status().isCreated())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        return objectMapper.readTree(response).get("id").asText();
+    }
+
+    private String createSurvey(UUID eventId) throws Exception {
+        String response = mockMvc.perform(post("/api/organizer/events/{eventId}/surveys", eventId)
+                        .headers(organizerHeaders())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "title", "Feedback",
+                                "status", "ACTIVE",
+                                "questions", List.of()
+                        ))))
+                .andExpect(status().isCreated())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        return objectMapper.readTree(response).get("id").asText();
     }
 
     private String createSpeaker(String eventId, String name) throws Exception {

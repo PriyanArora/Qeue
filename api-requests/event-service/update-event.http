@@ -10,10 +10,14 @@ Content-Type: application/json
 {
   "title": "Springfield Java Meetup Updated",
   "description": "Updated details for the draft event.",
+  "eventFormat": "IN_PERSON",
+  "category": "Engineering",
   "venueName": "Springfield Tech Hub",
   "venueCity": "Springfield",
-  "startsAt": "2026-08-16T14:00:00Z",
-  "endsAt": "2026-08-16T17:00:00Z",
+  "venueAddress": "12 Market Street",
+  "timezone": "America/Halifax",
+  "startsAt": "{{$datetime iso8601 30 d}}",
+  "endsAt": "{{$datetime iso8601 31 d}}",
   "capacity": 100
 }
 

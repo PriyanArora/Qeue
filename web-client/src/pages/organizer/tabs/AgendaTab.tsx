@@ -182,7 +182,7 @@ function SpeakerModal({
           </Field>
         </div>
         <Field label="Photo URL" hint="Optional. Initials are shown if blank.">
-          <Input value={form.photoUrl} onChange={(e) => setForm({ ...form, photoUrl: e.target.value })} placeholder="https://…" />
+          <Input value={form.photoUrl ?? ''} onChange={(e) => setForm({ ...form, photoUrl: e.target.value })} placeholder="https://…" />
         </Field>
         <Field label="Bio">
           <Textarea rows={3} value={form.bio} onChange={(e) => setForm({ ...form, bio: e.target.value })} placeholder="A short bio…" />

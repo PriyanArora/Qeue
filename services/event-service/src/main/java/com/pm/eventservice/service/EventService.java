@@ -18,6 +18,7 @@ import java.util.stream.Collectors;
 
 import static com.pm.eventservice.config.EventRabbitConfig.EVENT_CANCELLED_ROUTING_KEY;
 import static com.pm.eventservice.config.EventRabbitConfig.EVENT_PUBLISHED_ROUTING_KEY;
+import static com.pm.eventservice.config.EventRabbitConfig.SURVEY_PUBLISHED_ROUTING_KEY;
 import static org.springframework.http.HttpStatus.BAD_REQUEST;
 import static org.springframework.http.HttpStatus.CONFLICT;
 import static org.springframework.http.HttpStatus.FORBIDDEN;
@@ -107,7 +108,7 @@ public class EventService {
 
     @Transactional
     public EventDetailResponseDTO publish(UUID organizerId, UUID eventId) {
-        Event event = findOwnedEvent(organizerId, eventId);
+        Event event = lockOwnedEvent(organizerId, eventId);
         if (event.getStatus() != EventStatus.DRAFT) {
             throw new ResponseStatusException(CONFLICT, "Only draft events can be published");
         }
@@ -117,6 +118,9 @@ public class EventService {
         }
         event.setStatus(EventStatus.PUBLISHED);
         createOutboxMessage(event, "EventPublished", EVENT_PUBLISHED_ROUTING_KEY);
+        // Written after EventPublished so registration-service never sees a survey for an unknown event (CAP-18).
+        surveyRepository.findFirstByEventIdAndStatusOrderByCreatedAtDesc(eventId, SurveyStatus.ACTIVE)
+                .ifPresent(this::createSurveyPublishedMessage);
         return flushedDetail(event);
     }
 
@@ -155,7 +159,7 @@ public class EventService {
 
     @Transactional
     public RegistrationQuestionResponseDTO createQuestion(UUID organizerId, UUID eventId, RegistrationQuestionRequestDTO request) {
-        findOwnedEvent(organizerId, eventId);
+        findEditableOwnedEvent(organizerId, eventId);
         RegistrationQuestion question = new RegistrationQuestion();
         question.setEventId(eventId);
         applyQuestionRequest(question, request);
@@ -164,7 +168,7 @@ public class EventService {
 
     @Transactional
     public RegistrationQuestionResponseDTO updateQuestion(UUID organizerId, UUID eventId, UUID questionId, RegistrationQuestionRequestDTO request) {
-        findOwnedEvent(organizerId, eventId);
+        findEditableOwnedEvent(organizerId, eventId);
         RegistrationQuestion question = findQuestion(eventId, questionId);
         applyQuestionRequest(question, request);
         return toQuestionResponse(question);
@@ -172,7 +176,7 @@ public class EventService {
 
     @Transactional
     public void deactivateQuestion(UUID organizerId, UUID eventId, UUID questionId) {
-        findOwnedEvent(organizerId, eventId);
+        findEditableOwnedEvent(organizerId, eventId);
         RegistrationQuestion question = findQuestion(eventId, questionId);
         question.setActive(false);
     }
@@ -295,7 +299,7 @@ public class EventService {
     @Transactional(readOnly = true)
     public List<SurveyResponseDTO> listOrganizerSurveys(UUID organizerId, UUID eventId) {
         findOwnedEvent(organizerId, eventId);
-        return surveyRepository.findByEventIdOrderByCreatedAtDesc(eventId).stream().map(this::toSurveyResponse).toList();
+        return toSurveyResponses(surveyRepository.findByEventIdOrderByCreatedAtDesc(eventId));
     }
 
     @Transactional(readOnly = true)
@@ -308,23 +312,40 @@ public class EventService {
 
     @Transactional
     public SurveyResponseDTO createSurvey(UUID organizerId, UUID eventId, SurveyRequestDTO request) {
-        findOwnedEvent(organizerId, eventId);
+        Event event = lockOwnedEvent(organizerId, eventId);
         Survey survey = new Survey();
         survey.setEventId(eventId);
         survey.setTitle(request.title());
         survey.setStatus(request.status());
         Survey saved = surveyRepository.save(survey);
         saveSurveyQuestions(saved.getId(), request.questions());
+        // A draft's active survey is announced on publish instead.
+        if (event.getStatus() == EventStatus.PUBLISHED && saved.getStatus() == SurveyStatus.ACTIVE) {
+            createSurveyPublishedMessage(saved);
+        }
         return toSurveyResponse(saved);
     }
 
     private Event findEvent(UUID eventId) {
         return eventRepository.findById(eventId)
-                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Event not found with id " + eventId));
+                .orElseThrow(() -> eventNotFound(eventId));
+    }
+
+    private static ResponseStatusException eventNotFound(UUID eventId) {
+        return new ResponseStatusException(NOT_FOUND, "Event not found with id " + eventId);
     }
 
     private Event findOwnedEvent(UUID organizerId, UUID eventId) {
-        Event event = findEvent(eventId);
+        return requireOwner(organizerId, findEvent(eventId));
+    }
+
+    private Event lockOwnedEvent(UUID organizerId, UUID eventId) {
+        Event event = eventRepository.findByIdForUpdate(eventId)
+                .orElseThrow(() -> eventNotFound(eventId));
+        return requireOwner(organizerId, event);
+    }
+
+    private Event requireOwner(UUID organizerId, Event event) {
         if (!event.getOrganizerId().equals(organizerId)) {
             throw new ResponseStatusException(FORBIDDEN, "Organizer does not own this event");
         }
@@ -332,7 +353,7 @@ public class EventService {
     }
 
     private Event findEditableOwnedEvent(UUID organizerId, UUID eventId) {
-        Event event = findOwnedEvent(organizerId, eventId);
+        Event event = lockOwnedEvent(organizerId, eventId);
         if (event.getStatus() != EventStatus.DRAFT) {
             throw new ResponseStatusException(CONFLICT, "This event setup can only be changed while the event is a draft");
         }
@@ -511,20 +532,26 @@ public class EventService {
         );
     }
 
-    private List<SessionResponseDTO> toSessionResponses(List<EventSession> sessions) {
-        return sessions.stream().map(this::toSessionResponse).toList();
+    private SessionResponseDTO toSessionResponse(EventSession session) {
+        return toSessionResponses(List.of(session)).getFirst();
     }
 
-    private SessionResponseDTO toSessionResponse(EventSession session) {
-        List<SessionSpeaker> links = sessionSpeakerRepository.findBySessionId(session.getId());
+    // Two queries for the whole list: every session's speaker links, then every linked speaker.
+    private List<SessionResponseDTO> toSessionResponses(List<EventSession> sessions) {
+        List<SessionSpeaker> links = sessionSpeakerRepository.findBySessionIdIn(sessions.stream().map(EventSession::getId).toList());
         Map<UUID, Speaker> speakers = speakerRepository.findAllById(links.stream().map(SessionSpeaker::getSpeakerId).toList())
                 .stream()
                 .collect(Collectors.toMap(Speaker::getId, Function.identity()));
-        List<SpeakerResponseDTO> speakerResponses = links.stream()
-                .map(link -> speakers.get(link.getSpeakerId()))
-                .filter(Objects::nonNull)
-                .map(this::toSpeakerResponse)
+        Map<UUID, List<SpeakerResponseDTO>> speakersBySession = links.stream()
+                .filter(link -> speakers.containsKey(link.getSpeakerId()))
+                .collect(Collectors.groupingBy(SessionSpeaker::getSessionId,
+                        Collectors.mapping(link -> toSpeakerResponse(speakers.get(link.getSpeakerId())), Collectors.toList())));
+        return sessions.stream()
+                .map(session -> toSessionResponse(session, speakersBySession.getOrDefault(session.getId(), List.of())))
                 .toList();
+    }
+
+    private SessionResponseDTO toSessionResponse(EventSession session, List<SpeakerResponseDTO> speakerResponses) {
         return new SessionResponseDTO(
                 session.getId(),
                 session.getEventId(),
@@ -540,15 +567,23 @@ public class EventService {
     }
 
     private SurveyResponseDTO toSurveyResponse(Survey survey) {
-        return new SurveyResponseDTO(
-                survey.getId(),
-                survey.getEventId(),
-                survey.getTitle(),
-                survey.getStatus(),
-                surveyQuestionRepository.findBySurveyIdOrderBySortOrderAsc(survey.getId()).stream()
-                        .map(this::toSurveyQuestionResponse)
-                        .toList()
-        );
+        return toSurveyResponses(List.of(survey)).getFirst();
+    }
+
+    private List<SurveyResponseDTO> toSurveyResponses(List<Survey> surveys) {
+        Map<UUID, List<SurveyQuestionResponseDTO>> questionsBySurvey = surveyQuestionRepository
+                .findBySurveyIdInOrderBySortOrderAsc(surveys.stream().map(Survey::getId).toList())
+                .stream()
+                .collect(Collectors.groupingBy(SurveyQuestion::getSurveyId,
+                        Collectors.mapping(this::toSurveyQuestionResponse, Collectors.toList())));
+        return surveys.stream()
+                .map(survey -> new SurveyResponseDTO(
+                        survey.getId(),
+                        survey.getEventId(),
+                        survey.getTitle(),
+                        survey.getStatus(),
+                        questionsBySurvey.getOrDefault(survey.getId(), List.of())))
+                .toList();
     }
 
     private SurveyQuestionResponseDTO toSurveyQuestionResponse(SurveyQuestion question) {
@@ -563,16 +598,28 @@ public class EventService {
     }
 
     private void createOutboxMessage(Event event, String eventType, String routingKey) {
+        saveOutboxMessage(event.getId(), eventType, routingKey, toEventPayload(event, eventType));
+    }
+
+    private void createSurveyPublishedMessage(Survey survey) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("eventType", "SurveyPublished");
+        payload.put("eventId", survey.getEventId());
+        payload.put("surveyId", survey.getId());
+        saveOutboxMessage(survey.getEventId(), "SurveyPublished", SURVEY_PUBLISHED_ROUTING_KEY, payload);
+    }
+
+    private void saveOutboxMessage(UUID aggregateId, String eventType, String routingKey, Map<String, Object> payload) {
         EventOutboxMessage message = new EventOutboxMessage();
-        message.setAggregateId(event.getId());
+        message.setAggregateId(aggregateId);
         message.setEventType(eventType);
         message.setRoutingKey(routingKey);
-        message.setPayloadJson(toPayloadJson(event, eventType));
+        message.setPayloadJson(toJson(payload));
         message.setStatus(OutboxStatus.PENDING);
         outboxRepository.save(message);
     }
 
-    private String toPayloadJson(Event event, String eventType) {
+    private Map<String, Object> toEventPayload(Event event, String eventType) {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("eventType", eventType);
         payload.put("eventId", event.getId());
@@ -592,6 +639,16 @@ public class EventService {
                         "active", type.isActive()
                 ))
                 .toList());
+        payload.put("registrationQuestions", questionRepository.findByEventIdAndActiveTrueOrderBySortOrderAsc(event.getId()).stream()
+                .map(question -> Map.of(
+                        "questionId", question.getId(),
+                        "required", question.isRequired()
+                ))
+                .toList());
+        return payload;
+    }
+
+    private String toJson(Map<String, Object> payload) {
         try {
             return objectMapper.writeValueAsString(payload);
         } catch (JacksonException ex) {

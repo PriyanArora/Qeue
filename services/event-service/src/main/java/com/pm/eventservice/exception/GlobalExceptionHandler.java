@@ -3,6 +3,7 @@ package com.pm.eventservice.exception;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
@@ -41,6 +42,11 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(DataIntegrityViolationException.class)
     ProblemDetail handleDataIntegrityViolation() {
         return ProblemDetail.forStatusAndDetail(CONFLICT, "Request conflicts with an existing record");
+    }
+
+    @ExceptionHandler(OptimisticLockingFailureException.class)
+    ProblemDetail handleOptimisticLock() {
+        return ProblemDetail.forStatusAndDetail(CONFLICT, "The event was changed by another request; reload and try again");
     }
 
     @ExceptionHandler(Exception.class)

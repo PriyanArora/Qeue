@@ -44,6 +44,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/RegistrationQuestions"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /api/events/{eventId}/registration-types:
     get:
       operationId: listPublicRegistrationTypes
@@ -53,6 +55,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/RegistrationTypes"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /api/events/{eventId}/speakers:
     get:
       operationId: listPublicSpeakers
@@ -62,6 +66,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/Speakers"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /api/events/{eventId}/sessions:
     get:
       operationId: listPublicSessions
@@ -71,6 +77,8 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/Sessions"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /api/events/{eventId}/surveys/active:
     get:
       operationId: getActiveSurvey
@@ -136,6 +144,10 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
   /api/organizer/events/{eventId}/publish:
     post:
       operationId: publishEvent
@@ -146,6 +158,10 @@ paths:
           $ref: "#/components/responses/EventDetail"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
   /api/organizer/events/{eventId}/cancel:
     post:
       operationId: cancelEvent
@@ -156,6 +172,10 @@ paths:
           $ref: "#/components/responses/EventDetail"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
   /api/organizer/events/{eventId}/registration-questions:
     get:
       operationId: listOrganizerRegistrationQuestions
@@ -164,6 +184,10 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/RegistrationQuestions"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
     post:
       operationId: createRegistrationQuestion
       parameters:
@@ -173,6 +197,14 @@ paths:
       responses:
         "201":
           $ref: "#/components/responses/RegistrationQuestion"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
   /api/organizer/events/{eventId}/registration-questions/{questionId}:
     put:
       operationId: updateRegistrationQuestion
@@ -184,6 +216,14 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/RegistrationQuestion"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
     delete:
       operationId: deactivateRegistrationQuestion
       parameters:
@@ -192,6 +232,12 @@ paths:
       responses:
         "204":
           description: Deactivated.
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
   /api/organizer/events/{eventId}/registration-types:
     get:
       operationId: listOrganizerRegistrationTypes
@@ -200,6 +246,10 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/RegistrationTypes"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
     post:
       operationId: createRegistrationType
       parameters:
@@ -209,6 +259,14 @@ paths:
       responses:
         "201":
           $ref: "#/components/responses/RegistrationType"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
   /api/organizer/events/{eventId}/registration-types/{typeId}:
     put:
       operationId: updateRegistrationType
@@ -220,6 +278,14 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/RegistrationType"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
     delete:
       operationId: deactivateRegistrationType
       parameters:
@@ -228,6 +294,12 @@ paths:
       responses:
         "204":
           description: Deactivated.
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
   /api/organizer/events/{eventId}/speakers:
     get:
       operationId: listOrganizerSpeakers
@@ -236,6 +308,10 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/Speakers"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
     post:
       operationId: createSpeaker
       parameters:
@@ -245,6 +321,12 @@ paths:
       responses:
         "201":
           $ref: "#/components/responses/Speaker"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /api/organizer/events/{eventId}/speakers/{speakerId}:
     put:
       operationId: updateSpeaker
@@ -256,6 +338,12 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/Speaker"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
     delete:
       operationId: deleteSpeaker
       parameters:
@@ -264,6 +352,10 @@ paths:
       responses:
         "204":
           description: Deleted.
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /api/organizer/events/{eventId}/sessions:
     get:
       operationId: listOrganizerSessions
@@ -272,6 +364,10 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/Sessions"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
     post:
       operationId: createSession
       parameters:
@@ -281,6 +377,12 @@ paths:
       responses:
         "201":
           $ref: "#/components/responses/Session"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /api/organizer/events/{eventId}/sessions/{sessionId}:
     put:
       operationId: updateSession
@@ -292,6 +394,12 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/Session"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
     delete:
       operationId: deleteSession
       parameters:
@@ -300,6 +408,10 @@ paths:
       responses:
         "204":
           description: Deleted.
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /api/organizer/events/{eventId}/surveys:
     get:
       operationId: listSurveys
@@ -314,6 +426,10 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/Survey"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
     post:
       operationId: createSurvey
       parameters:
@@ -327,6 +443,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Survey"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
 components:
   securitySchemes:
     bearerAuth:
@@ -388,8 +510,8 @@ components:
                 venueCity: Halifax
                 venueAddress: 1 Water Street
                 timezone: America/Halifax
-                startsAt: "2026-06-20T18:00:00Z"
-                endsAt: "2026-06-20T21:00:00Z"
+                startsAt: "2030-06-20T18:00:00Z"
+                endsAt: "2030-06-20T21:00:00Z"
                 capacity: 100
     RegistrationQuestionRequest:
       required: true
@@ -502,6 +624,12 @@ components:
         application/problem+json:
           schema:
             $ref: "#/components/schemas/ProblemDetail"
+    Conflict:
+      description: Conflict, for example the event is no longer a draft.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetail"
   schemas:
     EventRequest:
       type: object
@@ -517,8 +645,7 @@ components:
         category:
           type: string
         bannerImageUrl:
-          type: string
-          nullable: true
+          type: [string, "null"]
         venueName:
           type: string
         venueCity:
@@ -554,8 +681,7 @@ components:
         category:
           type: string
         bannerImageUrl:
-          type: string
-          nullable: true
+          type: [string, "null"]
         venueName:
           type: string
         venueCity:
@@ -657,7 +783,7 @@ components:
         bio:
           type: string
         photoUrl:
-          type: string
+          type: [string, "null"]
     Speaker:
       allOf:
         - $ref: "#/components/schemas/SpeakerRequest"

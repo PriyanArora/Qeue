@@ -28,6 +28,7 @@ public class RegistrationService {
     private final RegistrationRepository registrationRepository;
     private final RegistrationAnswerRepository answerRepository;
     private final RegistrationTypeInventoryRepository typeInventoryRepository;
+    private final RegistrationQuestionInventoryRepository questionInventoryRepository;
     private final SurveySubmissionRepository surveySubmissionRepository;
     private final SurveyAnswerRepository surveyAnswerRepository;
     private final RegistrationOutboxRepository outboxRepository;
@@ -38,6 +39,7 @@ public class RegistrationService {
                                RegistrationRepository registrationRepository,
                                RegistrationAnswerRepository answerRepository,
                                RegistrationTypeInventoryRepository typeInventoryRepository,
+                               RegistrationQuestionInventoryRepository questionInventoryRepository,
                                SurveySubmissionRepository surveySubmissionRepository,
                                SurveyAnswerRepository surveyAnswerRepository,
                                RegistrationOutboxRepository outboxRepository,
@@ -47,6 +49,7 @@ public class RegistrationService {
         this.registrationRepository = registrationRepository;
         this.answerRepository = answerRepository;
         this.typeInventoryRepository = typeInventoryRepository;
+        this.questionInventoryRepository = questionInventoryRepository;
         this.surveySubmissionRepository = surveySubmissionRepository;
         this.surveyAnswerRepository = surveyAnswerRepository;
         this.outboxRepository = outboxRepository;
@@ -56,10 +59,12 @@ public class RegistrationService {
 
     @Transactional(readOnly = true)
     public List<RegistrationResponseDTO> listMyRegistrations(UUID attendeeId) {
-        return registrationRepository.findByAttendeeIdOrderByCreatedAtDesc(attendeeId)
+        List<Registration> registrations = registrationRepository.findByAttendeeIdOrderByCreatedAtDesc(attendeeId);
+        Map<UUID, EventInventory> inventories = inventoryRepository
+                .findAllById(registrations.stream().map(Registration::getEventId).collect(Collectors.toSet()))
                 .stream()
-                .map(registration -> toResponse(registration, findInventory(registration.getEventId())))
-                .toList();
+                .collect(Collectors.toMap(EventInventory::getEventId, Function.identity()));
+        return toResponses(registrations, inventories::get);
     }
 
     @Transactional
@@ -67,7 +72,6 @@ public class RegistrationService {
                                             UUID attendeeId,
                                             String attendeeEmail,
                                             RegistrationRequestDTO request) {
-        validateAnswers(request.answers());
         EventInventory inventory = inventoryRepository.findByEventIdForUpdate(eventId)
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Event inventory not found"));
         var existing = registrationRepository.findByAttendeeIdAndIdempotencyKey(attendeeId, request.idempotencyKey());
@@ -77,6 +81,7 @@ public class RegistrationService {
             }
             return toResponse(existing.get(), inventory);
         }
+        validateAnswers(eventId, request.answers());
         if (inventory.getEventStatus() != EventStatus.PUBLISHED) {
             throw new ResponseStatusException(CONFLICT, "Event is not available for registration");
         }
@@ -99,7 +104,6 @@ public class RegistrationService {
         registration.setStatus(RegistrationStatus.CONFIRMED);
         registration.setCheckInStatus(CheckInStatus.NOT_CHECKED_IN);
         registration.setIdempotencyKey(request.idempotencyKey());
-        registration.setActiveRegistrationKey(RegistrationStatus.CONFIRMED.name());
         registration.setCreatedAt(now);
 
         inventory.setConfirmedCount(inventory.getConfirmedCount() + 1);
@@ -110,7 +114,7 @@ public class RegistrationService {
         saved.setTicketCodeHash(ticketCodes.hash(ticketCodes.codeFor(saved.getId())));
         saved.setTicketCodeIssuedAt(now);
         saveRegistrationAnswers(saved.getId(), request.answers(), now);
-        createOutboxMessage(saved, inventory, "RegistrationConfirmed", RegistrationRabbitConfig.REGISTRATION_CONFIRMED_ROUTING_KEY);
+        createOutboxMessage(saved, inventory, "RegistrationConfirmed", RegistrationRabbitConfig.REGISTRATION_CONFIRMED_ROUTING_KEY, null);
         return toResponse(saved, inventory);
     }
 
@@ -131,14 +135,29 @@ public class RegistrationService {
         }
         registration.setStatus(RegistrationStatus.CANCELLED);
         registration.setCancelledAt(Instant.now());
-        registration.setActiveRegistrationKey(null);
         inventory.setConfirmedCount(Math.max(0, inventory.getConfirmedCount() - 1));
         if (registration.getRegistrationTypeId() != null) {
             typeInventoryRepository.findByRegistrationTypeIdForUpdate(registration.getRegistrationTypeId())
                     .ifPresent(type -> type.setConfirmedCount(Math.max(0, type.getConfirmedCount() - 1)));
         }
-        createOutboxMessage(registration, inventory, "RegistrationCancelled", RegistrationRabbitConfig.REGISTRATION_CANCELLED_ROUTING_KEY);
+        createOutboxMessage(registration, inventory, "RegistrationCancelled", RegistrationRabbitConfig.REGISTRATION_CANCELLED_ROUTING_KEY, "ATTENDEE");
         return toResponse(registration, inventory);
+    }
+
+    /**
+     * EventCancelled cascade (CXL-7, CXL-8). The caller already holds the event and type locks (CAP-2)
+     * and zeroes their counts. A replay finds nothing CONFIRMED, so it writes nothing (CXL-9).
+     */
+    @Transactional
+    public int cancelConfirmedRegistrations(EventInventory inventory) {
+        List<Registration> confirmed = registrationRepository.findByEventIdAndStatus(inventory.getEventId(), RegistrationStatus.CONFIRMED);
+        Instant now = Instant.now();
+        for (Registration registration : confirmed) {
+            registration.setStatus(RegistrationStatus.CANCELLED);
+            registration.setCancelledAt(now);
+            createOutboxMessage(registration, inventory, "RegistrationCancelled", RegistrationRabbitConfig.REGISTRATION_CANCELLED_ROUTING_KEY, "EVENT_CANCELLED");
+        }
+        return confirmed.size();
     }
 
     @Transactional(readOnly = true)
@@ -150,16 +169,14 @@ public class RegistrationService {
                                                                     RegistrationSort sort) {
         EventInventory inventory = findOrganizerInventory(organizerId, eventId);
         String normalizedQuery = query == null ? "" : query.toLowerCase(Locale.ROOT);
-        return registrationRepository.findByEventIdOrderByCreatedAtDesc(eventId)
+        // ponytail: text match stays in memory to avoid LIKE escaping; move it into the query if events grow past a few thousand rows.
+        List<Registration> registrations = registrationRepository.findForOrganizer(eventId, status, registrationTypeId, sort.sort())
                 .stream()
-                .filter(registration -> status == null || registration.getStatus() == status)
-                .filter(registration -> registrationTypeId == null || registrationTypeId.equals(registration.getRegistrationTypeId()))
                 .filter(registration -> normalizedQuery.isBlank()
                         || registration.getAttendeeEmail().toLowerCase(Locale.ROOT).contains(normalizedQuery)
                         || registration.getAttendeeDisplayNameSnapshot().toLowerCase(Locale.ROOT).contains(normalizedQuery))
-                .sorted(sort.comparator())
-                .map(registration -> toResponse(registration, inventory))
                 .toList();
+        return toResponses(registrations, id -> inventory);
     }
 
     @Transactional(readOnly = true)
@@ -173,21 +190,23 @@ public class RegistrationService {
     @Transactional(readOnly = true)
     public String exportOrganizerRegistrations(UUID organizerId, UUID eventId) {
         EventInventory inventory = findOrganizerInventory(organizerId, eventId);
-        List<Registration> registrations = registrationRepository.findByEventIdOrderByCreatedAtDesc(eventId);
+        List<RegistrationResponseDTO> registrations = toResponses(registrationRepository.findByEventIdOrderByCreatedAtDesc(eventId), id -> inventory);
         StringBuilder csv = new StringBuilder();
         csv.append("registrationId,eventId,attendeeEmail,attendeeDisplayName,registrationType,status,checkInStatus,registeredAt,cancelledAt,checkedInAt,answers\n");
-        for (Registration registration : registrations) {
-            csv.append(csv(registration.getId()));
-            csv.append(',').append(csv(registration.getEventId()));
-            csv.append(',').append(csv(registration.getAttendeeEmail()));
-            csv.append(',').append(csv(registration.getAttendeeDisplayNameSnapshot()));
-            csv.append(',').append(csv(registration.getRegistrationTypeNameSnapshot()));
-            csv.append(',').append(csv(registration.getStatus()));
-            csv.append(',').append(csv(registration.getCheckInStatus()));
-            csv.append(',').append(csv(registration.getCreatedAt()));
-            csv.append(',').append(csv(registration.getCancelledAt()));
-            csv.append(',').append(csv(registration.getCheckedInAt()));
-            csv.append(',').append(csv(answerSummary(registration.getId())));
+        for (RegistrationResponseDTO registration : registrations) {
+            csv.append(csv(registration.registrationId()));
+            csv.append(',').append(csv(registration.eventId()));
+            csv.append(',').append(csv(registration.attendeeEmail()));
+            csv.append(',').append(csv(registration.attendeeDisplayNameSnapshot()));
+            csv.append(',').append(csv(registration.registrationTypeNameSnapshot()));
+            csv.append(',').append(csv(registration.status()));
+            csv.append(',').append(csv(registration.checkInStatus()));
+            csv.append(',').append(csv(registration.createdAt()));
+            csv.append(',').append(csv(registration.cancelledAt()));
+            csv.append(',').append(csv(registration.checkedInAt()));
+            csv.append(',').append(csv(registration.answers().stream()
+                    .map(answer -> answer.questionId() + "=" + answer.answerText())
+                    .collect(Collectors.joining("; "))));
             csv.append('\n');
         }
         return csv.toString();
@@ -212,13 +231,15 @@ public class RegistrationService {
     }
 
     /** Recomputes every confirmed ticket hash, covering rows from before derived codes and a changed secret. */
-    // ponytail: rewrites all CONFIRMED rows at each boot; move to a one-off job once that gets slow.
+    // ponytail: reads all CONFIRMED rows at each boot; move to a one-off job once that gets slow.
     @EventListener(ApplicationReadyEvent.class)
     @Transactional
     public void recomputeTicketHashes() {
         for (Registration registration : registrationRepository.findByStatus(RegistrationStatus.CONFIRMED)) {
-            registration.setTicketCodeHash(ticketCodes.hash(ticketCodes.codeFor(registration.getId())));
-            registration.setTicketCodeIssuedAt(registration.getCreatedAt());
+            String hash = ticketCodes.hash(ticketCodes.codeFor(registration.getId()));
+            if (!hash.equals(registration.getTicketCodeHash())) {
+                registrationRepository.updateTicketCodeHash(registration.getId(), hash);
+            }
         }
     }
 
@@ -237,7 +258,7 @@ public class RegistrationService {
         registration = registrationRepository.findById(registration.getId())
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Registration not found for ticket code"));
         if (firstCheckIn) {
-            createOutboxMessage(registration, inventory, "CheckInCompleted", RegistrationRabbitConfig.CHECK_IN_COMPLETED_ROUTING_KEY);
+            createOutboxMessage(registration, inventory, "CheckInCompleted", RegistrationRabbitConfig.CHECK_IN_COMPLETED_ROUTING_KEY, null);
         }
         return new CheckInResponseDTO(
                 registration.getCheckInStatus(),
@@ -251,14 +272,9 @@ public class RegistrationService {
     @Transactional(readOnly = true)
     public EventAnalyticsResponseDTO analytics(UUID organizerId, UUID eventId) {
         EventInventory inventory = findOrganizerInventory(organizerId, eventId);
-        List<Registration> registrations = registrationRepository.findByEventIdOrderByCreatedAtDesc(eventId);
-        long confirmed = registrations.stream().filter(registration -> registration.getStatus() == RegistrationStatus.CONFIRMED).count();
-        long cancelled = registrations.stream().filter(registration -> registration.getStatus() == RegistrationStatus.CANCELLED).count();
-        long checkIns = registrations.stream().filter(registration -> registration.getCheckInStatus() == CheckInStatus.CHECKED_IN).count();
-        Map<String, Long> byType = registrations.stream()
-                .filter(registration -> registration.getStatus() == RegistrationStatus.CONFIRMED)
-                .filter(registration -> registration.getRegistrationTypeNameSnapshot() != null)
-                .collect(Collectors.groupingBy(Registration::getRegistrationTypeNameSnapshot, LinkedHashMap::new, Collectors.counting()));
+        long confirmed = registrationRepository.countByEventIdAndStatus(eventId, RegistrationStatus.CONFIRMED);
+        long cancelled = registrationRepository.countByEventIdAndStatus(eventId, RegistrationStatus.CANCELLED);
+        long checkIns = registrationRepository.countByEventIdAndCheckInStatus(eventId, CheckInStatus.CHECKED_IN);
         return new EventAnalyticsResponseDTO(
                 inventory.getCapacity(),
                 confirmed,
@@ -266,7 +282,7 @@ public class RegistrationService {
                 Math.max(0, inventory.getCapacity() - confirmed),
                 checkIns,
                 Math.max(0, confirmed - checkIns),
-                byType.entrySet().stream().map(entry -> new RegistrationTypeBreakdownDTO(entry.getKey(), entry.getValue())).toList()
+                registrationRepository.countConfirmedByType(eventId)
         );
     }
 
@@ -277,6 +293,9 @@ public class RegistrationService {
                                                     SurveySubmissionRequestDTO request) {
         registrationRepository.findFirstByEventIdAndAttendeeIdAndStatus(eventId, attendeeId, RegistrationStatus.CONFIRMED)
                 .orElseThrow(() -> new ResponseStatusException(FORBIDDEN, "Only confirmed attendees can submit this survey"));
+        if (!surveyId.equals(findInventory(eventId).getActiveSurveyId())) {
+            throw new ResponseStatusException(NOT_FOUND, "Survey not found");
+        }
         if (surveySubmissionRepository.existsBySurveyIdAndAttendeeId(surveyId, attendeeId)) {
             throw new ResponseStatusException(CONFLICT, "Survey already submitted");
         }
@@ -288,16 +307,13 @@ public class RegistrationService {
         submission.setSubmittedAt(Instant.now());
         SurveySubmission saved = surveySubmissionRepository.save(submission);
         saveSurveyAnswers(saved.getId(), request.answers());
-        return toSurveySubmissionResponse(saved);
+        return toSurveySubmissionResponses(List.of(saved)).getFirst();
     }
 
     @Transactional(readOnly = true)
     public List<SurveySubmissionResponseDTO> listSurveyResponses(UUID organizerId, UUID eventId, UUID surveyId) {
         findOrganizerInventory(organizerId, eventId);
-        return surveySubmissionRepository.findByEventIdAndSurveyIdOrderBySubmittedAtDesc(eventId, surveyId)
-                .stream()
-                .map(this::toSurveySubmissionResponse)
-                .toList();
+        return toSurveySubmissionResponses(surveySubmissionRepository.findByEventIdAndSurveyIdOrderBySubmittedAtDesc(eventId, surveyId));
     }
 
     private RegistrationTypeInventory resolveRegistrationType(UUID eventId, UUID registrationTypeId) {
@@ -335,8 +351,26 @@ public class RegistrationService {
         }
     }
 
-    private void validateAnswers(List<RegistrationAnswerDTO> answers) {
-        requireUniqueQuestionIds(answers, RegistrationAnswerDTO::questionId, "answer");
+    /** Answers must match the event's active questions from EventPublished, and cover every required one (CAP-11). */
+    private void validateAnswers(UUID eventId, List<RegistrationAnswerDTO> answers) {
+        List<RegistrationAnswerDTO> given = answers == null ? List.of() : answers;
+        requireUniqueQuestionIds(given, RegistrationAnswerDTO::questionId, "answer");
+        Map<UUID, RegistrationQuestionInventory> questions = questionInventoryRepository.findByEventId(eventId).stream()
+                .collect(Collectors.toMap(RegistrationQuestionInventory::getQuestionId, Function.identity()));
+        Set<UUID> answered = new HashSet<>();
+        for (RegistrationAnswerDTO answer : given) {
+            if (!questions.containsKey(answer.questionId())) {
+                throw new ResponseStatusException(BAD_REQUEST, "Question does not belong to this event");
+            }
+            if (answer.answerText() != null && !answer.answerText().isBlank()) {
+                answered.add(answer.questionId());
+            }
+        }
+        boolean missingRequired = questions.values().stream()
+                .anyMatch(question -> question.isRequired() && !answered.contains(question.getQuestionId()));
+        if (missingRequired) {
+            throw new ResponseStatusException(BAD_REQUEST, "Every required question needs an answer");
+        }
     }
 
     private void validateSurveyAnswers(List<SurveyAnswerDTO> answers) {
@@ -388,6 +422,23 @@ public class RegistrationService {
     }
 
     private RegistrationResponseDTO toResponse(Registration registration, EventInventory inventory) {
+        return toResponses(List.of(registration), eventId -> inventory).getFirst();
+    }
+
+    /** Loads every registration's answers in one query, not one per row. */
+    private List<RegistrationResponseDTO> toResponses(List<Registration> registrations, Function<UUID, EventInventory> inventoryByEventId) {
+        Map<UUID, List<RegistrationAnswerDTO>> answers = answerRepository
+                .findByRegistrationIdIn(registrations.stream().map(Registration::getId).toList())
+                .stream()
+                .collect(Collectors.groupingBy(RegistrationAnswer::getRegistrationId,
+                        Collectors.mapping(this::toAnswerDTO, Collectors.toList())));
+        return registrations.stream()
+                .map(registration -> toResponse(registration, inventoryByEventId.apply(registration.getEventId()),
+                        answers.getOrDefault(registration.getId(), List.of())))
+                .toList();
+    }
+
+    private RegistrationResponseDTO toResponse(Registration registration, EventInventory inventory, List<RegistrationAnswerDTO> answers) {
         return new RegistrationResponseDTO(
                 registration.getId(),
                 registration.getEventId(),
@@ -403,7 +454,7 @@ public class RegistrationService {
                 registration.getCreatedAt(),
                 registration.getCancelledAt(),
                 registration.getCheckedInAt(),
-                answerRepository.findByRegistrationId(registration.getId()).stream().map(this::toAnswerDTO).toList()
+                answers
         );
     }
 
@@ -411,40 +462,42 @@ public class RegistrationService {
         return new RegistrationAnswerDTO(answer.getQuestionId(), answer.getAnswerText());
     }
 
-    private SurveySubmissionResponseDTO toSurveySubmissionResponse(SurveySubmission submission) {
-        return new SurveySubmissionResponseDTO(
-                submission.getId(),
-                submission.getSurveyId(),
-                submission.getEventId(),
-                submission.getAttendeeId(),
-                submission.getSubmittedAt(),
-                surveyAnswerRepository.findBySubmissionId(submission.getId()).stream().map(this::toSurveyAnswerDTO).toList()
-        );
+    /** Loads every submission's answers in one query, not one per row. */
+    private List<SurveySubmissionResponseDTO> toSurveySubmissionResponses(List<SurveySubmission> submissions) {
+        Map<UUID, List<SurveyAnswerDTO>> answers = surveyAnswerRepository
+                .findBySubmissionIdIn(submissions.stream().map(SurveySubmission::getId).toList())
+                .stream()
+                .collect(Collectors.groupingBy(SurveyAnswer::getSubmissionId,
+                        Collectors.mapping(this::toSurveyAnswerDTO, Collectors.toList())));
+        return submissions.stream()
+                .map(submission -> new SurveySubmissionResponseDTO(
+                        submission.getId(),
+                        submission.getSurveyId(),
+                        submission.getEventId(),
+                        submission.getAttendeeId(),
+                        submission.getSubmittedAt(),
+                        answers.getOrDefault(submission.getId(), List.of())
+                ))
+                .toList();
     }
 
     private SurveyAnswerDTO toSurveyAnswerDTO(SurveyAnswer answer) {
         return new SurveyAnswerDTO(answer.getQuestionId(), answer.getAnswerText(), answer.getRatingValue());
     }
 
-    private String answerSummary(UUID registrationId) {
-        return answerRepository.findByRegistrationId(registrationId)
-                .stream()
-                .map(answer -> answer.getQuestionId() + "=" + answer.getAnswerText())
-                .collect(Collectors.joining("; "));
-    }
-
-    private void createOutboxMessage(Registration registration, EventInventory inventory, String eventType, String routingKey) {
+    /** {@code reason} is ATTENDEE or EVENT_CANCELLED on RegistrationCancelled, null otherwise (CAP-14, CXL-8). */
+    private void createOutboxMessage(Registration registration, EventInventory inventory, String eventType, String routingKey, String reason) {
         RegistrationOutboxMessage message = new RegistrationOutboxMessage();
         message.setAggregateId(registration.getId());
         message.setEventType(eventType);
         message.setRoutingKey(routingKey);
-        message.setPayloadJson(toPayloadJson(registration, inventory, eventType));
+        message.setPayloadJson(toPayloadJson(registration, inventory, eventType, reason));
         message.setStatus(OutboxStatus.PENDING);
         message.setCreatedAt(Instant.now());
         outboxRepository.save(message);
     }
 
-    private String toPayloadJson(Registration registration, EventInventory inventory, String eventType) {
+    private String toPayloadJson(Registration registration, EventInventory inventory, String eventType, String reason) {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("eventType", eventType);
         payload.put("registrationId", registration.getId());
@@ -459,6 +512,9 @@ public class RegistrationService {
         payload.put("createdAt", registration.getCreatedAt());
         if (registration.getCancelledAt() != null) {
             payload.put("cancelledAt", registration.getCancelledAt());
+        }
+        if (reason != null) {
+            payload.put("reason", reason);
         }
         if (registration.getCheckedInAt() != null) {
             payload.put("checkedInAt", registration.getCheckedInAt());

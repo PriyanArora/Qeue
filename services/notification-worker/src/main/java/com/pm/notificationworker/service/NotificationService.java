@@ -28,7 +28,7 @@ public class NotificationService {
 
     @Transactional(noRollbackFor = NotificationDeliveryFailedException.class)
     public void handleRegistrationMessage(RegistrationNotificationMessage message) {
-        NotificationType notificationType = notificationTypeFor(message.eventType());
+        NotificationType notificationType = notificationTypeFor(message);
         validate(message);
 
         NotificationLog notificationLog = notificationLogRepository
@@ -73,12 +73,21 @@ public class NotificationService {
         }
     }
 
-    private NotificationType notificationTypeFor(String eventType) {
-        return switch (eventType) {
+    private NotificationType notificationTypeFor(RegistrationNotificationMessage message) {
+        return switch (message.eventType()) {
             case "RegistrationConfirmed" -> NotificationType.REGISTRATION_CONFIRMED;
-            case "RegistrationCancelled" -> NotificationType.REGISTRATION_CANCELLED;
+            case "RegistrationCancelled" -> cancellationTypeFor(message.reason());
             case "CheckInCompleted" -> NotificationType.CHECK_IN_CONFIRMATION;
-            default -> throw new IllegalArgumentException("Unsupported notification event type " + eventType);
+            case null, default -> throw new IllegalArgumentException(
+                    "Unsupported notification event type " + message.eventType());
+        };
+    }
+
+    private NotificationType cancellationTypeFor(String reason) {
+        return switch (reason) {
+            case "ATTENDEE" -> NotificationType.REGISTRATION_CANCELLED;
+            case "EVENT_CANCELLED" -> NotificationType.EVENT_CANCELLED;
+            case null, default -> throw new IllegalArgumentException("Unsupported cancellation reason " + reason);
         };
     }
 
