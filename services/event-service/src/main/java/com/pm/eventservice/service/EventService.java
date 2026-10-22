@@ -126,20 +126,24 @@ public class EventService {
         event.setStatus(EventStatus.PUBLISHED);
         event.setUpdatedAt(Instant.now());
         Event saved = eventRepository.save(event);
-        createOutboxMessage(saved, "EventPublished");
+        createOutboxMessage(saved, "EventPublished", "event.published.v1");
         return EventMapper.toDetail(saved);
     }
 
     @Transactional
     public EventDetailResponseDTO cancel(UUID organizerId, UUID eventId) {
         Event event = findOwnedEvent(organizerId, eventId);
-        if (event.getStatus() == EventStatus.CANCELLED) {
+        EventStatus previousStatus = event.getStatus();
+        if (previousStatus == EventStatus.CANCELLED) {
             return EventMapper.toDetail(event);
         }
         event.setStatus(EventStatus.CANCELLED);
         event.setUpdatedAt(Instant.now());
         Event saved = eventRepository.save(event);
-        createOutboxMessage(saved, "EventCancelled");
+        // A draft was never announced, so no other service has anything to cancel.
+        if (previousStatus == EventStatus.PUBLISHED) {
+            createOutboxMessage(saved, "EventCancelled", "event.cancelled.v1");
+        }
         return EventMapper.toDetail(saved);
     }
 
@@ -264,6 +268,7 @@ public class EventService {
     public void deleteSpeaker(UUID organizerId, UUID eventId, UUID speakerId) {
         findOwnedEvent(organizerId, eventId);
         Speaker speaker = findSpeaker(eventId, speakerId);
+        sessionSpeakerRepository.deleteBySpeakerId(speaker.getId());
         speakerRepository.delete(speaker);
     }
 
@@ -621,10 +626,11 @@ public class EventService {
         );
     }
 
-    private void createOutboxMessage(Event event, String eventType) {
+    private void createOutboxMessage(Event event, String eventType, String routingKey) {
         EventOutboxMessage message = new EventOutboxMessage();
         message.setAggregateId(event.getId());
         message.setEventType(eventType);
+        message.setRoutingKey(routingKey);
         message.setPayloadJson(toPayloadJson(event, eventType));
         message.setStatus(OutboxStatus.PENDING);
         message.setCreatedAt(Instant.now());

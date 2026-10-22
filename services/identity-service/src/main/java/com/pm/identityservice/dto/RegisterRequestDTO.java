@@ -13,7 +13,8 @@ public record RegisterRequestDTO(
         String email,
 
         @NotBlank(message = "Password is required")
-        @Size(min = 8, max = 128, message = "Password must be between 8 and 128 characters")
+        // BCrypt rejects more than 72 bytes. ponytail: counts chars, so a non-ASCII password over 72 bytes still 500s; add a byte-length check if that matters.
+        @Size(min = 8, max = 72, message = "Password must be between 8 and 72 characters")
         String password,
 
         @NotBlank(message = "Display name is required")

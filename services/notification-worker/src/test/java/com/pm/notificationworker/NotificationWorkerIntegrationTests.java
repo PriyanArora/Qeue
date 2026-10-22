@@ -9,14 +9,21 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.mail.MailSendException;
+import org.springframework.mail.SimpleMailMessage;
+import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.ObjectMapper;
 
+import java.net.ServerSocket;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -38,6 +45,9 @@ class NotificationWorkerIntegrationTests {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @Autowired
+    private JavaMailSenderImpl mailSender;
 
     @Test
     void recordsConfirmedNotification() throws Exception {
@@ -108,6 +118,23 @@ class NotificationWorkerIntegrationTests {
         mockMvc.perform(get("/api/internal/notifications"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[*].registrationId").isArray());
+    }
+
+    @Test
+    void silentSmtpServerFailsTheSendInsteadOfHanging() throws Exception {
+        // The OS accepts the TCP connection, but no SMTP greeting ever arrives.
+        try (ServerSocket silentSmtp = new ServerSocket(0)) {
+            JavaMailSenderImpl sender = new JavaMailSenderImpl();
+            sender.setJavaMailProperties(mailSender.getJavaMailProperties());
+            sender.setHost("localhost");
+            sender.setPort(silentSmtp.getLocalPort());
+            SimpleMailMessage email = new SimpleMailMessage();
+            email.setTo("attendee@example.com");
+            email.setText("hello");
+
+            assertTimeoutPreemptively(Duration.ofSeconds(15), () ->
+                    assertThatThrownBy(() -> sender.send(email)).isInstanceOf(MailSendException.class));
+        }
     }
 
     private String registrationMessage(String eventType, UUID registrationId) throws Exception {

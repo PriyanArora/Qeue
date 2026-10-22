@@ -18,5 +18,7 @@ public interface RegistrationTypeInventoryRepository extends JpaRepository<Regis
 
     boolean existsByEventIdAndActiveTrue(UUID eventId);
 
-    List<RegistrationTypeInventory> findByEventId(UUID eventId);
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select inventory from RegistrationTypeInventory inventory where inventory.eventId = :eventId")
+    List<RegistrationTypeInventory> findByEventIdForUpdate(@Param("eventId") UUID eventId);
 }

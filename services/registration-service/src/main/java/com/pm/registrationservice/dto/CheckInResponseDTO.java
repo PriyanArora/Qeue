@@ -9,6 +9,7 @@ public record CheckInResponseDTO(
         CheckInStatus status,
         UUID registrationId,
         String attendeeEmail,
-        Instant checkedInAt
+        Instant checkedInAt,
+        boolean firstCheckIn
 ) {
 }

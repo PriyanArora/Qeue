@@ -10,36 +10,47 @@ import com.pm.registrationservice.repository.RegistrationOutboxRepository;
 import com.pm.registrationservice.repository.RegistrationRepository;
 import com.pm.registrationservice.repository.RegistrationTypeInventoryRepository;
 import com.pm.registrationservice.service.RegistrationService;
+import com.pm.registrationservice.service.TicketCodes;
 import org.junit.jupiter.api.Test;
 import org.springframework.amqp.core.MessagePostProcessor;
+import org.springframework.amqp.rabbit.connection.CorrelationData;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.IntStream;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasItem;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.verify;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest
+@SpringBootTest(properties = "qeue.ticket.secret=test-ticket-secret-with-at-least-32-bytes")
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
 class RegistrationControllerIntegrationTests {
@@ -72,6 +83,15 @@ class RegistrationControllerIntegrationTests {
 
     @Autowired
     private RegistrationOutboxPublisher outboxPublisher;
+
+    @Autowired
+    private TicketCodes ticketCodes;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private TransactionTemplate transactionTemplate;
 
     @MockitoBean
     private RabbitTemplate rabbitTemplate;
@@ -359,6 +379,7 @@ class RegistrationControllerIntegrationTests {
         inventoryRepository.saveAndFlush(inventory(eventId, 3, 0, EventStatus.PUBLISHED));
 
         String registrationId = registerAndReadId(eventId, attendeeId, "rabbit-confirmed@example.com", "rabbit-confirmed");
+        brokerConfirms(true);
 
         int publishedCount = outboxPublisher.publishPending();
 
@@ -371,7 +392,8 @@ class RegistrationControllerIntegrationTests {
                 eq("qeue.events"),
                 eq("registration.confirmed.v1"),
                 anyString(),
-                any(MessagePostProcessor.class)
+                any(MessagePostProcessor.class),
+                any(CorrelationData.class)
         );
     }
 
@@ -440,14 +462,16 @@ class RegistrationControllerIntegrationTests {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("ticketCode", ticketCode))))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("CHECKED_IN"));
+                .andExpect(jsonPath("$.status").value("CHECKED_IN"))
+                .andExpect(jsonPath("$.firstCheckIn").value(true));
 
         mockMvc.perform(post("/api/organizer/events/{eventId}/check-in", eventId)
                         .headers(organizerHeaders(organizerId))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("ticketCode", ticketCode))))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("CHECKED_IN"));
+                .andExpect(jsonPath("$.status").value("CHECKED_IN"))
+                .andExpect(jsonPath("$.firstCheckIn").value(false));
 
         UUID cancelledAttendeeId = UUID.randomUUID();
         String cancelledRegistrationId = registerAndReadId(eventId, cancelledAttendeeId, "cancelled-ticket@example.com", "cancelled-ticket-key");
@@ -574,6 +598,314 @@ class RegistrationControllerIntegrationTests {
                         .headers(organizerHeaders(organizerId)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].surveyId").value(surveyId.toString()));
+    }
+
+    @Test
+    void concurrentCancelsOfOneRegistrationFreeOneSeat() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        UUID attendeeId = UUID.randomUUID();
+        inventoryRepository.saveAndFlush(inventory(eventId, 5, 0, EventStatus.PUBLISHED));
+        registerAndReadId(eventId, UUID.randomUUID(), "stays@example.com", "double-cancel-other");
+        UUID registrationId = UUID.fromString(registerAndReadId(eventId, attendeeId, "double-cancel@example.com", "double-cancel"));
+
+        List<RegistrationStatus> results = runWhileLocked(
+                () -> lockEvent(eventId),
+                2,
+                () -> registrationService.cancel(registrationId, attendeeId).status()
+        );
+
+        assertThat(results).containsExactly(RegistrationStatus.CANCELLED, RegistrationStatus.CANCELLED);
+        assertThat(inventoryRepository.findById(eventId).orElseThrow().getConfirmedCount()).isEqualTo(1);
+        assertThat(outboxRows(registrationId, "RegistrationCancelled")).isEqualTo(1);
+    }
+
+    @Test
+    void ticketReadIsStableReadOnlyAndNotCached() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        UUID attendeeId = UUID.randomUUID();
+        inventoryRepository.saveAndFlush(inventory(eventId, 5, 0, EventStatus.PUBLISHED));
+        String registrationId = registerAndReadId(eventId, attendeeId, "stable-ticket@example.com", "stable-ticket");
+        String hashBefore = registrationRepository.findById(UUID.fromString(registrationId)).orElseThrow().getTicketCodeHash();
+
+        String first = readTicketCode(registrationId, attendeeId, "stable-ticket@example.com");
+        String second = readTicketCode(registrationId, attendeeId, "stable-ticket@example.com");
+
+        assertThat(first).matches("[A-Z2-7]{16}").isEqualTo(second);
+        assertThat(registrationRepository.findById(UUID.fromString(registrationId)).orElseThrow().getTicketCodeHash())
+                .isEqualTo(hashBefore)
+                .isEqualTo(ticketCodes.hash(first));
+    }
+
+    @Test
+    void recomputeTicketHashesBackfillsConfirmedRegistrations() {
+        UUID eventId = UUID.randomUUID();
+        inventoryRepository.saveAndFlush(inventory(eventId, 5, 0, EventStatus.PUBLISHED));
+        Registration legacy = registrationRepository.saveAndFlush(registration(eventId, UUID.randomUUID(), "legacy-ticket"));
+
+        registrationService.recomputeTicketHashes();
+
+        Registration backfilled = registrationRepository.findById(legacy.getId()).orElseThrow();
+        assertThat(backfilled.getTicketCodeHash()).isEqualTo(ticketCodes.hash(ticketCodes.codeFor(legacy.getId())));
+        assertThat(backfilled.getTicketCodeIssuedAt()).isNotNull();
+    }
+
+    @Test
+    void concurrentScansOfOneTicketCheckInOnceAndWriteOneOutboxRow() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        UUID organizerId = UUID.randomUUID();
+        UUID attendeeId = UUID.randomUUID();
+        EventInventory inventory = inventory(eventId, 5, 0, EventStatus.PUBLISHED);
+        inventory.setOrganizerId(organizerId);
+        inventoryRepository.saveAndFlush(inventory);
+        UUID registrationId = UUID.fromString(registerAndReadId(eventId, attendeeId, "double-scan@example.com", "double-scan"));
+        String ticketCode = readTicketCode(registrationId.toString(), attendeeId, "double-scan@example.com");
+
+        List<Boolean> firstCheckIns = runWhileLocked(
+                () -> jdbcTemplate.queryForList("select id from registrations where id = ? for update", registrationId),
+                2,
+                () -> registrationService.checkIn(organizerId, eventId, new com.pm.registrationservice.dto.CheckInRequestDTO(ticketCode)).firstCheckIn()
+        );
+
+        assertThat(firstCheckIns).containsExactlyInAnyOrder(true, false);
+        assertThat(outboxRows(registrationId, "CheckInCompleted")).isEqualTo(1);
+    }
+
+    @Test
+    void checkInQueuedBehindCancelIsRejected() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        UUID organizerId = UUID.randomUUID();
+        UUID attendeeId = UUID.randomUUID();
+        EventInventory inventory = inventory(eventId, 5, 0, EventStatus.PUBLISHED);
+        inventory.setOrganizerId(organizerId);
+        inventoryRepository.saveAndFlush(inventory);
+        UUID registrationId = UUID.fromString(registerAndReadId(eventId, attendeeId, "scan-cancel@example.com", "scan-cancel"));
+        String ticketCode = readTicketCode(registrationId.toString(), attendeeId, "scan-cancel@example.com");
+
+        // The test transaction plays a cancel that holds the event lock while the scan arrives.
+        List<String> results = runWhileLocked(
+                () -> {
+                    lockEvent(eventId);
+                    cancelRow(registrationId);
+                },
+                1,
+                () -> {
+                    try {
+                        registrationService.checkIn(organizerId, eventId, new com.pm.registrationservice.dto.CheckInRequestDTO(ticketCode));
+                        return "checked in";
+                    } catch (ConflictException ex) {
+                        return ex.getMessage();
+                    }
+                }
+        );
+
+        assertThat(results).containsExactly("Cancelled registrations cannot be checked in");
+        assertThat(outboxRows(registrationId, "CheckInCompleted")).isZero();
+    }
+
+    @Test
+    void recomputeTicketHashesKeepsConcurrentCancel() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        inventoryRepository.saveAndFlush(inventory(eventId, 5, 0, EventStatus.PUBLISHED));
+        UUID registrationId = registrationRepository.saveAndFlush(registration(eventId, UUID.randomUUID(), "recompute-cancel")).getId();
+
+        runWhileLocked(() -> cancelRow(registrationId), 1, () -> {
+            registrationService.recomputeTicketHashes();
+            return null;
+        });
+
+        assertThat(registrationRepository.findById(registrationId).orElseThrow().getStatus()).isEqualTo(RegistrationStatus.CANCELLED);
+    }
+
+    @Test
+    void projectionWaitsForConcurrentRegistrationInsteadOfFailing() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        inventoryRepository.saveAndFlush(inventory(eventId, 5, 0, EventStatus.PUBLISHED));
+        String message = eventMessage("EventPublished", eventId, "Busy Lab", 10);
+
+        // The test transaction plays a registration that took a seat and bumped @Version.
+        runWhileLocked(
+                () -> {
+                    lockEvent(eventId);
+                    jdbcTemplate.update("update event_inventory set confirmed_count = 1, version = version + 1 where event_id = ?", eventId);
+                },
+                1,
+                () -> {
+                    eventInventoryConsumer.consumeEventMessage(message);
+                    return null;
+                }
+        );
+
+        EventInventory projected = inventoryRepository.findById(eventId).orElseThrow();
+        assertThat(projected.getCapacity()).isEqualTo(10);
+        assertThat(projected.getConfirmedCount()).isEqualTo(1);
+    }
+
+    @Test
+    void rejectsIdempotencyKeyReusedOnAnotherEvent() throws Exception {
+        UUID firstEventId = UUID.randomUUID();
+        UUID secondEventId = UUID.randomUUID();
+        UUID attendeeId = UUID.randomUUID();
+        inventoryRepository.saveAndFlush(inventory(firstEventId, 5, 0, EventStatus.PUBLISHED));
+        inventoryRepository.saveAndFlush(inventory(secondEventId, 5, 0, EventStatus.PUBLISHED));
+        registerAndReadId(firstEventId, attendeeId, "reused-key@example.com", "reused-key");
+
+        mockMvc.perform(post("/api/events/{eventId}/registrations", secondEventId)
+                        .headers(attendeeHeaders(attendeeId, "reused-key@example.com"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(registrationRequest("reused-key")))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("Idempotency key was already used for another event"));
+    }
+
+    @Test
+    void eventPublishedAfterEventCancelledIsIgnored() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        eventInventoryConsumer.consumeEventMessage(eventMessage("EventCancelled", eventId, "Late Publish Lab", 10));
+
+        eventInventoryConsumer.consumeEventMessage(eventMessage("EventPublished", eventId, "Late Publish Lab", 10));
+
+        assertThat(inventoryRepository.findById(eventId).orElseThrow().getEventStatus()).isEqualTo(EventStatus.CANCELLED);
+    }
+
+    @Test
+    void publisherKeepsRowPendingWhenBrokerNacks() throws Exception {
+        brokerConfirms(true);
+        while (outboxPublisher.publishPending() > 0) {
+            // drain rows left by other tests so this row is the next one sent
+        }
+        UUID eventId = UUID.randomUUID();
+        inventoryRepository.saveAndFlush(inventory(eventId, 3, 0, EventStatus.PUBLISHED));
+        String registrationId = registerAndReadId(eventId, UUID.randomUUID(), "rabbit-nack@example.com", "rabbit-nack");
+        brokerConfirms(false);
+
+        int publishedCount = outboxPublisher.publishPending();
+
+        assertThat(publishedCount).isZero();
+        assertThat(outboxRepository.findByAggregateIdAndEventType(UUID.fromString(registrationId), "RegistrationConfirmed")
+                .orElseThrow().getStatus()).isEqualTo(OutboxStatus.PENDING);
+    }
+
+    @Test
+    void rejectsTooManyAnswersOutOfRangeRatingAndMissingSurveyAnswers() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        inventoryRepository.saveAndFlush(inventory(eventId, 5, 0, EventStatus.PUBLISHED));
+        List<Map<String, Object>> fiftyOneAnswers = IntStream.range(0, 51)
+                .mapToObj(i -> Map.<String, Object>of("questionId", UUID.randomUUID(), "answerText", "a"))
+                .toList();
+
+        mockMvc.perform(post("/api/events/{eventId}/registrations", eventId)
+                        .headers(attendeeHeaders(UUID.randomUUID(), "many-answers@example.com"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("idempotencyKey", "many-answers", "answers", fiftyOneAnswers))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fields.answers").value("At most 50 answers are allowed"));
+
+        mockMvc.perform(post("/api/events/{eventId}/surveys/{surveyId}/responses", eventId, UUID.randomUUID())
+                        .headers(attendeeHeaders(UUID.randomUUID(), "rating@example.com"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("answers", List.of(Map.of("questionId", UUID.randomUUID(), "ratingValue", 6))))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fields['answers[0].ratingValue']").value("Rating must be between 1 and 5"));
+
+        mockMvc.perform(post("/api/events/{eventId}/surveys/{surveyId}/responses", eventId, UUID.randomUUID())
+                        .headers(attendeeHeaders(UUID.randomUUID(), "no-answers@example.com"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fields.answers").value("Answers are required"));
+    }
+
+    @Test
+    void csvExportNeutralisesFormulaCells() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        UUID organizerId = UUID.randomUUID();
+        EventInventory inventory = inventory(eventId, 5, 0, EventStatus.PUBLISHED);
+        inventory.setOrganizerId(organizerId);
+        inventoryRepository.saveAndFlush(inventory);
+        registerAndReadId(eventId, UUID.randomUUID(), "=HYPERLINK(1)@example.com", "formula-email");
+
+        String csv = mockMvc.perform(get("/api/organizer/events/{eventId}/registrations/export.csv", eventId)
+                        .headers(organizerHeaders(organizerId)))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        assertThat(csv).contains("\"'=HYPERLINK(1)@example.com\"").doesNotContain("\"=HYPERLINK");
+    }
+
+    private String readTicketCode(String registrationId, UUID attendeeId, String email) throws Exception {
+        String response = mockMvc.perform(get("/api/me/registrations/{registrationId}/ticket", registrationId)
+                        .headers(attendeeHeaders(attendeeId, email)))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.header()
+                        .string(HttpHeaders.CACHE_CONTROL, "no-store"))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        return objectMapper.readTree(response).get("ticketCode").asText();
+    }
+
+    /** Runs the task on {@code threads} threads that all queue behind locks taken here, then commits and releases them. */
+    private <T> List<T> runWhileLocked(Runnable lock, int threads, Callable<T> task) throws Exception {
+        try (var executor = Executors.newFixedThreadPool(threads)) {
+            List<Future<T>> futures = new ArrayList<>();
+            transactionTemplate.executeWithoutResult(status -> {
+                lock.run();
+                for (int i = 0; i < threads; i++) {
+                    futures.add(executor.submit(task));
+                }
+                awaitLockWaiters(threads);
+            });
+            List<T> results = new ArrayList<>();
+            for (Future<T> future : futures) {
+                results.add(future.get(10, TimeUnit.SECONDS));
+            }
+            return results;
+        }
+    }
+
+    private void lockEvent(UUID eventId) {
+        jdbcTemplate.queryForList("select event_id from event_inventory where event_id = ? for update", eventId);
+    }
+
+    private void cancelRow(UUID registrationId) {
+        jdbcTemplate.update("update registrations set status = 'CANCELLED', active_registration_key = null where id = ?", registrationId);
+    }
+
+    private void awaitLockWaiters(int expected) {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (System.nanoTime() < deadline) {
+            jdbcTemplate.queryForList("select pg_stat_clear_snapshot()");
+            Integer waiting = jdbcTemplate.queryForObject(
+                    "select count(*) from pg_stat_activity where wait_event_type = 'Lock' and datname = current_database()",
+                    Integer.class
+            );
+            if (waiting != null && waiting >= expected) {
+                return;
+            }
+            try {
+                Thread.sleep(20);
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException(ex);
+            }
+        }
+        throw new AssertionError("Expected " + expected + " transactions waiting on the row lock");
+    }
+
+    private long outboxRows(UUID aggregateId, String eventType) {
+        return outboxRepository.findAll().stream()
+                .filter(message -> message.getAggregateId().equals(aggregateId) && message.getEventType().equals(eventType))
+                .count();
+    }
+
+    private void brokerConfirms(boolean ack) {
+        doAnswer(invocation -> {
+            CorrelationData correlation = invocation.getArgument(4);
+            correlation.getFuture().complete(new CorrelationData.Confirm(ack, ack ? null : "nack"));
+            return null;
+        }).when(rabbitTemplate).convertAndSend(anyString(), anyString(), any(Object.class), any(MessagePostProcessor.class), any(CorrelationData.class));
     }
 
     private boolean tryRegister(UUID eventId, UUID attendeeId, String email, String idempotencyKey) {

@@ -20,6 +20,7 @@ public record RegistrationQuestionRequestDTO(
         @Min(value = 0, message = "Sort order cannot be negative")
         Integer sortOrder,
 
-        boolean active
+        @NotNull(message = "Active is required")
+        Boolean active
 ) {
 }

@@ -5,7 +5,14 @@ import com.pm.eventservice.model.EventOutboxMessage;
 import com.pm.eventservice.model.OutboxStatus;
 import com.pm.eventservice.repository.EventOutboxRepository;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.amqp.core.Message;
 import org.springframework.amqp.core.MessagePostProcessor;
+import org.springframework.amqp.core.MessageProperties;
+import org.springframework.amqp.core.ReturnedMessage;
+import org.springframework.amqp.rabbit.connection.CorrelationData;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -25,6 +32,7 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import tools.jackson.databind.ObjectMapper;
 
 import static org.hamcrest.Matchers.hasItem;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -320,6 +328,96 @@ class EventControllerIntegrationTests {
                 .andExpect(jsonPath("$.message").value("Session must be inside event time range"));
     }
 
+    @ParameterizedTest
+    @EnumSource(value = BrokerReply.class, names = {"NACK", "RETURNED"})
+    void publisherKeepsRowPendingWhenBrokerDoesNotConfirm(BrokerReply reply) throws Exception {
+        while (outboxPublisher.publishPending() > 0) {
+            // drain rows left by other tests so this row is the next one sent
+        }
+        UUID eventId = UUID.fromString(objectMapper.readTree(createDraftEvent("Unconfirmed " + UUID.randomUUID(), 30)).get("id").asText());
+        mockMvc.perform(post("/api/organizer/events/{eventId}/publish", eventId)
+                        .headers(organizerHeaders()))
+                .andExpect(status().isOk());
+
+        rabbitTemplate.reply = reply;
+        int publishedCount;
+        try {
+            publishedCount = outboxPublisher.publishPending();
+        } finally {
+            rabbitTemplate.reply = BrokerReply.ACK;
+        }
+
+        EventOutboxMessage row = outboxRepository.findByAggregateIdAndEventType(eventId, "EventPublished").orElseThrow();
+        assertThat(publishedCount).isZero();
+        assertThat(row.getStatus()).isEqualTo(OutboxStatus.PENDING);
+        assertThat(row.getPublishedAt()).isNull();
+        assertThat(row.getRoutingKey()).isEqualTo("event.published.v1");
+    }
+
+    @Test
+    void cancellingDraftWritesNoOutboxRow() throws Exception {
+        UUID eventId = UUID.fromString(objectMapper.readTree(createDraftEvent("Draft Cancel " + UUID.randomUUID(), 30)).get("id").asText());
+
+        mockMvc.perform(post("/api/organizer/events/{eventId}/cancel", eventId)
+                        .headers(organizerHeaders()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CANCELLED"));
+
+        assertThat(outboxRepository.findByAggregateIdAndEventType(eventId, "EventCancelled")).isEmpty();
+    }
+
+    @Test
+    void updatingSessionThatKeepsItsSpeakerSucceeds() throws Exception {
+        String eventResponse = createDraftEvent("Session Update " + UUID.randomUUID(), 20);
+        String eventId = objectMapper.readTree(eventResponse).get("id").asText();
+        Instant eventStart = Instant.parse(objectMapper.readTree(eventResponse).get("startsAt").asText());
+        String speakerId = createSpeaker(eventId, "Grace Hopper");
+        String sessionId = createSession(eventId, eventStart, speakerId);
+
+        mockMvc.perform(put("/api/organizer/events/{eventId}/sessions/{sessionId}", eventId, sessionId)
+                        .headers(organizerHeaders())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(sessionRequest("Renamed Session", eventStart, speakerId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value("Renamed Session"))
+                .andExpect(jsonPath("$.speakers.length()").value(1))
+                .andExpect(jsonPath("$.speakers[0].name").value("Grace Hopper"));
+    }
+
+    @Test
+    void deletingSpeakerAssignedToSessionRemovesItFromTheSession() throws Exception {
+        String eventResponse = createDraftEvent("Speaker Delete " + UUID.randomUUID(), 20);
+        String eventId = objectMapper.readTree(eventResponse).get("id").asText();
+        Instant eventStart = Instant.parse(objectMapper.readTree(eventResponse).get("startsAt").asText());
+        String speakerId = createSpeaker(eventId, "Alan Turing");
+        createSession(eventId, eventStart, speakerId);
+
+        mockMvc.perform(delete("/api/organizer/events/{eventId}/speakers/{speakerId}", eventId, speakerId)
+                        .headers(organizerHeaders()))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/api/organizer/events/{eventId}/sessions", eventId)
+                        .headers(organizerHeaders()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].speakers.length()").value(0));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"registration-types", "registration-questions"})
+    void rejectsSetupItemWithoutActiveFlag(String setupPath) throws Exception {
+        String eventId = objectMapper.readTree(createDraftEvent("Missing Active " + UUID.randomUUID(), 20)).get("id").asText();
+        Map<String, Object> body = setupPath.equals("registration-types")
+                ? Map.of("name", "Student", "description", "Student attendee", "capacity", 10, "sortOrder", 1)
+                : Map.of("questionText", "Dietary restrictions?", "questionType", "TEXT", "required", true, "sortOrder", 1);
+
+        mockMvc.perform(post("/api/organizer/events/{eventId}/" + setupPath, eventId)
+                        .headers(organizerHeaders())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(body)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fields.active").value("Active is required"));
+    }
+
     private org.springframework.http.HttpHeaders organizerHeaders() {
         org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
         headers.add("X-User-Id", ORGANIZER_ID.toString());
@@ -355,6 +453,48 @@ class EventControllerIntegrationTests {
                 .getContentAsString();
     }
 
+    private String createSpeaker(String eventId, String name) throws Exception {
+        String response = mockMvc.perform(post("/api/organizer/events/{eventId}/speakers", eventId)
+                        .headers(organizerHeaders())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "name", name,
+                                "title", "Speaker",
+                                "organization", "Testing",
+                                "bio", "Test speaker"
+                        ))))
+                .andExpect(status().isCreated())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        return objectMapper.readTree(response).get("id").asText();
+    }
+
+    private String createSession(String eventId, Instant eventStart, String speakerId) throws Exception {
+        String response = mockMvc.perform(post("/api/organizer/events/{eventId}/sessions", eventId)
+                        .headers(organizerHeaders())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(sessionRequest("Opening Session", eventStart, speakerId)))
+                .andExpect(status().isCreated())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        return objectMapper.readTree(response).get("id").asText();
+    }
+
+    private String sessionRequest(String title, Instant eventStart, String speakerId) throws Exception {
+        return objectMapper.writeValueAsString(Map.of(
+                "title", title,
+                "description", "Kickoff",
+                "startsAt", eventStart.plusSeconds(600),
+                "endsAt", eventStart.plusSeconds(1800),
+                "roomName", "Main room",
+                "capacity", 20,
+                "status", "PUBLISHED",
+                "speakerIds", List.of(speakerId)
+        ));
+    }
+
     @TestConfiguration
     static class RabbitTestConfig {
         @Bean
@@ -364,8 +504,11 @@ class EventControllerIntegrationTests {
         }
     }
 
+    enum BrokerReply { ACK, NACK, RETURNED }
+
     static class RecordingRabbitTemplate extends RabbitTemplate {
         private final List<PublishedMessage> publishedMessages = new CopyOnWriteArrayList<>();
+        volatile BrokerReply reply = BrokerReply.ACK;
 
         @Override
         public void afterPropertiesSet() {
@@ -376,9 +519,18 @@ class EventControllerIntegrationTests {
                 String exchange,
                 String routingKey,
                 Object message,
-                MessagePostProcessor messagePostProcessor
+                MessagePostProcessor messagePostProcessor,
+                CorrelationData correlationData
         ) {
             publishedMessages.add(new PublishedMessage(exchange, routingKey, message));
+            if (correlationData == null) {
+                return;
+            }
+            if (reply == BrokerReply.RETURNED) {
+                correlationData.setReturned(new ReturnedMessage(
+                        new Message(new byte[0], new MessageProperties()), 312, "NO_ROUTE", exchange, routingKey));
+            }
+            correlationData.getFuture().complete(new CorrelationData.Confirm(reply != BrokerReply.NACK, null));
         }
 
         boolean wasPublished(String exchange, String routingKey) {

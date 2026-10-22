@@ -8,16 +8,20 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.AmqpException;
 import org.springframework.amqp.core.MessageProperties;
+import org.springframework.amqp.rabbit.connection.CorrelationData;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 @Component
 public class EventOutboxPublisher {
     private static final Logger log = LoggerFactory.getLogger(EventOutboxPublisher.class);
+    private static final long CONFIRM_TIMEOUT_SECONDS = 5;
 
     private final EventOutboxRepository outboxRepository;
     private final RabbitTemplate rabbitTemplate;
@@ -38,44 +42,25 @@ public class EventOutboxPublisher {
         }
     }
 
-    @Transactional
+    // ponytail: single replica, add FOR UPDATE SKIP LOCKED when replicas > 1
     public int publishPending() {
         int publishedCount = 0;
-        for (EventOutboxMessage message : outboxRepository.findByStatusOrderByCreatedAtAsc(OutboxStatus.PENDING)) {
+        for (EventOutboxMessage message : outboxRepository.findTop100ByStatusOrderByCreatedAtAsc(OutboxStatus.PENDING)) {
             if (!publishOne(message)) {
-                // Broker is unreachable; later messages will fail too. Stop and
-                // retry the whole batch on the next scheduled run, preserving order.
+                // Stop so later rows never overtake this one; the next run retries it.
                 break;
             }
-            if (message.getStatus() == OutboxStatus.PUBLISHED) {
-                publishedCount++;
-            }
+            publishedCount++;
         }
         return publishedCount;
     }
 
     private boolean publishOne(EventOutboxMessage message) {
-        String routingKey;
-        try {
-            routingKey = routingKeyFor(message);
-        } catch (IllegalArgumentException ex) {
-            // Permanently unroutable message: mark FAILED so it never blocks the queue.
-            message.setStatus(OutboxStatus.FAILED);
-            outboxRepository.save(message);
-            log.error(
-                    "Unroutable event outbox message action=publish_outbox messageId={} aggregateId={} eventType={} reason={}",
-                    message.getId(),
-                    message.getAggregateId(),
-                    message.getEventType(),
-                    ex.getMessage()
-            );
-            return true; // continue with the rest of the batch
-        }
-
+        CorrelationData correlation = new CorrelationData(message.getId().toString());
         try {
             rabbitTemplate.convertAndSend(
                     properties.getExchange(),
-                    routingKey,
+                    message.getRoutingKey(),
                     message.getPayloadJson(),
                     rabbitMessage -> {
                         MessageProperties messageProperties = rabbitMessage.getMessageProperties();
@@ -84,31 +69,35 @@ public class EventOutboxPublisher {
                         messageProperties.setHeader("eventType", message.getEventType());
                         messageProperties.setHeader("aggregateId", message.getAggregateId().toString());
                         return rabbitMessage;
-                    }
+                    },
+                    correlation
             );
-            message.setStatus(OutboxStatus.PUBLISHED);
-            message.setPublishedAt(Instant.now());
-            outboxRepository.save(message);
-            return true;
-        } catch (AmqpException ex) {
-            // Transient broker failure: leave PENDING so the next run retries it
-            // instead of silently dropping the event.
-            log.warn(
-                    "Failed to publish event outbox message, will retry action=publish_outbox messageId={} aggregateId={} eventType={} reason={}",
-                    message.getId(),
-                    message.getAggregateId(),
-                    message.getEventType(),
-                    ex.getMessage()
-            );
+            CorrelationData.Confirm confirm = correlation.getFuture().get(CONFIRM_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+            // Spring sets the returned message before completing the future, so this check is not racy.
+            if (!confirm.ack() || correlation.getReturned() != null) {
+                logRetry(message, confirm.ack() ? "returned: no queue bound" : "nack: " + confirm.reason());
+                return false;
+            }
+        } catch (AmqpException | ExecutionException | TimeoutException ex) {
+            logRetry(message, ex.toString());
+            return false;
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
             return false;
         }
+        message.setStatus(OutboxStatus.PUBLISHED);
+        message.setPublishedAt(Instant.now());
+        outboxRepository.save(message);
+        return true;
     }
 
-    private String routingKeyFor(EventOutboxMessage message) {
-        return switch (message.getEventType()) {
-            case "EventPublished" -> properties.getEventPublishedRoutingKey();
-            case "EventCancelled" -> properties.getEventCancelledRoutingKey();
-            default -> throw new IllegalArgumentException("Unsupported event outbox type " + message.getEventType());
-        };
+    private void logRetry(EventOutboxMessage message, String reason) {
+        log.warn(
+                "Event outbox message not confirmed, will retry action=publish_outbox messageId={} aggregateId={} eventType={} reason={}",
+                message.getId(),
+                message.getAggregateId(),
+                message.getEventType(),
+                reason
+        );
     }
 }

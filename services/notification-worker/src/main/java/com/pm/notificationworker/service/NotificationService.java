@@ -33,10 +33,14 @@ public class NotificationService {
         NotificationType notificationType = notificationTypeFor(message.eventType());
         validate(message);
 
-        return notificationLogRepository
+        NotificationLog notificationLog = notificationLogRepository
                 .findByRegistrationIdAndNotificationType(message.registrationId(), notificationType)
-                .map(this::toResponse)
-                .orElseGet(() -> createNotificationLog(message, notificationType));
+                .orElseGet(NotificationLog::new);
+        if (notificationLog.getStatus() == NotificationStatus.SENT
+                || notificationLog.getStatus() == NotificationStatus.SKIPPED) {
+            return toResponse(notificationLog);
+        }
+        return deliver(notificationLog, message, notificationType);
     }
 
     @Transactional(readOnly = true)
@@ -47,11 +51,12 @@ public class NotificationService {
                 .toList();
     }
 
-    private NotificationLogResponseDTO createNotificationLog(RegistrationNotificationMessage message,
-                                                             NotificationType notificationType) {
+    // A missing or FAILED row is (re)sent and saved with the new status (NTF-7).
+    private NotificationLogResponseDTO deliver(NotificationLog notificationLog,
+                                               RegistrationNotificationMessage message,
+                                               NotificationType notificationType) {
         NotificationDeliveryResult delivery = deliveryService.deliver(notificationType, message);
 
-        NotificationLog notificationLog = new NotificationLog();
         notificationLog.setRegistrationId(message.registrationId());
         notificationLog.setEventId(message.eventId());
         notificationLog.setRecipientEmail(message.attendeeEmail());
@@ -60,7 +65,9 @@ public class NotificationService {
         notificationLog.setMessageId(message.registrationId() + ":" + notificationType);
         notificationLog.setRenderedSubject(delivery.subject());
         notificationLog.setRenderedBody(delivery.body());
-        notificationLog.setCreatedAt(Instant.now());
+        if (notificationLog.getCreatedAt() == null) {
+            notificationLog.setCreatedAt(Instant.now());
+        }
 
         NotificationLog saved = notificationLogRepository.save(notificationLog);
         log.info(

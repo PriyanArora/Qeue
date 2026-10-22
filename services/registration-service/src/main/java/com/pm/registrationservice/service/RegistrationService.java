@@ -1,5 +1,6 @@
 package com.pm.registrationservice.service;
 
+import com.pm.registrationservice.config.RegistrationRabbitProperties;
 import com.pm.registrationservice.dto.*;
 import com.pm.registrationservice.exception.BadRequestException;
 import com.pm.registrationservice.exception.ConflictException;
@@ -7,13 +8,13 @@ import com.pm.registrationservice.exception.ForbiddenException;
 import com.pm.registrationservice.exception.NotFoundException;
 import com.pm.registrationservice.model.*;
 import com.pm.registrationservice.repository.*;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.*;
 import java.util.function.Function;
@@ -29,6 +30,8 @@ public class RegistrationService {
     private final SurveyAnswerRepository surveyAnswerRepository;
     private final RegistrationOutboxRepository outboxRepository;
     private final ObjectMapper objectMapper;
+    private final TicketCodes ticketCodes;
+    private final RegistrationRabbitProperties rabbitProperties;
 
     public RegistrationService(EventInventoryRepository inventoryRepository,
                                RegistrationRepository registrationRepository,
@@ -37,7 +40,9 @@ public class RegistrationService {
                                SurveySubmissionRepository surveySubmissionRepository,
                                SurveyAnswerRepository surveyAnswerRepository,
                                RegistrationOutboxRepository outboxRepository,
-                               ObjectMapper objectMapper) {
+                               ObjectMapper objectMapper,
+                               TicketCodes ticketCodes,
+                               RegistrationRabbitProperties rabbitProperties) {
         this.inventoryRepository = inventoryRepository;
         this.registrationRepository = registrationRepository;
         this.answerRepository = answerRepository;
@@ -46,6 +51,8 @@ public class RegistrationService {
         this.surveyAnswerRepository = surveyAnswerRepository;
         this.outboxRepository = outboxRepository;
         this.objectMapper = objectMapper;
+        this.ticketCodes = ticketCodes;
+        this.rabbitProperties = rabbitProperties;
     }
 
     @Transactional(readOnly = true)
@@ -62,14 +69,15 @@ public class RegistrationService {
                                             String attendeeEmail,
                                             RegistrationRequestDTO request) {
         validateAnswers(request.answers());
-        var existing = registrationRepository.findByAttendeeIdAndIdempotencyKey(attendeeId, request.idempotencyKey());
-        if (existing.isPresent()) {
-            Registration registration = existing.get();
-            return toResponse(registration, findInventory(registration.getEventId()));
-        }
-
         EventInventory inventory = inventoryRepository.findByEventIdForUpdate(eventId)
                 .orElseThrow(() -> new NotFoundException("Event inventory not found"));
+        var existing = registrationRepository.findByAttendeeIdAndIdempotencyKey(attendeeId, request.idempotencyKey());
+        if (existing.isPresent()) {
+            if (!existing.get().getEventId().equals(eventId)) {
+                throw new ConflictException("Idempotency key was already used for another event");
+            }
+            return toResponse(existing.get(), inventory);
+        }
         if (inventory.getEventStatus() != EventStatus.PUBLISHED) {
             throw new ConflictException("Event is not available for registration");
         }
@@ -102,20 +110,25 @@ public class RegistrationService {
             typeInventoryRepository.save(typeInventory);
         }
         Registration saved = registrationRepository.save(registration);
+        saved.setTicketCodeHash(ticketCodes.hash(ticketCodes.codeFor(saved.getId())));
+        saved.setTicketCodeIssuedAt(now);
         saveRegistrationAnswers(saved.getId(), request.answers(), now);
-        createOutboxMessage(saved, inventory, "RegistrationConfirmed");
+        createOutboxMessage(saved, inventory, "RegistrationConfirmed", rabbitProperties.getRegistrationConfirmedRoutingKey());
         return toResponse(saved, inventory);
     }
 
     @Transactional
     public RegistrationResponseDTO cancel(UUID registrationId, UUID attendeeId) {
+        // Lock the event before loading the registration so its status is read under the lock (CAP-13).
+        UUID eventId = registrationRepository.findEventIdById(registrationId)
+                .orElseThrow(() -> new NotFoundException("Registration not found"));
+        EventInventory inventory = inventoryRepository.findByEventIdForUpdate(eventId)
+                .orElseThrow(() -> new NotFoundException("Event inventory not found"));
         Registration registration = registrationRepository.findById(registrationId)
                 .orElseThrow(() -> new NotFoundException("Registration not found"));
         if (!registration.getAttendeeId().equals(attendeeId)) {
             throw new ForbiddenException("Cannot cancel another attendee's registration");
         }
-        EventInventory inventory = inventoryRepository.findByEventIdForUpdate(registration.getEventId())
-                .orElseThrow(() -> new NotFoundException("Event inventory not found"));
         if (registration.getStatus() == RegistrationStatus.CANCELLED) {
             return toResponse(registration, inventory);
         }
@@ -132,7 +145,7 @@ public class RegistrationService {
                     });
         }
         Registration saved = registrationRepository.save(registration);
-        createOutboxMessage(saved, inventory, "RegistrationCancelled");
+        createOutboxMessage(saved, inventory, "RegistrationCancelled", rabbitProperties.getRegistrationCancelledRoutingKey());
         return toResponse(saved, inventory);
     }
 
@@ -191,8 +204,8 @@ public class RegistrationService {
         return csv.toString();
     }
 
-    @Transactional
-    public TicketResponseDTO issueTicket(UUID registrationId, UUID attendeeId) {
+    @Transactional(readOnly = true)
+    public TicketResponseDTO getTicket(UUID registrationId, UUID attendeeId) {
         Registration registration = registrationRepository.findById(registrationId)
                 .orElseThrow(() -> new NotFoundException("Registration not found"));
         if (!registration.getAttendeeId().equals(attendeeId)) {
@@ -201,34 +214,48 @@ public class RegistrationService {
         if (registration.getStatus() != RegistrationStatus.CONFIRMED) {
             throw new ConflictException("Only confirmed registrations have tickets");
         }
-        String code = newTicketCode();
-        Instant now = Instant.now();
-        registration.setTicketCodeHash(hashTicketCode(code));
-        registration.setTicketCodeIssuedAt(now);
-        registrationRepository.save(registration);
-        return new TicketResponseDTO(registration.getId(), registration.getEventId(), code, now);
+        return new TicketResponseDTO(
+                registration.getId(),
+                registration.getEventId(),
+                ticketCodes.codeFor(registration.getId()),
+                registration.getTicketCodeIssuedAt()
+        );
+    }
+
+    /** Recomputes every confirmed ticket hash, covering rows from before derived codes and a changed secret. */
+    // ponytail: rewrites all CONFIRMED rows at each boot; move to a one-off job once that gets slow.
+    @EventListener(ApplicationReadyEvent.class)
+    @Transactional
+    public void recomputeTicketHashes() {
+        for (Registration registration : registrationRepository.findByStatus(RegistrationStatus.CONFIRMED)) {
+            registration.setTicketCodeHash(ticketCodes.hash(ticketCodes.codeFor(registration.getId())));
+            registration.setTicketCodeIssuedAt(registration.getCreatedAt());
+        }
     }
 
     @Transactional
     public CheckInResponseDTO checkIn(UUID organizerId, UUID eventId, CheckInRequestDTO request) {
-        findOrganizerInventory(organizerId, eventId);
-        Registration registration = registrationRepository.findByEventIdAndTicketCodeHash(eventId, hashTicketCode(request.ticketCode()))
+        // Lock the event first, as cancel does, so the status check below cannot race a cancel (CAP-2).
+        EventInventory inventory = inventoryRepository.findByEventIdForUpdate(eventId)
+                .orElseThrow(() -> new NotFoundException("Event inventory not found"));
+        requireOwner(inventory, organizerId);
+        Registration registration = registrationRepository.findByEventIdAndTicketCodeHash(eventId, ticketCodes.hash(request.ticketCode()))
                 .orElseThrow(() -> new NotFoundException("Registration not found for ticket code"));
         if (registration.getStatus() != RegistrationStatus.CONFIRMED) {
             throw new ConflictException("Cancelled registrations cannot be checked in");
         }
-        if (registration.getCheckInStatus() != CheckInStatus.CHECKED_IN) {
-            registration.setCheckInStatus(CheckInStatus.CHECKED_IN);
-            registration.setCheckedInAt(Instant.now());
-            registration.setCheckedInByOrganizerId(organizerId);
-            registration = registrationRepository.save(registration);
-            createOutboxMessage(registration, findInventory(eventId), "CheckInCompleted");
+        boolean firstCheckIn = registrationRepository.markCheckedIn(registration.getId(), organizerId, Instant.now()) == 1;
+        registration = registrationRepository.findById(registration.getId())
+                .orElseThrow(() -> new NotFoundException("Registration not found for ticket code"));
+        if (firstCheckIn) {
+            createOutboxMessage(registration, inventory, "CheckInCompleted", rabbitProperties.getCheckInCompletedRoutingKey());
         }
         return new CheckInResponseDTO(
                 registration.getCheckInStatus(),
                 registration.getId(),
                 registration.getAttendeeEmail(),
-                registration.getCheckedInAt()
+                registration.getCheckedInAt(),
+                firstCheckIn
         );
     }
 
@@ -314,10 +341,14 @@ public class RegistrationService {
 
     private EventInventory findOrganizerInventory(UUID organizerId, UUID eventId) {
         EventInventory inventory = findInventory(eventId);
+        requireOwner(inventory, organizerId);
+        return inventory;
+    }
+
+    private void requireOwner(EventInventory inventory, UUID organizerId) {
         if (inventory.getOrganizerId() == null || !inventory.getOrganizerId().equals(organizerId)) {
             throw new ForbiddenException("Organizer does not own this event");
         }
-        return inventory;
     }
 
     private void validateAnswers(List<RegistrationAnswerDTO> answers) {
@@ -438,10 +469,11 @@ public class RegistrationService {
                 .collect(Collectors.joining("; "));
     }
 
-    private void createOutboxMessage(Registration registration, EventInventory inventory, String eventType) {
+    private void createOutboxMessage(Registration registration, EventInventory inventory, String eventType, String routingKey) {
         RegistrationOutboxMessage message = new RegistrationOutboxMessage();
         message.setAggregateId(registration.getId());
         message.setEventType(eventType);
+        message.setRoutingKey(routingKey);
         message.setPayloadJson(toPayloadJson(registration, inventory, eventType));
         message.setStatus(OutboxStatus.PENDING);
         message.setCreatedAt(Instant.now());
@@ -474,22 +506,12 @@ public class RegistrationService {
         }
     }
 
-    private String newTicketCode() {
-        return UUID.randomUUID().toString().replace("-", "").substring(0, 12).toUpperCase(Locale.ROOT);
-    }
-
-    private String hashTicketCode(String ticketCode) {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            return Base64.getUrlEncoder().withoutPadding()
-                    .encodeToString(digest.digest(ticketCode.trim().toUpperCase(Locale.ROOT).getBytes(StandardCharsets.UTF_8)));
-        } catch (Exception ex) {
-            throw new IllegalStateException("Unable to hash ticket code", ex);
-        }
-    }
-
     private String csv(Object value) {
         String text = value == null ? "" : value.toString();
+        // A leading = + - @ tab or CR makes spreadsheets run the cell as a formula.
+        if (!text.isEmpty() && "=+-@\t\r".indexOf(text.charAt(0)) >= 0) {
+            text = "'" + text;
+        }
         return "\"" + text.replace("\"", "\"\"").replace("\r", " ").replace("\n", " ") + "\"";
     }
 

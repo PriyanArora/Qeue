@@ -31,14 +31,14 @@ export function CheckInTab() {
     setBusy(true);
     try {
       const res = await organizerApi.checkIn(event.id, ticketCode);
-      const outcome: Outcome = res.status === 'CHECKED_IN' ? 'CHECKED_IN' : 'ALREADY';
+      const outcome: Outcome = res.firstCheckIn ? 'CHECKED_IN' : 'ALREADY';
       const message = outcome === 'CHECKED_IN' ? 'Checked in successfully' : 'Already checked in';
       setLast({ outcome, data: res, message });
       setLog((prev) => [{ outcome, email: res.attendeeEmail, message, at: res.checkedInAt }, ...prev].slice(0, 12));
     } catch (err) {
-      const isConflict = err instanceof ApiError && err.status === 409;
+      // A 409 carries "Cancelled registrations cannot be checked in"; repeat scans are 200 with firstCheckIn false.
       const message = err instanceof ApiError ? err.message : 'Check-in failed.';
-      const outcome: Outcome = isConflict ? 'ALREADY' : 'ERROR';
+      const outcome: Outcome = 'ERROR';
       setLast({ outcome, message });
       setLog((prev) => [{ outcome, message, at: new Date().toISOString() }, ...prev].slice(0, 12));
     } finally {
@@ -60,7 +60,7 @@ export function CheckInTab() {
                 ref={inputRef}
                 value={code}
                 onChange={(e) => setCode(e.target.value.toUpperCase())}
-                placeholder="ABCD-1234"
+                placeholder="K7QM2XWJ4RT5HN3B"
                 autoFocus
                 autoComplete="off"
                 className="font-mono text-lg tracking-widest"

@@ -72,23 +72,33 @@ public class EventInventoryConsumer {
     }
 
     private void handlePublished(EventInventoryMessage message) {
-        projectInventory(message, EventStatus.PUBLISHED);
+        EventInventory inventory = lockInventory(message);
+        if (inventory.getEventStatus() == EventStatus.CANCELLED) {
+            // CANCELLED is terminal: a late or replayed EventPublished must not reopen it (CAP-17).
+            log.info("Ignored event inventory action=event_published reason=already_cancelled eventId={}", message.eventId());
+            return;
+        }
+        projectInventory(inventory, message, EventStatus.PUBLISHED);
         upsertRegistrationTypes(message);
         log.info("Projected event inventory action=event_published eventId={}", message.eventId());
     }
 
     private void handleCancelled(EventInventoryMessage message) {
-        projectInventory(message, EventStatus.CANCELLED);
-        for (RegistrationTypeInventory typeInventory : typeInventoryRepository.findByEventId(message.eventId())) {
+        projectInventory(lockInventory(message), message, EventStatus.CANCELLED);
+        for (RegistrationTypeInventory typeInventory : typeInventoryRepository.findByEventIdForUpdate(message.eventId())) {
             typeInventory.setActive(false);
             typeInventoryRepository.save(typeInventory);
         }
         log.info("Projected event inventory action=event_cancelled eventId={}", message.eventId());
     }
 
-    private void projectInventory(EventInventoryMessage message, EventStatus status) {
-        EventInventory inventory = inventoryRepository.findById(message.eventId())
+    // Same lock order as register and cancel (CAP-2), so a message waits instead of failing on @Version.
+    private EventInventory lockInventory(EventInventoryMessage message) {
+        return inventoryRepository.findByEventIdForUpdate(message.eventId())
                 .orElseGet(EventInventory::new);
+    }
+
+    private void projectInventory(EventInventory inventory, EventInventoryMessage message, EventStatus status) {
         boolean newInventory = inventory.getEventId() == null;
 
         inventory.setEventId(message.eventId());
@@ -112,7 +122,7 @@ public class EventInventoryConsumer {
             if (projection.registrationTypeId() == null || projection.name() == null || projection.capacity() == null) {
                 continue;
             }
-            RegistrationTypeInventory inventory = typeInventoryRepository.findById(projection.registrationTypeId())
+            RegistrationTypeInventory inventory = typeInventoryRepository.findByRegistrationTypeIdForUpdate(projection.registrationTypeId())
                     .orElseGet(RegistrationTypeInventory::new);
             boolean newInventory = inventory.getRegistrationTypeId() == null;
             inventory.setRegistrationTypeId(projection.registrationTypeId());

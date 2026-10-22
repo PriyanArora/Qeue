@@ -36,6 +36,8 @@ export function EventRegisterPage() {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState<{ registrationId: string } | null>(null);
+  // One key per form mount, so a retried submit replays the same registration (CAP-8).
+  const [registrationKey] = useState(idempotencyKey);
 
   if (loading) return <LoadingBlock label="Loading registration…" />;
   if (error || !event)
@@ -78,7 +80,7 @@ export function EventRegisterPage() {
         .map((q) => ({ questionId: q.id, answerText: answers[q.id].trim() }));
 
       const reg = await registrationsApi.register(eventId, {
-        idempotencyKey: idempotencyKey(),
+        idempotencyKey: registrationKey,
         registrationTypeId: typeId || null,
         answers: answerList,
       });

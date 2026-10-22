@@ -68,7 +68,12 @@ paths:
         - $ref: "#/components/parameters/RegistrationId"
       responses:
         "200":
-          description: Fresh ticket code.
+          description: The registration's ticket code, the same on every call.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
           content:
             application/json:
               schema:
@@ -161,7 +166,7 @@ paths:
             examples:
               ticket:
                 value:
-                  ticketCode: ABCD-1234
+                  ticketCode: K7QM2XWJ4RT5HN3B
       responses:
         "200":
           description: Check-in result.
@@ -301,6 +306,7 @@ components:
           nullable: true
         answers:
           type: array
+          maxItems: 50
           items:
             $ref: "#/components/schemas/RegistrationAnswer"
     RegistrationAnswer:
@@ -389,7 +395,7 @@ components:
           type: string
     CheckInResponse:
       type: object
-      required: [status, registrationId, attendeeEmail, checkedInAt]
+      required: [status, registrationId, attendeeEmail, checkedInAt, firstCheckIn]
       properties:
         status:
           type: string
@@ -403,6 +409,9 @@ components:
         checkedInAt:
           type: string
           format: date-time
+        firstCheckIn:
+          type: boolean
+          description: True for the scan that checked the attendee in, false for a repeat scan.
     Analytics:
       type: object
       required: [capacity, confirmedRegistrations, cancelledRegistrations, availableSeats, checkIns, noShows, registrationTypeBreakdown]
@@ -451,6 +460,8 @@ components:
           nullable: true
         ratingValue:
           type: integer
+          minimum: 1
+          maximum: 5
           nullable: true
     SurveySubmission:
       type: object

@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -21,6 +22,7 @@ public class IdentityService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final TokenService tokenService;
+    private final String dummyPasswordHash;
 
     public IdentityService(UserRepository userRepository,
                            PasswordEncoder passwordEncoder,
@@ -28,6 +30,7 @@ public class IdentityService {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.tokenService = tokenService;
+        this.dummyPasswordHash = passwordEncoder.encode("dummy-password-for-unknown-emails");
     }
 
     @Transactional
@@ -52,12 +55,14 @@ public class IdentityService {
     @Transactional(readOnly = true)
     public AuthResponseDTO login(LoginRequestDTO request) {
         String email = normalizeEmail(request.email());
-        User user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new UnauthorizedException("Invalid email or password"));
-        if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
+        Optional<User> user = userRepository.findByEmail(email);
+        // Unknown emails still run BCrypt so response time does not reveal which emails exist.
+        String passwordHash = user.map(User::getPasswordHash).orElse(dummyPasswordHash);
+        boolean passwordMatches = passwordEncoder.matches(request.password(), passwordHash);
+        if (user.isEmpty() || !passwordMatches) {
             throw new UnauthorizedException("Invalid email or password");
         }
-        return toAuthResponse(user);
+        return toAuthResponse(user.get());
     }
 
     @Transactional(readOnly = true)

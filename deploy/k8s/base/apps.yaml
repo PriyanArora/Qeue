@@ -185,6 +185,11 @@ spec:
                 secretKeyRef:
                   name: qeue-secret
                   key: REGISTRATION_DB_PASSWORD
+            - name: REGISTRATION_TICKET_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: qeue-secret
+                  key: REGISTRATION_TICKET_SECRET
             - name: RABBITMQ_PASSWORD
               valueFrom:
                 secretKeyRef:

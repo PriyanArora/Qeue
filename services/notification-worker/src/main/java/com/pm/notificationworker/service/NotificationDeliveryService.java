@@ -73,8 +73,6 @@ public class NotificationDeliveryService {
             case REGISTRATION_CANCELLED -> "Registration cancelled: {{eventTitle}}";
             case CHECK_IN_CONFIRMATION -> "Checked in: {{eventTitle}}";
             case EVENT_CANCELLED -> "Event cancelled: {{eventTitle}}";
-            case EVENT_REMINDER -> "Reminder: {{eventTitle}}";
-            case SURVEY_REQUEST -> "Survey: {{eventTitle}}";
         };
     }
 
@@ -84,8 +82,6 @@ public class NotificationDeliveryService {
             case REGISTRATION_CANCELLED -> "Your registration for {{eventTitle}} was cancelled.";
             case CHECK_IN_CONFIRMATION -> "You are checked in for {{eventTitle}}.";
             case EVENT_CANCELLED -> "{{eventTitle}} was cancelled.";
-            case EVENT_REMINDER -> "{{eventTitle}} starts at {{startsAt}}.";
-            case SURVEY_REQUEST -> "Please submit feedback for {{eventTitle}}.";
         };
     }
 

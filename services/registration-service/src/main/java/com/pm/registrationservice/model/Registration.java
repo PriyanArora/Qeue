@@ -1,10 +1,13 @@
 package com.pm.registrationservice.model;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.DynamicUpdate;
 
 import java.time.Instant;
 import java.util.UUID;
 
+// Writes only changed columns, so the boot-time hash recompute cannot overwrite a concurrent cancel.
+@DynamicUpdate
 @Entity
 @Table(name = "registrations")
 public class Registration {

@@ -6,6 +6,7 @@ import com.pm.registrationservice.exception.ForbiddenException;
 import com.pm.registrationservice.model.RegistrationOutboxMessage;
 import com.pm.registrationservice.service.RegistrationService;
 import jakarta.validation.Valid;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -62,11 +63,13 @@ public class RegistrationController {
     }
 
     @GetMapping("/me/registrations/{registrationId}/ticket")
-    public TicketResponseDTO issueTicket(@PathVariable UUID registrationId,
-                                         @RequestHeader(name = "X-User-Id", required = false) String userId,
-                                         @RequestHeader(name = "X-User-Role", required = false) String role) {
+    public ResponseEntity<TicketResponseDTO> getTicket(@PathVariable UUID registrationId,
+                                                       @RequestHeader(name = "X-User-Id", required = false) String userId,
+                                                       @RequestHeader(name = "X-User-Role", required = false) String role) {
         requireAttendee(role);
-        return registrationService.issueTicket(registrationId, requireUserId(userId));
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(registrationService.getTicket(registrationId, requireUserId(userId)));
     }
 
     @GetMapping("/organizer/events/{eventId}/registrations")

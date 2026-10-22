@@ -19,6 +19,9 @@ public class EventOutboxMessage {
     @Column(nullable = false, length = 80)
     private String eventType;
 
+    @Column(nullable = false, length = 120)
+    private String routingKey;
+
     @Column(nullable = false, columnDefinition = "TEXT")
     private String payloadJson;
 
@@ -53,6 +56,14 @@ public class EventOutboxMessage {
 
     public void setEventType(String eventType) {
         this.eventType = eventType;
+    }
+
+    public String getRoutingKey() {
+        return routingKey;
+    }
+
+    public void setRoutingKey(String routingKey) {
+        this.routingKey = routingKey;
     }
 
     public String getPayloadJson() {

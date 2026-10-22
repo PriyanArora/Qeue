@@ -217,6 +217,7 @@ export interface CheckInResponse {
   registrationId: string;
   attendeeEmail: string;
   checkedInAt: string;
+  firstCheckIn: boolean;
 }
 
 export interface RegistrationTypeBreakdown {

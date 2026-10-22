@@ -1,5 +1,6 @@
 package com.pm.registrationservice.dto;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
@@ -13,6 +14,8 @@ public record RegistrationRequestDTO(
 
         UUID registrationTypeId,
 
+        @Valid
+        @Size(max = 50, message = "At most 50 answers are allowed")
         List<RegistrationAnswerDTO> answers
 ) {
 }

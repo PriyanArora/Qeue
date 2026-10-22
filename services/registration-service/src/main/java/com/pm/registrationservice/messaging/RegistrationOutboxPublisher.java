@@ -8,16 +8,20 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.AmqpException;
 import org.springframework.amqp.core.MessageProperties;
+import org.springframework.amqp.rabbit.connection.CorrelationData;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 @Component
 public class RegistrationOutboxPublisher {
     private static final Logger log = LoggerFactory.getLogger(RegistrationOutboxPublisher.class);
+    private static final long CONFIRM_TIMEOUT_SECONDS = 5;
 
     private final RegistrationOutboxRepository outboxRepository;
     private final RabbitTemplate rabbitTemplate;
@@ -38,44 +42,26 @@ public class RegistrationOutboxPublisher {
         }
     }
 
-    @Transactional
+    // ponytail: single replica (OUT-8); add FOR UPDATE SKIP LOCKED row claiming before running more.
     public int publishPending() {
         int publishedCount = 0;
-        for (RegistrationOutboxMessage message : outboxRepository.findByStatusOrderByCreatedAtAsc(OutboxStatus.PENDING)) {
+        for (RegistrationOutboxMessage message : outboxRepository.findTop100ByStatusOrderByCreatedAtAsc(OutboxStatus.PENDING)) {
             if (!publishOne(message)) {
-                // Broker is unreachable; later messages will fail too. Stop and
-                // retry the whole batch on the next scheduled run, preserving order.
+                // Leave the rest PENDING and retry next run, so order is kept (OUT-6).
                 break;
             }
-            if (message.getStatus() == OutboxStatus.PUBLISHED) {
-                publishedCount++;
-            }
+            publishedCount++;
         }
         return publishedCount;
     }
 
     private boolean publishOne(RegistrationOutboxMessage message) {
-        String routingKey;
-        try {
-            routingKey = routingKeyFor(message);
-        } catch (IllegalArgumentException ex) {
-            // Permanently unroutable message: mark FAILED so it never blocks the queue.
-            message.setStatus(OutboxStatus.FAILED);
-            outboxRepository.save(message);
-            log.error(
-                    "Unroutable registration outbox message action=publish_outbox messageId={} aggregateId={} eventType={} reason={}",
-                    message.getId(),
-                    message.getAggregateId(),
-                    message.getEventType(),
-                    ex.getMessage()
-            );
-            return true; // continue with the rest of the batch
-        }
-
+        CorrelationData correlation = new CorrelationData(message.getId().toString());
+        String failure;
         try {
             rabbitTemplate.convertAndSend(
                     properties.getExchange(),
-                    routingKey,
+                    message.getRoutingKey(),
                     message.getPayloadJson(),
                     rabbitMessage -> {
                         MessageProperties messageProperties = rabbitMessage.getMessageProperties();
@@ -84,32 +70,34 @@ public class RegistrationOutboxPublisher {
                         messageProperties.setHeader("eventType", message.getEventType());
                         messageProperties.setHeader("aggregateId", message.getAggregateId().toString());
                         return rabbitMessage;
-                    }
+                    },
+                    correlation
             );
-            message.setStatus(OutboxStatus.PUBLISHED);
-            message.setPublishedAt(Instant.now());
-            outboxRepository.save(message);
-            return true;
-        } catch (AmqpException ex) {
-            // Transient broker failure: leave PENDING so the next run retries it
-            // instead of silently dropping the event.
-            log.warn(
-                    "Failed to publish registration outbox message, will retry action=publish_outbox messageId={} aggregateId={} eventType={} reason={}",
-                    message.getId(),
-                    message.getAggregateId(),
-                    message.getEventType(),
-                    ex.getMessage()
-            );
-            return false;
+            CorrelationData.Confirm confirm = correlation.getFuture().get(CONFIRM_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+            // Spring sets the returned message before completing the confirm, so this check is not racy.
+            if (correlation.getReturned() != null) {
+                failure = "returned: " + correlation.getReturned().getReplyText();
+            } else if (!confirm.ack()) {
+                failure = "nack: " + confirm.reason();
+            } else {
+                message.setStatus(OutboxStatus.PUBLISHED);
+                message.setPublishedAt(Instant.now());
+                outboxRepository.save(message);
+                return true;
+            }
+        } catch (AmqpException | ExecutionException | TimeoutException ex) {
+            failure = ex.toString();
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            failure = "interrupted";
         }
-    }
-
-    private String routingKeyFor(RegistrationOutboxMessage message) {
-        return switch (message.getEventType()) {
-            case "RegistrationConfirmed" -> properties.getRegistrationConfirmedRoutingKey();
-            case "RegistrationCancelled" -> properties.getRegistrationCancelledRoutingKey();
-            case "CheckInCompleted" -> properties.getCheckInCompletedRoutingKey();
-            default -> throw new IllegalArgumentException("Unsupported registration outbox type " + message.getEventType());
-        };
+        log.warn(
+                "Registration outbox message not confirmed, will retry action=publish_outbox messageId={} aggregateId={} eventType={} reason={}",
+                message.getId(),
+                message.getAggregateId(),
+                message.getEventType(),
+                failure
+        );
+        return false;
     }
 }

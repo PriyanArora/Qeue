@@ -6,12 +6,19 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import tools.jackson.databind.ObjectMapper;
 
 import java.util.Map;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -30,6 +37,9 @@ class IdentityControllerIntegrationTests {
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    @MockitoSpyBean
+    private PasswordEncoder passwordEncoder;
 
     @Test
     void registersUserAndReturnsToken() throws Exception {
@@ -84,6 +94,47 @@ class IdentityControllerIntegrationTests {
                         .content(loginRequest(randomEmail("missing"), "WrongPassword1!")))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.message").value("Invalid email or password"));
+    }
+
+    @Test
+    void rejectsPasswordLongerThanBcryptLimit() throws Exception {
+        String request = objectMapper.writeValueAsString(Map.of(
+                "email", randomEmail("long-password"),
+                "password", "a".repeat(73),
+                "displayName", "Long Password User",
+                "role", "ATTENDEE"
+        ));
+
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(request))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fields.password").value("Password must be between 8 and 72 characters"));
+    }
+
+    @Test
+    void unknownEmailGetsSameResponseAsWrongPasswordAndStillRunsBcrypt() throws Exception {
+        String email = randomEmail("known");
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(registerRequest(email, "Known User", "ATTENDEE")))
+                .andExpect(status().isCreated());
+
+        String wrongPasswordBody = mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(loginRequest(email, "WrongPassword1!")))
+                .andExpect(status().isUnauthorized())
+                .andReturn().getResponse().getContentAsString();
+        String unknownEmailBody = mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(loginRequest(randomEmail("unknown"), "WrongPassword1!")))
+                .andExpect(status().isUnauthorized())
+                .andReturn().getResponse().getContentAsString();
+
+        assertThat(objectMapper.readTree(unknownEmailBody).get("message"))
+                .isEqualTo(objectMapper.readTree(wrongPasswordBody).get("message"));
+        // One BCrypt check per login: the wrong password and the unknown email.
+        verify(passwordEncoder, times(2)).matches(any(), anyString());
     }
 
     @Test

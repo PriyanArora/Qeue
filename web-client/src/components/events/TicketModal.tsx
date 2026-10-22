@@ -5,7 +5,7 @@ import type { Registration, Ticket } from '../../lib/types';
 import { formatDateTime } from '../../lib/format';
 import { Modal } from '../ui/Modal';
 
-/** Issues and displays a fresh ticket code for a confirmed registration. */
+/** Shows the ticket code of a confirmed registration; the code is the same on every view. */
 export function TicketModal({
   registration,
   open,
@@ -28,7 +28,7 @@ export function TicketModal({
       .ticket(registration.registrationId)
       .then((t) => !cancelled && setTicket(t))
       .catch((err) =>
-        !cancelled && setError(err instanceof ApiError ? err.message : 'Could not issue ticket.'),
+        !cancelled && setError(err instanceof ApiError ? err.message : 'Could not load ticket.'),
       );
     return () => {
       cancelled = true;
@@ -46,7 +46,7 @@ export function TicketModal({
     <Modal open={open} onClose={onClose} title="Your ticket" description={registration?.eventTitle}>
       {!ticket && !error && (
         <div className="flex items-center justify-center gap-2 py-12 font-mono text-[13px] text-zinc-400">
-          <Loader2 className="h-5 w-5 animate-spin" /> Issuing ticket…
+          <Loader2 className="h-5 w-5 animate-spin" /> Loading ticket…
         </div>
       )}
       {error && <p className="py-8 text-center text-sm text-red-700">{error}</p>}
@@ -77,7 +77,6 @@ export function TicketModal({
                 {copied ? <Check className="h-4 w-4 text-emerald-700" /> : <Copy className="h-4 w-4" />}
               </button>
             </div>
-            <FakeBarcode seed={ticket.ticketCode} />
             <p className="mt-4 text-center font-mono text-[11px] text-zinc-400">
               Issued {formatDateTime(ticket.issuedAt)} · Present this code at check-in
             </p>
@@ -85,21 +84,5 @@ export function TicketModal({
         </div>
       )}
     </Modal>
-  );
-}
-
-/** Deterministic decorative barcode derived from the ticket code. */
-function FakeBarcode({ seed }: { seed: string }) {
-  const bars: number[] = [];
-  for (let i = 0; i < 48; i++) {
-    const c = seed.charCodeAt(i % seed.length);
-    bars.push(((c >> i % 5) & 3) + 1);
-  }
-  return (
-    <div className="mt-5 flex h-12 items-end justify-center gap-[2px]" aria-hidden>
-      {bars.map((w, i) => (
-        <span key={i} className="bg-ink" style={{ width: w, height: `${60 + ((w * 13) % 40)}%` }} />
-      ))}
-    </div>
   );
 }
