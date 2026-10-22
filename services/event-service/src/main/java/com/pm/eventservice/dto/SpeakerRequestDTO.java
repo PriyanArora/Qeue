@@ -1,6 +1,7 @@
 package com.pm.eventservice.dto;
 
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
 public record SpeakerRequestDTO(
@@ -21,6 +22,7 @@ public record SpeakerRequestDTO(
         String bio,
 
         @Size(max = 500, message = "Photo URL cannot exceed 500 characters")
+        @Pattern(regexp = "(https://\\S+)?", message = "Photo URL must start with https://")
         String photoUrl
 ) {
 }

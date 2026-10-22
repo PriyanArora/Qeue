@@ -129,14 +129,13 @@ Content-Type: application/json
 GET {{baseUrl}}/api/organizer/events/{{eventId}}/analytics
 Authorization: Bearer {{organizerToken}}
 
-### Create active survey
+### Create survey (takes answers at once)
 POST {{baseUrl}}/api/organizer/events/{{eventId}}/surveys
 Authorization: Bearer {{organizerToken}}
 Content-Type: application/json
 
 {
   "title": "Post-event feedback",
-  "status": "ACTIVE",
   "questions": [
     {
       "questionText": "How was the event?",

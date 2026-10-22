@@ -1,6 +1,5 @@
 package com.pm.eventservice.dto;
 
-import com.pm.eventservice.model.SurveyStatus;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -13,9 +12,8 @@ public record SurveyRequestDTO(
         @Size(max = 160, message = "Title cannot exceed 160 characters")
         String title,
 
-        @NotNull(message = "Status is required")
-        SurveyStatus status,
-
+        @NotNull(message = "Questions are required")
+        @Size(max = 50, message = "A survey cannot have more than 50 questions")
         @Valid
         List<SurveyQuestionRequestDTO> questions
 ) {

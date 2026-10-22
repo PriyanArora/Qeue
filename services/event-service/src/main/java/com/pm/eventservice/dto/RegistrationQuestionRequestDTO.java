@@ -14,7 +14,8 @@ public record RegistrationQuestionRequestDTO(
         @NotNull(message = "Question type is required")
         QuestionType questionType,
 
-        boolean required,
+        @NotNull(message = "Required flag is required")
+        Boolean required,
 
         @NotNull(message = "Sort order is required")
         @Min(value = 0, message = "Sort order cannot be negative")

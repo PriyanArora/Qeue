@@ -5,9 +5,11 @@ import com.pm.registrationservice.model.EventInventory;
 import com.pm.registrationservice.model.EventStatus;
 import com.pm.registrationservice.model.RegistrationQuestionInventory;
 import com.pm.registrationservice.model.RegistrationTypeInventory;
+import com.pm.registrationservice.model.SurveyQuestionInventory;
 import com.pm.registrationservice.repository.EventInventoryRepository;
 import com.pm.registrationservice.repository.RegistrationQuestionInventoryRepository;
 import com.pm.registrationservice.repository.RegistrationTypeInventoryRepository;
+import com.pm.registrationservice.repository.SurveyQuestionInventoryRepository;
 import com.pm.registrationservice.service.RegistrationService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -24,17 +26,20 @@ public class EventInventoryConsumer {
     private final EventInventoryRepository inventoryRepository;
     private final RegistrationTypeInventoryRepository typeInventoryRepository;
     private final RegistrationQuestionInventoryRepository questionInventoryRepository;
+    private final SurveyQuestionInventoryRepository surveyQuestionInventoryRepository;
     private final RegistrationService registrationService;
     private final ObjectMapper objectMapper;
 
     public EventInventoryConsumer(EventInventoryRepository inventoryRepository,
                                   RegistrationTypeInventoryRepository typeInventoryRepository,
                                   RegistrationQuestionInventoryRepository questionInventoryRepository,
+                                  SurveyQuestionInventoryRepository surveyQuestionInventoryRepository,
                                   RegistrationService registrationService,
                                   ObjectMapper objectMapper) {
         this.inventoryRepository = inventoryRepository;
         this.typeInventoryRepository = typeInventoryRepository;
         this.questionInventoryRepository = questionInventoryRepository;
+        this.surveyQuestionInventoryRepository = surveyQuestionInventoryRepository;
         this.registrationService = registrationService;
         this.objectMapper = objectMapper;
     }
@@ -114,6 +119,7 @@ public class EventInventoryConsumer {
         // SurveyPublished leaves the outbox after EventPublished, so a missing row is a real fault: retry, then dead-letter.
         EventInventory inventory = inventoryRepository.findByEventIdForUpdate(message.eventId())
                 .orElseThrow(() -> new IllegalStateException("No event inventory for SurveyPublished eventId=" + message.eventId()));
+        upsertSurveyQuestions(message);
         inventory.setActiveSurveyId(message.surveyId());
         log.info("Projected event inventory action=survey_published eventId={} surveyId={}", message.eventId(), message.surveyId());
     }
@@ -173,6 +179,20 @@ public class EventInventoryConsumer {
             }
             questionInventoryRepository.save(new RegistrationQuestionInventory(
                     question.questionId(), message.eventId(), question.required()));
+        }
+    }
+
+    // A survey cannot be edited after creation, so a replay carries the same questions and an upsert is enough.
+    private void upsertSurveyQuestions(EventInventoryMessage message) {
+        if (message.questions() == null) {
+            throw new IllegalArgumentException("SurveyPublished message requires questions");
+        }
+        for (EventInventoryMessage.SurveyQuestionProjection question : message.questions()) {
+            if (question.questionId() == null || question.required() == null || question.questionType() == null) {
+                throw new IllegalArgumentException("Survey question requires questionId, required and questionType");
+            }
+            surveyQuestionInventoryRepository.save(new SurveyQuestionInventory(
+                    question.questionId(), message.surveyId(), question.required(), question.questionType()));
         }
     }
 }

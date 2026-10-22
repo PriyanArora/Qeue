@@ -5,8 +5,12 @@ import type {
   EventStatus,
   QuestionType,
   RegistrationStatus,
-  SurveyStatus,
 } from './types';
+
+/** Registration closes when the event starts; registration-service enforces it, this only shows it. */
+export function hasStarted(startsAt: string): boolean {
+  return new Date(startsAt).getTime() <= Date.now();
+}
 
 /** Format an ISO instant in a given IANA timezone (falls back to local). */
 export function formatDateTime(iso: string, timezone?: string): string {
@@ -98,12 +102,6 @@ export const eventStatusMeta: Record<EventStatus, BadgeMeta> = {
   DRAFT: { label: 'Draft', variant: 'outline' },
   PUBLISHED: { label: 'Published', variant: 'default' },
   CANCELLED: { label: 'Cancelled', variant: 'destructive' },
-};
-
-export const surveyStatusMeta: Record<SurveyStatus, BadgeMeta> = {
-  DRAFT: { label: 'Draft', variant: 'outline' },
-  ACTIVE: { label: 'Active', variant: 'default' },
-  CLOSED: { label: 'Closed', variant: 'secondary' },
 };
 
 export const registrationStatusMeta: Record<RegistrationStatus, BadgeMeta> = {

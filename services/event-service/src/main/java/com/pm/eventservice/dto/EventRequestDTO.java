@@ -4,6 +4,7 @@ import jakarta.validation.constraints.Future;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import com.pm.eventservice.model.EventFormat;
 
@@ -26,6 +27,7 @@ public record EventRequestDTO(
         String category,
 
         @Size(max = 500, message = "Banner image URL cannot exceed 500 characters")
+        @Pattern(regexp = "(https://\\S+)?", message = "Banner image URL must start with https://")
         String bannerImageUrl,
 
         @NotBlank(message = "Venue name is required")

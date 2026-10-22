@@ -370,6 +370,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** @description Only a draft whose start time is still in the future can be published (409 otherwise). */
         post: operations["publishEvent"];
         delete?: never;
         options?: never;
@@ -649,8 +650,6 @@ export interface components {
         };
         SurveyRequest: {
             title: string;
-            /** @enum {string} */
-            status: "DRAFT" | "ACTIVE" | "CLOSED";
             questions: components["schemas"]["SurveyQuestionRequest"][];
         };
         SurveyQuestionRequest: {
@@ -666,8 +665,11 @@ export interface components {
             /** Format: uuid */
             eventId: string;
             title: string;
-            /** @enum {string} */
-            status: "DRAFT" | "ACTIVE" | "CLOSED";
+            /**
+             * @description A survey takes answers as soon as it exists; the newest one is the event's active survey.
+             * @enum {string}
+             */
+            status: "ACTIVE";
             questions: components["schemas"]["SurveyQuestion"][];
         };
         SurveyQuestion: components["schemas"]["SurveyQuestionRequest"] & {
@@ -797,7 +799,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["ProblemDetail"];
             };
         };
-        /** @description Conflict, for example the event is no longer a draft. */
+        /** @description Conflict, for example the event is no longer a draft, is cancelled, or has already started. */
         Conflict: {
             headers: {
                 [name: string]: unknown;
@@ -860,7 +862,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Published events. */
+            /** @description Published events that have not ended yet, soonest first. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -1265,6 +1267,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     updateSpeaker: {
@@ -1283,6 +1286,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     deleteSpeaker: {
@@ -1306,6 +1310,7 @@ export interface operations {
             };
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     listOrganizerSessions: {
@@ -1339,6 +1344,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     updateSession: {
@@ -1357,6 +1363,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     deleteSession: {
@@ -1380,6 +1387,7 @@ export interface operations {
             };
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
     listSurveys: {
@@ -1429,6 +1437,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
         };
     };
 }
@@ -1814,6 +1823,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            /** @description Event not published, registration closed (the event has started), sold out, already registered, type unavailable or sold out, or idempotency key used on another event. */
             409: components["responses"]["Conflict"];
             503: components["responses"]["ServiceUnavailable"];
         };

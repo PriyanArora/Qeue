@@ -33,7 +33,6 @@ export type Session = EventSchemas['Session'];
 export type SurveyRequest = EventSchemas['SurveyRequest'];
 export type SurveyQuestionRequest = EventSchemas['SurveyQuestionRequest'];
 export type Survey = EventSchemas['Survey'];
-export type SurveyStatus = Survey['status'];
 
 // ----- Registrations / tickets / check-in / analytics / survey answers -----
 

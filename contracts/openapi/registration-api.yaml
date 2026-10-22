@@ -37,6 +37,7 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+          description: Event not published, registration closed (the event has started), sold out, already registered, type unavailable or sold out, or idempotency key used on another event.
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
   /api/registrations/{registrationId}:
@@ -476,6 +477,7 @@ components:
       properties:
         answers:
           type: array
+          maxItems: 50
           items:
             $ref: "#/components/schemas/SurveyAnswer"
     SurveyAnswer:

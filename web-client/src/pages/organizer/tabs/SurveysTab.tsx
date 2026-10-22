@@ -3,12 +3,11 @@ import { Plus, Trash2, MessageSquareText, BarChart3, Star } from 'lucide-react';
 import { toast } from 'sonner';
 import { organizerApi, ApiError } from '../../../lib/api';
 import { useApi } from '../../../hooks/useApi';
-import type { QuestionType, Survey, SurveyQuestionRequest, SurveyStatus } from '../../../lib/types';
-import { formatDateTime, isKeyOf, questionTypeLabel, surveyStatusMeta } from '../../../lib/format';
+import type { QuestionType, Survey, SurveyQuestionRequest } from '../../../lib/types';
+import { formatDateTime, isKeyOf, questionTypeLabel } from '../../../lib/format';
 import { useEventContext } from '../EventManageLayout';
 import { PageLoading } from '../../../components/layout/Page';
 import { Alert, AlertAction, AlertTitle } from '@/components/ui/alert';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -28,7 +27,6 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Spinner } from '@/components/ui/spinner';
 
 const QUESTION_TYPES: QuestionType[] = ['TEXT', 'LONG_TEXT', 'YES_NO', 'RATING_1_TO_5'];
-const SURVEY_STATUSES: SurveyStatus[] = ['DRAFT', 'ACTIVE', 'CLOSED'];
 const RATING_MAX = 5;
 
 export function SurveysTab() {
@@ -45,7 +43,7 @@ export function SurveysTab() {
         <div>
           <h2 className="text-lg font-semibold tracking-tight">Surveys</h2>
           <p className="text-sm text-muted-foreground">
-            Collect post-event feedback. Only one survey should be ACTIVE at a time for the public page.
+            Collect post-event feedback. The newest survey is the one attendees answer.
           </p>
         </div>
         <Button size="sm" onClick={() => setCreating(true)}>
@@ -79,10 +77,7 @@ export function SurveysTab() {
           {surveys.map((s) => (
             <Item key={s.id} variant="outline">
               <ItemContent>
-                <ItemTitle>
-                  {s.title}
-                  <Badge variant={surveyStatusMeta[s.status].variant}>{surveyStatusMeta[s.status].label}</Badge>
-                </ItemTitle>
+                <ItemTitle>{s.title}</ItemTitle>
                 <ItemDescription>{s.questions.length} question(s)</ItemDescription>
               </ItemContent>
               <ItemActions>
@@ -116,7 +111,6 @@ function CreateSurveyDialog({
   onSaved: () => void;
 }) {
   const [title, setTitle] = useState('');
-  const [status, setStatus] = useState<SurveyStatus>('DRAFT');
   const [questions, setQuestions] = useState<SurveyQuestionRequest[]>([
     { questionText: '', questionType: 'RATING_1_TO_5', required: true, sortOrder: 0 },
   ]);
@@ -137,7 +131,6 @@ function CreateSurveyDialog({
     try {
       await organizerApi.createSurvey(eventId, {
         title: title.trim(),
-        status,
         questions: cleaned.map((q, i) => ({ ...q, questionText: q.questionText.trim(), sortOrder: i })),
       });
       toast.success('Survey created.');
@@ -159,31 +152,16 @@ function CreateSurveyDialog({
         </DialogHeader>
 
         <FieldGroup>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-[1fr_180px]">
-            <Field>
-              <FieldLabel htmlFor="survey-title">Survey title</FieldLabel>
-              <Input
-                id="survey-title"
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="Post-event feedback"
-                required
-              />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="survey-status">Status</FieldLabel>
-              <NativeSelect
-                id="survey-status"
-                className="w-full"
-                value={status}
-                onChange={(e) => isKeyOf(surveyStatusMeta, e.target.value) && setStatus(e.target.value)}
-              >
-                {SURVEY_STATUSES.map((s) => (
-                  <NativeSelectOption key={s} value={s}>{surveyStatusMeta[s].label}</NativeSelectOption>
-                ))}
-              </NativeSelect>
-            </Field>
-          </div>
+          <Field>
+            <FieldLabel htmlFor="survey-title">Survey title</FieldLabel>
+            <Input
+              id="survey-title"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="Post-event feedback"
+              required
+            />
+          </Field>
 
           <div className="space-y-3">
             <div className="flex items-center justify-between">

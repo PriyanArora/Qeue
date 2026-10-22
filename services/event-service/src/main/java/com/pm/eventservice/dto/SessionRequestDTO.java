@@ -39,6 +39,7 @@ public record SessionRequestDTO(
         @NotNull(message = "Status is required")
         SessionStatus status,
 
-        List<UUID> speakerIds
+        @Size(max = 50, message = "A session cannot have more than 50 speakers")
+        List<@NotNull(message = "Speaker id cannot be null") UUID> speakerIds
 ) {
 }

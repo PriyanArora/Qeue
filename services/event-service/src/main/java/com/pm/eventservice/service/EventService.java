@@ -61,7 +61,7 @@ public class EventService {
 
     @Transactional(readOnly = true)
     public List<EventSummaryResponseDTO> listPublishedEvents() {
-        return eventRepository.findByStatusOrderByStartsAtAsc(EventStatus.PUBLISHED)
+        return eventRepository.findByStatusAndEndsAtAfterOrderByStartsAtAsc(EventStatus.PUBLISHED, Instant.now())
                 .stream()
                 .map(EventMapper::toSummary)
                 .toList();
@@ -112,9 +112,8 @@ public class EventService {
         if (event.getStatus() != EventStatus.DRAFT) {
             throw new ResponseStatusException(CONFLICT, "Only draft events can be published");
         }
-        validateEventRequest(event.getStartsAt(), event.getEndsAt(), event.getTimezone());
-        if (event.getCapacity() == null || event.getCapacity() < 1) {
-            throw new ResponseStatusException(CONFLICT, "Event capacity must be at least 1 before publishing");
+        if (!event.getStartsAt().isAfter(Instant.now())) {
+            throw new ResponseStatusException(CONFLICT, "Events that have already started cannot be published");
         }
         event.setStatus(EventStatus.PUBLISHED);
         createOutboxMessage(event, "EventPublished", EVENT_PUBLISHED_ROUTING_KEY);
@@ -126,7 +125,7 @@ public class EventService {
 
     @Transactional
     public EventDetailResponseDTO cancel(UUID organizerId, UUID eventId) {
-        Event event = findOwnedEvent(organizerId, eventId);
+        Event event = lockOwnedEvent(organizerId, eventId);
         EventStatus previousStatus = event.getStatus();
         if (previousStatus == EventStatus.CANCELLED) {
             return EventMapper.toDetail(event);
@@ -231,7 +230,7 @@ public class EventService {
 
     @Transactional
     public SpeakerResponseDTO createSpeaker(UUID organizerId, UUID eventId, SpeakerRequestDTO request) {
-        findOwnedEvent(organizerId, eventId);
+        findWritableOwnedEvent(organizerId, eventId);
         Speaker speaker = new Speaker();
         speaker.setEventId(eventId);
         applySpeakerRequest(speaker, request);
@@ -240,7 +239,7 @@ public class EventService {
 
     @Transactional
     public SpeakerResponseDTO updateSpeaker(UUID organizerId, UUID eventId, UUID speakerId, SpeakerRequestDTO request) {
-        findOwnedEvent(organizerId, eventId);
+        findWritableOwnedEvent(organizerId, eventId);
         Speaker speaker = findSpeaker(eventId, speakerId);
         applySpeakerRequest(speaker, request);
         return toSpeakerResponse(speaker);
@@ -248,7 +247,7 @@ public class EventService {
 
     @Transactional
     public void deleteSpeaker(UUID organizerId, UUID eventId, UUID speakerId) {
-        findOwnedEvent(organizerId, eventId);
+        findWritableOwnedEvent(organizerId, eventId);
         Speaker speaker = findSpeaker(eventId, speakerId);
         sessionSpeakerRepository.deleteBySpeakerId(speaker.getId());
         speakerRepository.delete(speaker);
@@ -268,7 +267,7 @@ public class EventService {
 
     @Transactional
     public SessionResponseDTO createSession(UUID organizerId, UUID eventId, SessionRequestDTO request) {
-        Event event = findOwnedEvent(organizerId, eventId);
+        Event event = findWritableOwnedEvent(organizerId, eventId);
         validateSessionRequest(event, request);
         EventSession session = new EventSession();
         session.setEventId(eventId);
@@ -280,7 +279,7 @@ public class EventService {
 
     @Transactional
     public SessionResponseDTO updateSession(UUID organizerId, UUID eventId, UUID sessionId, SessionRequestDTO request) {
-        Event event = findOwnedEvent(organizerId, eventId);
+        Event event = findWritableOwnedEvent(organizerId, eventId);
         validateSessionRequest(event, request);
         EventSession session = findSession(eventId, sessionId);
         applySessionRequest(session, request);
@@ -290,7 +289,7 @@ public class EventService {
 
     @Transactional
     public void deleteSession(UUID organizerId, UUID eventId, UUID sessionId) {
-        findOwnedEvent(organizerId, eventId);
+        findWritableOwnedEvent(organizerId, eventId);
         EventSession session = findSession(eventId, sessionId);
         sessionSpeakerRepository.deleteBySessionId(session.getId());
         sessionRepository.delete(session);
@@ -312,15 +311,15 @@ public class EventService {
 
     @Transactional
     public SurveyResponseDTO createSurvey(UUID organizerId, UUID eventId, SurveyRequestDTO request) {
-        Event event = lockOwnedEvent(organizerId, eventId);
+        Event event = findWritableOwnedEvent(organizerId, eventId);
         Survey survey = new Survey();
         survey.setEventId(eventId);
         survey.setTitle(request.title());
-        survey.setStatus(request.status());
+        survey.setStatus(SurveyStatus.ACTIVE);
         Survey saved = surveyRepository.save(survey);
         saveSurveyQuestions(saved.getId(), request.questions());
-        // A draft's active survey is announced on publish instead.
-        if (event.getStatus() == EventStatus.PUBLISHED && saved.getStatus() == SurveyStatus.ACTIVE) {
+        // A draft's survey is announced on publish instead.
+        if (event.getStatus() == EventStatus.PUBLISHED) {
             createSurveyPublishedMessage(saved);
         }
         return toSurveyResponse(saved);
@@ -356,6 +355,15 @@ public class EventService {
         Event event = lockOwnedEvent(organizerId, eventId);
         if (event.getStatus() != EventStatus.DRAFT) {
             throw new ResponseStatusException(CONFLICT, "This event setup can only be changed while the event is a draft");
+        }
+        return event;
+    }
+
+    // Locked so a concurrent cancel cannot slip in between this check and the write.
+    private Event findWritableOwnedEvent(UUID organizerId, UUID eventId) {
+        Event event = lockOwnedEvent(organizerId, eventId);
+        if (event.getStatus() == EventStatus.CANCELLED) {
+            throw new ResponseStatusException(CONFLICT, "Cancelled events cannot be changed");
         }
         return event;
     }
@@ -404,9 +412,6 @@ public class EventService {
     }
 
     private void validateEventRequest(Instant startsAt, Instant endsAt, String timezone) {
-        if (startsAt == null || endsAt == null) {
-            throw new ResponseStatusException(BAD_REQUEST, "Start and end times are required");
-        }
         if (!endsAt.isAfter(startsAt)) {
             throw new ResponseStatusException(BAD_REQUEST, "End time must be after start time");
         }
@@ -482,9 +487,6 @@ public class EventService {
     }
 
     private void saveSurveyQuestions(UUID surveyId, List<SurveyQuestionRequestDTO> requests) {
-        if (requests == null) {
-            return;
-        }
         for (SurveyQuestionRequestDTO request : requests) {
             SurveyQuestion question = new SurveyQuestion();
             question.setSurveyId(surveyId);
@@ -606,6 +608,13 @@ public class EventService {
         payload.put("eventType", "SurveyPublished");
         payload.put("eventId", survey.getEventId());
         payload.put("surveyId", survey.getId());
+        payload.put("questions", surveyQuestionRepository.findBySurveyIdInOrderBySortOrderAsc(List.of(survey.getId())).stream()
+                .map(question -> Map.of(
+                        "questionId", question.getId(),
+                        "required", question.isRequired(),
+                        "questionType", question.getQuestionType().name()
+                ))
+                .toList());
         saveOutboxMessage(survey.getEventId(), "SurveyPublished", SURVEY_PUBLISHED_ROUTING_KEY, payload);
     }
 

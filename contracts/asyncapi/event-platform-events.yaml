@@ -129,7 +129,7 @@ components:
           type: boolean
     SurveyPublishedMessage:
       type: object
-      required: [eventType, eventId, surveyId]
+      required: [eventType, eventId, surveyId, questions]
       properties:
         eventType:
           type: string
@@ -140,6 +140,23 @@ components:
         surveyId:
           type: string
           format: uuid
+        questions:
+          description: The survey's questions. A survey cannot be edited, so this is the full set.
+          type: array
+          items:
+            $ref: "#/components/schemas/SurveyQuestionProjection"
+    SurveyQuestionProjection:
+      type: object
+      required: [questionId, required, questionType]
+      properties:
+        questionId:
+          type: string
+          format: uuid
+        required:
+          type: boolean
+        questionType:
+          type: string
+          enum: [TEXT, LONG_TEXT, YES_NO, RATING_1_TO_5]
     RegistrationTypeProjection:
       type: object
       required: [registrationTypeId, name, capacity, active]

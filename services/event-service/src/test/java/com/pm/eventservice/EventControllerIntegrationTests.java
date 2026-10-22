@@ -6,13 +6,16 @@ import com.pm.eventservice.model.QuestionType;
 import com.pm.eventservice.model.EventOutboxMessage;
 import com.pm.eventservice.model.OutboxStatus;
 import com.pm.eventservice.model.Event;
+import com.pm.eventservice.model.EventStatus;
 import com.pm.eventservice.repository.EventOutboxRepository;
 import com.pm.eventservice.repository.EventRepository;
 import com.pm.eventservice.service.EventService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.amqp.AmqpConnectException;
 import org.springframework.amqp.core.Message;
@@ -36,6 +39,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.net.ConnectException;
 import java.time.Instant;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -43,6 +48,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.stream.Stream;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import static org.hamcrest.Matchers.hasItem;
@@ -57,6 +64,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 class EventControllerIntegrationTests {
     private static final UUID ORGANIZER_ID = UUID.fromString("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1");
+    private static final Map<String, Object> SURVEY_QUESTION = Map.of(
+            "questionText", "How was it?", "questionType", "RATING_1_TO_5", "required", true, "sortOrder", 1);
 
     @Autowired
     private MockMvc mockMvc;
@@ -294,7 +303,6 @@ class EventControllerIntegrationTests {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "title", "Post-event feedback",
-                                "status", "ACTIVE",
                                 "questions", List.of(Map.of(
                                         "questionText", "How was it?",
                                         "questionType", "TEXT",
@@ -575,7 +583,7 @@ class EventControllerIntegrationTests {
     void eventPublishedCarriesActiveQuestionsAndAnnouncesDraftActiveSurveyAfterIt() throws Exception {
         UUID eventId = UUID.fromString(objectMapper.readTree(createDraftEvent("Published Setup " + UUID.randomUUID(), 20)).get("id").asText());
         String questionId = createQuestion(eventId, true);
-        String surveyId = createSurvey(eventId);
+        JsonNode survey = createSurvey(eventId);
 
         publish(eventId);
 
@@ -584,7 +592,10 @@ class EventControllerIntegrationTests {
                 .isEqualTo(objectMapper.readTree("[{\"questionId\":\"" + questionId + "\",\"required\":true}]"));
         EventOutboxMessage surveyPublished = outboxRepository.findByAggregateIdAndEventType(eventId, "SurveyPublished").orElseThrow();
         assertThat(surveyPublished.getRoutingKey()).isEqualTo("survey.published.v1");
-        assertThat(objectMapper.readTree(surveyPublished.getPayloadJson()).get("surveyId").asText()).isEqualTo(surveyId);
+        JsonNode surveyPayload = objectMapper.readTree(surveyPublished.getPayloadJson());
+        assertThat(surveyPayload.get("surveyId").asText()).isEqualTo(survey.get("id").asText());
+        assertThat(surveyPayload.get("questions")).isEqualTo(objectMapper.readTree(
+                "[{\"questionId\":\"" + survey.at("/questions/0/id").asText() + "\",\"required\":true,\"questionType\":\"RATING_1_TO_5\"}]"));
         assertThat(surveyPublished.getCreatedAt()).isAfter(eventPublished.getCreatedAt());
     }
 
@@ -594,11 +605,12 @@ class EventControllerIntegrationTests {
         publish(eventId);
         assertThat(outboxRepository.findByAggregateIdAndEventType(eventId, "SurveyPublished")).isEmpty();
 
-        String surveyId = createSurvey(eventId);
+        String surveyId = createSurvey(eventId).get("id").asText();
 
         EventOutboxMessage row = outboxRepository.findByAggregateIdAndEventType(eventId, "SurveyPublished").orElseThrow();
         assertThat(objectMapper.readTree(row.getPayloadJson()).get("eventId").asText()).isEqualTo(eventId.toString());
         assertThat(objectMapper.readTree(row.getPayloadJson()).get("surveyId").asText()).isEqualTo(surveyId);
+        assertThat(objectMapper.readTree(row.getPayloadJson()).at("/questions/0/questionType").asText()).isEqualTo("RATING_1_TO_5");
     }
 
     @Test
@@ -668,6 +680,149 @@ class EventControllerIntegrationTests {
     }
 
     @Test
+    void eventThatAlreadyStartedCannotBePublished() throws Exception {
+        UUID eventId = UUID.fromString(objectMapper.readTree(createDraftEvent("Started " + UUID.randomUUID(), 20)).get("id").asText());
+        moveEventTimes(eventId, Instant.now().minusSeconds(60), Instant.now().plusSeconds(3600));
+
+        mockMvc.perform(post("/api/organizer/events/{eventId}/publish", eventId)
+                        .headers(organizerHeaders()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("Events that have already started cannot be published"));
+
+        assertThat(eventRepository.findById(eventId).orElseThrow().getStatus()).isEqualTo(EventStatus.DRAFT);
+        assertThat(outboxRepository.findByAggregateIdAndEventType(eventId, "EventPublished")).isEmpty();
+    }
+
+    @Test
+    void publicListHidesEndedEventsButKeepsOnesInProgress() throws Exception {
+        String endedTitle = "Ended " + UUID.randomUUID();
+        String inProgressTitle = "In Progress " + UUID.randomUUID();
+        UUID ended = UUID.fromString(objectMapper.readTree(createDraftEvent(endedTitle, 20)).get("id").asText());
+        UUID inProgress = UUID.fromString(objectMapper.readTree(createDraftEvent(inProgressTitle, 20)).get("id").asText());
+        publish(ended);
+        publish(inProgress);
+
+        moveEventTimes(ended, Instant.now().minusSeconds(7200), Instant.now().minusSeconds(60));
+        moveEventTimes(inProgress, Instant.now().minusSeconds(60), Instant.now().plusSeconds(3600));
+
+        mockMvc.perform(get("/api/events"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].title", not(hasItem(endedTitle))))
+                .andExpect(jsonPath("$[*].title", hasItem(inProgressTitle)));
+    }
+
+    @ParameterizedTest(name = "{0} {1}")
+    @CsvSource({
+            "POST,   /speakers,      speakers",
+            "PUT,    /speakers/{id}, speakers",
+            "DELETE, /speakers/{id}, speakers",
+            "POST,   /sessions,      sessions",
+            "PUT,    /sessions/{id}, sessions",
+            "DELETE, /sessions/{id}, sessions",
+            "POST,   /surveys,       surveys"
+    })
+    void cancelledEventRejectsAgendaAndSurveyWrites(HttpMethod method, String subPath, String resource) throws Exception {
+        String created = createDraftEvent("Cancelled Setup " + UUID.randomUUID(), 20);
+        UUID eventId = UUID.fromString(objectMapper.readTree(created).get("id").asText());
+        mockMvc.perform(post("/api/organizer/events/{eventId}/cancel", eventId)
+                        .headers(organizerHeaders()))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(request(method, "/api/organizer/events/{eventId}" + subPath, eventId, UUID.randomUUID())
+                        .headers(organizerHeaders())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(setupBody(resource, Instant.parse(objectMapper.readTree(created).get("startsAt").asText()))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("Cancelled events cannot be changed"));
+
+        mockMvc.perform(get("/api/organizer/events/{eventId}/" + resource, eventId)
+                        .headers(organizerHeaders()))
+                .andExpect(jsonPath("$.length()").value(0));
+    }
+
+    @Test
+    void sessionWriteWaitsForAnInFlightCancelAndIsThenRejected() throws Exception {
+        String created = createDraftEvent("Racing Cancel " + UUID.randomUUID(), 20);
+        UUID eventId = UUID.fromString(objectMapper.readTree(created).get("id").asText());
+        Instant eventStart = Instant.parse(objectMapper.readTree(created).get("startsAt").asText());
+        CompletableFuture<Integer> sessionWrite = new CompletableFuture<>();
+
+        transactionTemplate.executeWithoutResult(status -> {
+            eventService.cancel(ORGANIZER_ID, eventId);
+            CompletableFuture.runAsync(() -> {
+                try {
+                    sessionWrite.complete(mockMvc.perform(post("/api/organizer/events/{eventId}/sessions", eventId)
+                                    .headers(organizerHeaders())
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content(sessionRequest("Too Late", eventStart)))
+                            .andReturn().getResponse().getStatus());
+                } catch (Throwable failure) {
+                    sessionWrite.completeExceptionally(failure);
+                }
+            });
+            assertThatThrownBy(() -> sessionWrite.get(1, TimeUnit.SECONDS)).isInstanceOf(TimeoutException.class);
+        });
+
+        assertThat(sessionWrite.get(10, TimeUnit.SECONDS)).isEqualTo(409);
+    }
+
+    @Test
+    void cancelDuringPublishWaitsThenCancelsThePublishedEvent() throws Exception {
+        UUID eventId = UUID.fromString(objectMapper.readTree(createDraftEvent("Cancel While Publishing " + UUID.randomUUID(), 20)).get("id").asText());
+        CompletableFuture<Integer> cancelling = new CompletableFuture<>();
+
+        transactionTemplate.executeWithoutResult(status -> {
+            eventService.publish(ORGANIZER_ID, eventId);
+            CompletableFuture.runAsync(() -> {
+                try {
+                    cancelling.complete(mockMvc.perform(post("/api/organizer/events/{eventId}/cancel", eventId)
+                            .headers(organizerHeaders())).andReturn().getResponse().getStatus());
+                } catch (Throwable failure) {
+                    cancelling.completeExceptionally(failure);
+                }
+            });
+            assertThatThrownBy(() -> cancelling.get(1, TimeUnit.SECONDS)).isInstanceOf(TimeoutException.class);
+        });
+
+        assertThat(cancelling.get(10, TimeUnit.SECONDS)).isEqualTo(200);
+        assertThat(rowStatus(eventId, "EventCancelled")).isEqualTo(OutboxStatus.PENDING);
+    }
+
+    @ParameterizedTest(name = "{0} {1}")
+    @MethodSource("invalidSetupFields")
+    void rejectsOversizedListsMissingRequiredFlagsAndNonHttpsUrls(String resource, String field, Object value, String errorField) throws Exception {
+        String created = createDraftEvent("Invalid " + resource + " " + UUID.randomUUID(), 20);
+        String eventId = objectMapper.readTree(created).get("id").asText();
+        Map<String, Object> body = new HashMap<>(objectMapper.readValue(
+                setupBody(resource, Instant.parse(objectMapper.readTree(created).get("startsAt").asText())), Map.class));
+        body.put(field, value);
+
+        mockMvc.perform((resource.isEmpty()
+                        ? put("/api/organizer/events/{eventId}", eventId)
+                        : post("/api/organizer/events/{eventId}/" + resource, eventId))
+                        .headers(organizerHeaders())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(body)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fields['" + errorField + "']").exists());
+    }
+
+    static Stream<Arguments> invalidSetupFields() {
+        Map<String, Object> questionWithoutRequired = new HashMap<>(SURVEY_QUESTION);
+        questionWithoutRequired.remove("required");
+        return Stream.of(
+                Arguments.of("registration-questions", "required", null, "required"),
+                Arguments.of("surveys", "questions", Collections.nCopies(51, SURVEY_QUESTION), "questions"),
+                Arguments.of("surveys", "questions", List.of(questionWithoutRequired), "questions[0].required"),
+                Arguments.of("surveys", "questions", null, "questions"),
+                Arguments.of("sessions", "speakerIds", Stream.generate(UUID::randomUUID).limit(51).toList(), "speakerIds"),
+                Arguments.of("sessions", "speakerIds", Collections.singletonList(null), "speakerIds[0]"),
+                Arguments.of("speakers", "photoUrl", "javascript:alert(1)", "photoUrl"),
+                Arguments.of("", "bannerImageUrl", "http://example.com/banner.png", "bannerImageUrl")
+        );
+    }
+
+    @Test
     void actuatorReportsReadinessAndLiveness() throws Exception {
         mockMvc.perform(get("/actuator/health/readiness"))
                 .andExpect(status().isOk())
@@ -717,6 +872,14 @@ class EventControllerIntegrationTests {
                 .getContentAsString();
     }
 
+    // The API only accepts future times, so tests move an event into the past directly.
+    private void moveEventTimes(UUID eventId, Instant startsAt, Instant endsAt) {
+        Event event = eventRepository.findById(eventId).orElseThrow();
+        event.setStartsAt(startsAt);
+        event.setEndsAt(endsAt);
+        eventRepository.save(event);
+    }
+
     private OutboxStatus rowStatus(UUID aggregateId, String eventType) {
         return outboxRepository.findByAggregateIdAndEventType(aggregateId, eventType).orElseThrow().getStatus();
     }
@@ -731,7 +894,7 @@ class EventControllerIntegrationTests {
             case "speakers" -> objectMapper.writeValueAsString(Map.of(
                     "name", "Changed", "title", "Speaker", "organization", "Testing", "bio", "Test speaker"));
             case "sessions" -> sessionRequest("Changed", eventStart);
-            case "surveys" -> objectMapper.writeValueAsString(Map.of("title", "Feedback", "status", "ACTIVE", "questions", List.of()));
+            case "surveys" -> objectMapper.writeValueAsString(Map.of("title", "Feedback", "questions", List.of()));
             default -> "";
         };
     }
@@ -764,20 +927,20 @@ class EventControllerIntegrationTests {
         return objectMapper.readTree(response).get("id").asText();
     }
 
-    private String createSurvey(UUID eventId) throws Exception {
+    private JsonNode createSurvey(UUID eventId) throws Exception {
         String response = mockMvc.perform(post("/api/organizer/events/{eventId}/surveys", eventId)
                         .headers(organizerHeaders())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
                                 "title", "Feedback",
-                                "status", "ACTIVE",
-                                "questions", List.of()
+                                "questions", List.of(SURVEY_QUESTION)
                         ))))
                 .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("ACTIVE"))
                 .andReturn()
                 .getResponse()
                 .getContentAsString();
-        return objectMapper.readTree(response).get("id").asText();
+        return objectMapper.readTree(response);
     }
 
     private String createSpeaker(String eventId, String name) throws Exception {

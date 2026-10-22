@@ -89,7 +89,7 @@ This keeps the browser pointed at one API origin and keeps authentication logic 
 
 Services do not read each other's databases. When something happens in one service that another service needs to know about, the producing service writes the change and an event row to its own outbox table in the same database transaction. A publisher then forwards outbox rows to a RabbitMQ topic exchange.
 
-- `event-service` publishes `EventPublished`, `EventCancelled` and `SurveyPublished`. Registration types and questions are frozen after publish, so `EventPublished` carries them all. A survey can be added later, so each activated survey is its own message.
+- `event-service` publishes `EventPublished`, `EventCancelled` and `SurveyPublished`. Registration types and questions are frozen after publish, so `EventPublished` carries them all. A survey can be added later, so each new survey is its own message, carrying its questions.
 - `registration-service` keeps a local projection of those events, enforces capacity and validates answers and survey ids locally, and publishes registration and check-in events through its own outbox. When an event is cancelled it cancels the event's registrations.
 - `notification-worker` consumes registration and check-in events, writes a notification log, and sends the email.
 

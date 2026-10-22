@@ -13,7 +13,7 @@ paths:
       security: []
       responses:
         "200":
-          description: Published events.
+          description: Published events that have not ended yet, soonest first.
           content:
             application/json:
               schema:
@@ -151,6 +151,7 @@ paths:
   /api/organizer/events/{eventId}/publish:
     post:
       operationId: publishEvent
+      description: Only a draft whose start time is still in the future can be published (409 otherwise).
       parameters:
         - $ref: "#/components/parameters/EventId"
       responses:
@@ -327,6 +328,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
   /api/organizer/events/{eventId}/speakers/{speakerId}:
     put:
       operationId: updateSpeaker
@@ -344,6 +347,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
     delete:
       operationId: deleteSpeaker
       parameters:
@@ -356,6 +361,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
   /api/organizer/events/{eventId}/sessions:
     get:
       operationId: listOrganizerSessions
@@ -383,6 +390,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
   /api/organizer/events/{eventId}/sessions/{sessionId}:
     put:
       operationId: updateSession
@@ -400,6 +409,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
     delete:
       operationId: deleteSession
       parameters:
@@ -412,6 +423,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
   /api/organizer/events/{eventId}/surveys:
     get:
       operationId: listSurveys
@@ -449,6 +462,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
 components:
   securitySchemes:
     bearerAuth:
@@ -625,7 +640,7 @@ components:
           schema:
             $ref: "#/components/schemas/ProblemDetail"
     Conflict:
-      description: Conflict, for example the event is no longer a draft.
+      description: Conflict, for example the event is no longer a draft, is cancelled, or has already started.
       content:
         application/problem+json:
           schema:
@@ -646,6 +661,8 @@ components:
           type: string
         bannerImageUrl:
           type: [string, "null"]
+          maxLength: 500
+          pattern: '^(https://\S+)?$'
         venueName:
           type: string
         venueCity:
@@ -784,6 +801,8 @@ components:
           type: string
         photoUrl:
           type: [string, "null"]
+          maxLength: 500
+          pattern: '^(https://\S+)?$'
     Speaker:
       allOf:
         - $ref: "#/components/schemas/SpeakerRequest"
@@ -820,6 +839,7 @@ components:
           enum: [DRAFT, PUBLISHED, CANCELLED]
         speakerIds:
           type: array
+          maxItems: 50
           items:
             type: string
             format: uuid
@@ -841,15 +861,13 @@ components:
                 $ref: "#/components/schemas/Speaker"
     SurveyRequest:
       type: object
-      required: [title, status, questions]
+      required: [title, questions]
       properties:
         title:
           type: string
-        status:
-          type: string
-          enum: [DRAFT, ACTIVE, CLOSED]
         questions:
           type: array
+          maxItems: 50
           items:
             $ref: "#/components/schemas/SurveyQuestionRequest"
     SurveyQuestionRequest:
@@ -880,7 +898,8 @@ components:
               type: string
             status:
               type: string
-              enum: [DRAFT, ACTIVE, CLOSED]
+              description: A survey takes answers as soon as it exists; the newest one is the event's active survey.
+              enum: [ACTIVE]
             questions:
               type: array
               items:

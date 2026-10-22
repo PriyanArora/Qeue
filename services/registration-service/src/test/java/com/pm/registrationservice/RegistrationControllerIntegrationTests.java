@@ -642,7 +642,7 @@ class RegistrationControllerIntegrationTests {
         EventInventory inventory = inventory(eventId, 5, 0, EventStatus.PUBLISHED);
         inventory.setOrganizerId(organizerId);
         inventoryRepository.saveAndFlush(inventory);
-        eventInventoryConsumer.consumeEventMessage(surveyMessage(eventId, surveyId));
+        eventInventoryConsumer.consumeEventMessage(surveyMessage(eventId, surveyId, List.of(surveyQuestion(questionId, false, "TEXT"))));
         registerAndReadId(eventId, attendeeId, "survey@example.com", "survey-registration");
 
         String requestBody = objectMapper.writeValueAsString(Map.of("answers", List.of(Map.of(
@@ -887,6 +887,13 @@ class RegistrationControllerIntegrationTests {
                 .andExpect(jsonPath("$.fields.answers").value("At most 50 answers are allowed"));
 
         mockMvc.perform(post("/api/events/{eventId}/surveys/{surveyId}/responses", eventId, UUID.randomUUID())
+                        .headers(attendeeHeaders(UUID.randomUUID(), "many-survey-answers@example.com"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("answers", fiftyOneAnswers))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fields.answers").value("At most 50 answers are allowed"));
+
+        mockMvc.perform(post("/api/events/{eventId}/surveys/{surveyId}/responses", eventId, UUID.randomUUID())
                         .headers(attendeeHeaders(UUID.randomUUID(), "rating@example.com"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("answers", List.of(Map.of("questionId", UUID.randomUUID(), "ratingValue", 6))))))
@@ -941,6 +948,50 @@ class RegistrationControllerIntegrationTests {
     }
 
     @Test
+    void surveyAnswersMustBeTheSurveysQuestionsCoverRequiredOnesAndMatchTheirType() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        UUID attendeeId = UUID.randomUUID();
+        UUID surveyId = UUID.randomUUID();
+        UUID ratingId = UUID.randomUUID();
+        UUID commentId = UUID.randomUUID();
+        inventoryRepository.saveAndFlush(inventory(eventId, 5, 0, EventStatus.PUBLISHED));
+        registerAndReadId(eventId, attendeeId, "survey-answers@example.com", "survey-answers");
+        eventInventoryConsumer.consumeEventMessage(surveyMessage(eventId, surveyId, List.of(
+                surveyQuestion(ratingId, true, "RATING_1_TO_5"), surveyQuestion(commentId, false, "TEXT"))));
+
+        assertThat(submitSurveyStatus(eventId, surveyId, attendeeId, List.of(Map.of("questionId", commentId, "answerText", "Great")))).isEqualTo(400);
+        assertThat(submitSurveyStatus(eventId, surveyId, attendeeId, List.of(
+                Map.of("questionId", ratingId, "ratingValue", 5),
+                Map.of("questionId", UUID.randomUUID(), "answerText", "x")))).isEqualTo(400);
+        assertThat(submitSurveyStatus(eventId, surveyId, attendeeId, List.of(
+                Map.of("questionId", ratingId, "ratingValue", 5),
+                Map.of("questionId", ratingId, "ratingValue", 4)))).isEqualTo(400);
+        assertThat(submitSurveyStatus(eventId, surveyId, attendeeId, List.of(Map.of("questionId", ratingId, "answerText", "5")))).isEqualTo(400);
+        assertThat(submitSurveyStatus(eventId, surveyId, attendeeId, List.of(
+                Map.of("questionId", ratingId, "ratingValue", 5),
+                Map.of("questionId", commentId, "ratingValue", 4)))).isEqualTo(400);
+        assertThat(submitSurveyStatus(eventId, surveyId, attendeeId, List.of(
+                Map.of("questionId", ratingId, "ratingValue", 5),
+                Map.of("questionId", commentId, "answerText", "Great")))).isEqualTo(201);
+    }
+
+    @Test
+    void registrationClosesOnceTheEventHasStarted() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        EventInventory inventory = inventory(eventId, 5, 0, EventStatus.PUBLISHED);
+        inventory.setStartsAt(Instant.now().minusSeconds(60));
+        inventoryRepository.saveAndFlush(inventory);
+
+        mockMvc.perform(post("/api/events/{eventId}/registrations", eventId)
+                        .headers(attendeeHeaders(UUID.randomUUID(), "late@example.com"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(registrationRequest("late-" + eventId)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("Registration is closed"));
+        assertThat(inventoryRepository.findById(eventId).orElseThrow().getConfirmedCount()).isZero();
+    }
+
+    @Test
     void eventPublishedWithoutQuestionRequiredFlagIsRejectedNotDefaulted() throws Exception {
         UUID eventId = UUID.randomUUID();
         String message = eventMessage("EventPublished", eventId, "Malformed Lab", 10, Map.of(
@@ -953,6 +1004,19 @@ class RegistrationControllerIntegrationTests {
     }
 
     @Test
+    void surveyPublishedWithoutQuestionsIsRejected() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        inventoryRepository.saveAndFlush(inventory(eventId, 5, 0, EventStatus.PUBLISHED));
+        String message = objectMapper.writeValueAsString(Map.of(
+                "eventType", "SurveyPublished", "eventId", eventId, "surveyId", UUID.randomUUID()));
+
+        assertThatThrownBy(() -> eventInventoryConsumer.consumeEventMessage(message))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("SurveyPublished message requires questions");
+        assertThat(inventoryRepository.findById(eventId).orElseThrow().getActiveSurveyId()).isNull();
+    }
+
+    @Test
     void surveyIdMustBeTheLatestSurveyPublished() throws Exception {
         UUID eventId = UUID.randomUUID();
         UUID attendeeId = UUID.randomUUID();
@@ -960,8 +1024,8 @@ class RegistrationControllerIntegrationTests {
         UUID secondSurveyId = UUID.randomUUID();
         inventoryRepository.saveAndFlush(inventory(eventId, 5, 0, EventStatus.PUBLISHED));
         registerAndReadId(eventId, attendeeId, "active-survey@example.com", "active-survey");
-        eventInventoryConsumer.consumeEventMessage(surveyMessage(eventId, firstSurveyId));
-        eventInventoryConsumer.consumeEventMessage(surveyMessage(eventId, secondSurveyId));
+        eventInventoryConsumer.consumeEventMessage(surveyMessage(eventId, firstSurveyId, List.of()));
+        eventInventoryConsumer.consumeEventMessage(surveyMessage(eventId, secondSurveyId, List.of()));
         String body = objectMapper.writeValueAsString(Map.of("answers", List.of()));
 
         mockMvc.perform(post("/api/events/{eventId}/surveys/{surveyId}/responses", eventId, UUID.randomUUID())
@@ -1203,8 +1267,22 @@ class RegistrationControllerIntegrationTests {
         return objectMapper.writeValueAsString(message);
     }
 
-    private String surveyMessage(UUID eventId, UUID surveyId) throws Exception {
-        return objectMapper.writeValueAsString(Map.of("eventType", "SurveyPublished", "eventId", eventId, "surveyId", surveyId));
+    private String surveyMessage(UUID eventId, UUID surveyId, List<Map<String, Object>> questions) throws Exception {
+        return objectMapper.writeValueAsString(Map.of("eventType", "SurveyPublished", "eventId", eventId, "surveyId", surveyId, "questions", questions));
+    }
+
+    private Map<String, Object> surveyQuestion(UUID questionId, boolean required, String questionType) {
+        return Map.of("questionId", questionId, "required", required, "questionType", questionType);
+    }
+
+    private int submitSurveyStatus(UUID eventId, UUID surveyId, UUID attendeeId, List<Map<String, Object>> answers) throws Exception {
+        return mockMvc.perform(post("/api/events/{eventId}/surveys/{surveyId}/responses", eventId, surveyId)
+                        .headers(attendeeHeaders(attendeeId, "survey-answers@example.com"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("answers", answers))))
+                .andReturn()
+                .getResponse()
+                .getStatus();
     }
 
     private int registerStatus(UUID eventId, List<Map<String, Object>> answers) throws Exception {

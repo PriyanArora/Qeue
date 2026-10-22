@@ -58,4 +58,19 @@ describe('event registration', () => {
     expect(screen.getByRole('link', { name: 'View my tickets' })).toHaveAttribute('href', '/my/registrations');
     expect(register).toHaveBeenCalledTimes(1);
   });
+
+  it('shows registration closed once the event has started', async () => {
+    const started = { ...event, startsAt: '2020-01-01T13:00:00Z', endsAt: '2099-01-01T21:00:00Z' };
+    mockApi({
+      'GET /api/auth/me': () => ({ body: attendee }),
+      [`GET /api/events/${event.id}`]: () => ({ body: started }),
+      [`GET /api/events/${event.id}/registration-types`]: () => ({ body: [generalType] }),
+      [`GET /api/events/${event.id}/registration-questions`]: () => ({ body: [] }),
+    });
+    renderApp(`/events/${event.id}/register`, attendee);
+
+    expect(await screen.findByText('Registration closed')).toBeInTheDocument();
+    expect(screen.getByText(/already started/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Confirm registration' })).not.toBeInTheDocument();
+  });
 });

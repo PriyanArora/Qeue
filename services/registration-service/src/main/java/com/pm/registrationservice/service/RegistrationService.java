@@ -8,6 +8,7 @@ import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
@@ -15,6 +16,7 @@ import tools.jackson.databind.ObjectMapper;
 import java.time.Instant;
 import java.util.*;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 import static org.springframework.http.HttpStatus.BAD_REQUEST;
@@ -29,6 +31,7 @@ public class RegistrationService {
     private final RegistrationAnswerRepository answerRepository;
     private final RegistrationTypeInventoryRepository typeInventoryRepository;
     private final RegistrationQuestionInventoryRepository questionInventoryRepository;
+    private final SurveyQuestionInventoryRepository surveyQuestionInventoryRepository;
     private final SurveySubmissionRepository surveySubmissionRepository;
     private final SurveyAnswerRepository surveyAnswerRepository;
     private final RegistrationOutboxRepository outboxRepository;
@@ -40,6 +43,7 @@ public class RegistrationService {
                                RegistrationAnswerRepository answerRepository,
                                RegistrationTypeInventoryRepository typeInventoryRepository,
                                RegistrationQuestionInventoryRepository questionInventoryRepository,
+                               SurveyQuestionInventoryRepository surveyQuestionInventoryRepository,
                                SurveySubmissionRepository surveySubmissionRepository,
                                SurveyAnswerRepository surveyAnswerRepository,
                                RegistrationOutboxRepository outboxRepository,
@@ -50,6 +54,7 @@ public class RegistrationService {
         this.answerRepository = answerRepository;
         this.typeInventoryRepository = typeInventoryRepository;
         this.questionInventoryRepository = questionInventoryRepository;
+        this.surveyQuestionInventoryRepository = surveyQuestionInventoryRepository;
         this.surveySubmissionRepository = surveySubmissionRepository;
         this.surveyAnswerRepository = surveyAnswerRepository;
         this.outboxRepository = outboxRepository;
@@ -85,6 +90,9 @@ public class RegistrationService {
         validateAnswers(eventId, request.answers());
         if (inventory.getEventStatus() != EventStatus.PUBLISHED) {
             throw new ResponseStatusException(CONFLICT, "Event is not available for registration");
+        }
+        if (!inventory.getStartsAt().isAfter(Instant.now())) {
+            throw new ResponseStatusException(CONFLICT, "Registration is closed");
         }
         if (inventory.getConfirmedCount() >= inventory.getCapacity()) {
             throw new ResponseStatusException(CONFLICT, "Event is sold out");
@@ -300,7 +308,7 @@ public class RegistrationService {
         if (surveySubmissionRepository.existsBySurveyIdAndAttendeeId(surveyId, attendeeId)) {
             throw new ResponseStatusException(CONFLICT, "Survey already submitted");
         }
-        validateSurveyAnswers(request.answers());
+        validateSurveyAnswers(surveyId, request.answers());
         SurveySubmission submission = new SurveySubmission();
         submission.setSurveyId(surveyId);
         submission.setEventId(eventId);
@@ -354,43 +362,48 @@ public class RegistrationService {
 
     /** Answers must match the event's active questions from EventPublished, and cover every required one (CAP-11). */
     private void validateAnswers(UUID eventId, List<RegistrationAnswerDTO> answers) {
-        List<RegistrationAnswerDTO> given = answers == null ? List.of() : answers;
-        requireUniqueQuestionIds(given, RegistrationAnswerDTO::questionId, "answer");
-        Map<UUID, RegistrationQuestionInventory> questions = questionInventoryRepository.findByEventId(eventId).stream()
-                .collect(Collectors.toMap(RegistrationQuestionInventory::getQuestionId, Function.identity()));
-        Set<UUID> answered = new HashSet<>();
-        for (RegistrationAnswerDTO answer : given) {
-            if (!questions.containsKey(answer.questionId())) {
-                throw new ResponseStatusException(BAD_REQUEST, "Question does not belong to this event");
+        Map<UUID, Boolean> requiredById = questionInventoryRepository.findByEventId(eventId).stream()
+                .collect(Collectors.toMap(RegistrationQuestionInventory::getQuestionId, RegistrationQuestionInventory::isRequired));
+        requireAnswersMatchQuestions(answers == null ? List.of() : answers, RegistrationAnswerDTO::questionId,
+                answer -> StringUtils.hasText(answer.answerText()), requiredById, "this event");
+    }
+
+    /** Same rules for the survey's questions from SurveyPublished, plus a rating goes only to a rating question (CAP-12). */
+    private void validateSurveyAnswers(UUID surveyId, List<SurveyAnswerDTO> answers) {
+        Map<UUID, SurveyQuestionInventory> questions = surveyQuestionInventoryRepository.findBySurveyId(surveyId).stream()
+                .collect(Collectors.toMap(SurveyQuestionInventory::getQuestionId, Function.identity()));
+        Map<UUID, Boolean> requiredById = questions.values().stream()
+                .collect(Collectors.toMap(SurveyQuestionInventory::getQuestionId, SurveyQuestionInventory::isRequired));
+        requireAnswersMatchQuestions(answers, SurveyAnswerDTO::questionId,
+                answer -> answer.ratingValue() != null || StringUtils.hasText(answer.answerText()), requiredById, "this survey");
+        for (SurveyAnswerDTO answer : answers) {
+            boolean rating = questions.get(answer.questionId()).getQuestionType() == QuestionType.RATING_1_TO_5;
+            if (rating ? StringUtils.hasText(answer.answerText()) : answer.ratingValue() != null) {
+                throw new ResponseStatusException(BAD_REQUEST, "Answer does not match the question type");
             }
-            if (answer.answerText() != null && !answer.answerText().isBlank()) {
-                answered.add(answer.questionId());
-            }
-        }
-        boolean missingRequired = questions.values().stream()
-                .anyMatch(question -> question.isRequired() && !answered.contains(question.getQuestionId()));
-        if (missingRequired) {
-            throw new ResponseStatusException(BAD_REQUEST, "Every required question needs an answer");
         }
     }
 
-    private void validateSurveyAnswers(List<SurveyAnswerDTO> answers) {
-        requireUniqueQuestionIds(answers, SurveyAnswerDTO::questionId, "survey");
-    }
-
-    private <T> void requireUniqueQuestionIds(List<T> answers, Function<T, UUID> questionId, String label) {
-        if (answers == null) {
-            return;
-        }
+    private <T> void requireAnswersMatchQuestions(List<T> answers, Function<T, UUID> questionId, Predicate<T> isAnswered,
+                                                  Map<UUID, Boolean> requiredById, String owner) {
         Set<UUID> seen = new HashSet<>();
+        Set<UUID> answered = new HashSet<>();
         for (T answer : answers) {
             UUID id = questionId.apply(answer);
-            if (id == null) {
-                throw new ResponseStatusException(BAD_REQUEST, "Question id is required");
-            }
             if (!seen.add(id)) {
-                throw new ResponseStatusException(BAD_REQUEST, "Duplicate " + label + " question id");
+                throw new ResponseStatusException(BAD_REQUEST, "Each question can be answered only once");
             }
+            if (!requiredById.containsKey(id)) {
+                throw new ResponseStatusException(BAD_REQUEST, "Question does not belong to " + owner);
+            }
+            if (isAnswered.test(answer)) {
+                answered.add(id);
+            }
+        }
+        boolean missingRequired = requiredById.entrySet().stream()
+                .anyMatch(question -> question.getValue() && !answered.contains(question.getKey()));
+        if (missingRequired) {
+            throw new ResponseStatusException(BAD_REQUEST, "Every required question needs an answer");
         }
     }
 

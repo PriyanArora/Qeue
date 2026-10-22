@@ -4,7 +4,7 @@ import { AlertCircle, ArrowRight, Building2, ClipboardList, Ticket } from 'lucid
 import { eventsApi } from '../lib/api';
 import { useApi } from '../hooks/useApi';
 import { useAuth } from '../lib/auth';
-import { eventFormatLabel, eventStatusMeta, formatDate, formatDateTime, formatTime } from '../lib/format';
+import { eventFormatLabel, eventStatusMeta, formatDate, formatDateTime, formatTime, hasStarted } from '../lib/format';
 import { Container, PageLoading } from '../components/layout/Page';
 import { EventBanner } from '../components/events/EventBanner';
 import { SpeakerCard } from '../components/events/SpeakerCard';
@@ -46,6 +46,7 @@ export function EventDetailPage() {
   }
 
   const cancelled = event.status === 'CANCELLED';
+  const registrationClosed = cancelled || hasStarted(event.startsAt);
   const activeTypes = (types ?? []).filter((t) => t.active).sort((a, b) => a.sortOrder - b.sortOrder);
   const publishedSpeakers = speakers ?? [];
   const publishedSessions = (sessions ?? []).filter((s) => s.status !== 'DRAFT');
@@ -160,7 +161,7 @@ export function EventDetailPage() {
               </>
             ) : null}
             <CardFooter className="flex-col items-stretch gap-2">
-              {cancelled ? (
+              {registrationClosed ? (
                 <Button disabled size="lg">
                   Registration closed
                 </Button>

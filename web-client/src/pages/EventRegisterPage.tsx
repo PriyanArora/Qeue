@@ -4,7 +4,7 @@ import { AlertCircle, CheckCircle2, Ticket } from 'lucide-react';
 import { toast } from 'sonner';
 import { eventsApi, registrationsApi, ApiError } from '../lib/api';
 import { useApi } from '../hooks/useApi';
-import { formatDate, formatTime, idempotencyKey } from '../lib/format';
+import { formatDate, formatTime, hasStarted, idempotencyKey } from '../lib/format';
 import type { RegistrationAnswer } from '../lib/types';
 import { Container, PageHeader, PageLoading } from '../components/layout/Page';
 import { QuestionField } from '../components/events/QuestionField';
@@ -68,7 +68,8 @@ export function EventRegisterPage() {
 
   const eventPath = `/events/${eventId}`;
 
-  if (event.status === 'CANCELLED') {
+  const cancelled = event.status === 'CANCELLED';
+  if (cancelled || hasStarted(event.startsAt)) {
     return (
       <Container size="md">
         <Empty className="border">
@@ -77,7 +78,11 @@ export function EventRegisterPage() {
               <AlertCircle />
             </EmptyMedia>
             <EmptyTitle>Registration closed</EmptyTitle>
-            <EmptyDescription>This event has been cancelled and is no longer accepting registrations.</EmptyDescription>
+            <EmptyDescription>
+              {cancelled
+                ? 'This event has been cancelled and is no longer accepting registrations.'
+                : 'This event has already started and is no longer accepting registrations.'}
+            </EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
             <Link to={eventPath} className={buttonVariants({ variant: 'outline' })}>
