@@ -11,6 +11,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
@@ -27,6 +28,10 @@ import javax.crypto.spec.SecretKeySpec;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.net.InetSocketAddress;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.UUID;
@@ -43,7 +48,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@SpringBootTest(properties = {
+// RANDOM_PORT: MockMvc skips the servlet ERROR dispatch, which the ERR-5 test needs a real server for.
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "gateway.jwt.secret=" + GatewayRoutingIntegrationTests.SECRET,
         "gateway.jwt.issuer=" + GatewayRoutingIntegrationTests.ISSUER
 })
@@ -61,6 +67,9 @@ class GatewayRoutingIntegrationTests {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @LocalServerPort
+    private int port;
 
     @DynamicPropertySource
     static void routes(DynamicPropertyRegistry registry) {
@@ -126,6 +135,16 @@ class GatewayRoutingIntegrationTests {
                 .andExpect(jsonPath("$.title").value("Unauthorized"))
                 .andExpect(jsonPath("$.detail").value("Missing, invalid or expired token"))
                 .andExpect(jsonPath("$.instance").value("/api/organizer/events"));
+    }
+
+    @Test
+    void anonymousCallerSeesRealErrorStatusNotUnauthorized() throws Exception {
+        // Spring Security's firewall rejects the semicolon with sendError(400), which dispatches to /error.
+        HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/events;x=1")).build();
+
+        HttpResponse<String> response = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
+
+        assertThat(response.statusCode()).isEqualTo(400);
     }
 
     @Test

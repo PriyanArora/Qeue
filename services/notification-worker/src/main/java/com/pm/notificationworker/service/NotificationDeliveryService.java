@@ -11,6 +11,8 @@ import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Service;
 
+import java.util.regex.Pattern;
+
 @Service
 public class NotificationDeliveryService {
     private static final Logger log = LoggerFactory.getLogger(NotificationDeliveryService.class);
@@ -50,7 +52,8 @@ public class NotificationDeliveryService {
                     type,
                     message.registrationId(),
                     message.eventId(),
-                    ex.getMessage()
+                    // SMTP rejections echo the address back (NTF-13).
+                    String.valueOf(ex.getMessage()).replaceAll("(?i)" + Pattern.quote(message.attendeeEmail()), "<recipient>")
             );
             return new NotificationDeliveryResult(NotificationStatus.FAILED, subject, body);
         }

@@ -11,8 +11,10 @@ import com.pm.eventservice.repository.EventRepository;
 import com.pm.eventservice.service.EventService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.amqp.AmqpConnectException;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.core.MessagePostProcessor;
 import org.springframework.amqp.core.MessageProperties;
@@ -26,11 +28,13 @@ import org.springframework.context.annotation.Import;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.net.ConnectException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -45,8 +49,6 @@ import static org.hamcrest.Matchers.hasItem;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.not;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -216,14 +218,10 @@ class EventControllerIntegrationTests {
                         .headers(organizerHeaders()))
                 .andExpect(status().isOk());
 
-        int publishedCount = outboxPublisher.publishPending();
+        outboxPublisher.publishPending();
 
-        EventOutboxMessage outboxMessage = outboxRepository
-                .findByAggregateIdAndEventType(eventId, "EventPublished")
-                .orElseThrow();
-        assertEquals(OutboxStatus.PUBLISHED, outboxMessage.getStatus());
-        assertTrue(publishedCount >= 1);
-        assertTrue(rabbitTemplate.wasPublished("qeue.events", "event.published.v1"));
+        assertThat(rowStatus(eventId, "EventPublished")).isEqualTo(OutboxStatus.PUBLISHED);
+        assertThat(rabbitTemplate.wasPublished("qeue.events", "event.published.v1")).isTrue();
     }
 
     @Test
@@ -349,29 +347,29 @@ class EventControllerIntegrationTests {
     }
 
     @ParameterizedTest
-    @EnumSource(value = BrokerReply.class, names = {"NACK", "RETURNED"})
-    void publisherKeepsRowPendingWhenBrokerDoesNotConfirm(BrokerReply reply) throws Exception {
+    @EnumSource(value = BrokerReply.class, names = {"NACK", "RETURNED", "THROWS"})
+    void unconfirmedRowStaysPendingAndHoldsBackLaterRowsUntilTheNextRun(BrokerReply reply) throws Exception {
         while (outboxPublisher.publishPending() > 0) {
             // drain rows left by other tests so this row is the next one sent
         }
-        UUID eventId = UUID.fromString(objectMapper.readTree(createDraftEvent("Unconfirmed " + UUID.randomUUID(), 30)).get("id").asText());
-        mockMvc.perform(post("/api/organizer/events/{eventId}/publish", eventId)
-                        .headers(organizerHeaders()))
-                .andExpect(status().isOk());
+        UUID unconfirmed = UUID.fromString(objectMapper.readTree(createDraftEvent("Unconfirmed " + UUID.randomUUID(), 30)).get("id").asText());
+        UUID later = UUID.fromString(objectMapper.readTree(createDraftEvent("Later " + UUID.randomUUID(), 30)).get("id").asText());
+        publish(unconfirmed);
+        publish(later);
 
-        rabbitTemplate.reply = reply;
-        int publishedCount;
-        try {
-            publishedCount = outboxPublisher.publishPending();
-        } finally {
-            rabbitTemplate.reply = BrokerReply.ACK;
-        }
+        rabbitTemplate.nextReply = reply;
+        outboxPublisher.publishPending();
 
-        EventOutboxMessage row = outboxRepository.findByAggregateIdAndEventType(eventId, "EventPublished").orElseThrow();
-        assertThat(publishedCount).isZero();
+        EventOutboxMessage row = outboxRepository.findByAggregateIdAndEventType(unconfirmed, "EventPublished").orElseThrow();
         assertThat(row.getStatus()).isEqualTo(OutboxStatus.PENDING);
         assertThat(row.getPublishedAt()).isNull();
         assertThat(row.getRoutingKey()).isEqualTo("event.published.v1");
+        assertThat(rowStatus(later, "EventPublished")).as("later row must not overtake").isEqualTo(OutboxStatus.PENDING);
+
+        outboxPublisher.publishPending();
+
+        assertThat(rowStatus(unconfirmed, "EventPublished")).isEqualTo(OutboxStatus.PUBLISHED);
+        assertThat(rowStatus(later, "EventPublished")).isEqualTo(OutboxStatus.PUBLISHED);
     }
 
     @Test
@@ -384,6 +382,90 @@ class EventControllerIntegrationTests {
                 .andExpect(jsonPath("$.status").value("CANCELLED"));
 
         assertThat(outboxRepository.findByAggregateIdAndEventType(eventId, "EventCancelled")).isEmpty();
+    }
+
+    @ParameterizedTest(name = "{0} {1}")
+    @CsvSource({
+            "PUT,    '',                           ''",
+            "POST,   /publish,                     publish",
+            "POST,   /cancel,                      cancel",
+            "POST,   /registration-questions,      registration-questions",
+            "PUT,    /registration-questions/{id}, registration-questions",
+            "DELETE, /registration-questions/{id}, registration-questions",
+            "POST,   /registration-types,          registration-types",
+            "PUT,    /registration-types/{id},     registration-types",
+            "DELETE, /registration-types/{id},     registration-types",
+            "POST,   /speakers,                    speakers",
+            "PUT,    /speakers/{id},               speakers",
+            "DELETE, /speakers/{id},               speakers",
+            "POST,   /sessions,                    sessions",
+            "PUT,    /sessions/{id},               sessions",
+            "DELETE, /sessions/{id},               sessions",
+            "POST,   /surveys,                     surveys"
+    })
+    void anotherOrganizerCannotChangeTheEvent(HttpMethod method, String subPath, String resource) throws Exception {
+        String title = "Owned " + UUID.randomUUID();
+        String created = createDraftEvent(title, 20);
+        String eventId = objectMapper.readTree(created).get("id").asText();
+
+        mockMvc.perform(request(method, "/api/organizer/events/{eventId}" + subPath, eventId, UUID.randomUUID())
+                        .headers(organizerHeaders(UUID.randomUUID()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(setupBody(resource, Instant.parse(objectMapper.readTree(created).get("startsAt").asText()))))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.detail").value("Organizer does not own this event"));
+
+        mockMvc.perform(get("/api/organizer/events/{eventId}", eventId)
+                        .headers(organizerHeaders()))
+                .andExpect(jsonPath("$.title").value(title))
+                .andExpect(jsonPath("$.status").value("DRAFT"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"publish", "cancel"})
+    void eventCannotBeUpdatedOnceItLeavesDraft(String action) throws Exception {
+        String title = "Left Draft " + UUID.randomUUID();
+        String eventId = objectMapper.readTree(createDraftEvent(title, 20)).get("id").asText();
+        mockMvc.perform(post("/api/organizer/events/{eventId}/" + action, eventId)
+                        .headers(organizerHeaders()))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(put("/api/organizer/events/{eventId}", eventId)
+                        .headers(organizerHeaders())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(eventRequest("Changed After " + action, 25)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.detail").value("Only draft events can be updated"));
+
+        mockMvc.perform(get("/api/organizer/events/{eventId}", eventId)
+                        .headers(organizerHeaders()))
+                .andExpect(jsonPath("$.title").value(title))
+                .andExpect(jsonPath("$.capacity").value(20));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"registration-questions", "registration-types", "sessions"})
+    void deletedSetupItemIsGoneFromThePublishedEvent(String resource) throws Exception {
+        String created = createDraftEvent("Delete " + resource + " " + UUID.randomUUID(), 20);
+        String eventId = objectMapper.readTree(created).get("id").asText();
+        String itemResponse = mockMvc.perform(post("/api/organizer/events/{eventId}/" + resource, eventId)
+                        .headers(organizerHeaders())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(setupBody(resource, Instant.parse(objectMapper.readTree(created).get("startsAt").asText()))))
+                .andExpect(status().isCreated())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        String itemId = objectMapper.readTree(itemResponse).get("id").asText();
+
+        mockMvc.perform(delete("/api/organizer/events/{eventId}/" + resource + "/{itemId}", eventId, itemId)
+                        .headers(organizerHeaders()))
+                .andExpect(status().isNoContent());
+        publish(UUID.fromString(eventId));
+
+        mockMvc.perform(get("/api/events/{eventId}/" + resource, eventId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
     }
 
     @Test
@@ -596,9 +678,13 @@ class EventControllerIntegrationTests {
     }
 
     private org.springframework.http.HttpHeaders organizerHeaders() {
+        return organizerHeaders(ORGANIZER_ID);
+    }
+
+    private org.springframework.http.HttpHeaders organizerHeaders(UUID organizerId) {
         org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
-        headers.add("X-User-Id", ORGANIZER_ID.toString());
-        headers.add("X-User-Email", "organizer@example.com");
+        headers.add("X-User-Id", organizerId.toString());
+        headers.add("X-User-Email", organizerId + "@example.com");
         headers.add("X-User-Role", "ORGANIZER");
         return headers;
     }
@@ -629,6 +715,25 @@ class EventControllerIntegrationTests {
                 .andReturn()
                 .getResponse()
                 .getContentAsString();
+    }
+
+    private OutboxStatus rowStatus(UUID aggregateId, String eventType) {
+        return outboxRepository.findByAggregateIdAndEventType(aggregateId, eventType).orElseThrow().getStatus();
+    }
+
+    /** A valid request body for the event ("") or one of its setup resources; publish and cancel take none. */
+    private String setupBody(String resource, Instant eventStart) throws Exception {
+        return switch (resource) {
+            case "" -> eventRequest("Changed", 25);
+            case "registration-questions" -> questionRequest(true);
+            case "registration-types" -> objectMapper.writeValueAsString(Map.of(
+                    "name", "Student", "description", "Student attendee", "capacity", 10, "active", true, "sortOrder", 1));
+            case "speakers" -> objectMapper.writeValueAsString(Map.of(
+                    "name", "Changed", "title", "Speaker", "organization", "Testing", "bio", "Test speaker"));
+            case "sessions" -> sessionRequest("Changed", eventStart);
+            case "surveys" -> objectMapper.writeValueAsString(Map.of("title", "Feedback", "status", "ACTIVE", "questions", List.of()));
+            default -> "";
+        };
     }
 
     private void publish(UUID eventId) throws Exception {
@@ -704,7 +809,7 @@ class EventControllerIntegrationTests {
         return objectMapper.readTree(response).get("id").asText();
     }
 
-    private String sessionRequest(String title, Instant eventStart, String speakerId) throws Exception {
+    private String sessionRequest(String title, Instant eventStart, String... speakerIds) throws Exception {
         return objectMapper.writeValueAsString(Map.of(
                 "title", title,
                 "description", "Kickoff",
@@ -713,7 +818,7 @@ class EventControllerIntegrationTests {
                 "roomName", "Main room",
                 "capacity", 20,
                 "status", "PUBLISHED",
-                "speakerIds", List.of(speakerId)
+                "speakerIds", List.of(speakerIds)
         ));
     }
 
@@ -726,11 +831,12 @@ class EventControllerIntegrationTests {
         }
     }
 
-    enum BrokerReply { ACK, NACK, RETURNED }
+    enum BrokerReply { ACK, NACK, RETURNED, THROWS }
 
     static class RecordingRabbitTemplate extends RabbitTemplate {
         private final List<PublishedMessage> publishedMessages = new CopyOnWriteArrayList<>();
-        volatile BrokerReply reply = BrokerReply.ACK;
+        /** Applies to the next send only; every later send is acked. */
+        volatile BrokerReply nextReply = BrokerReply.ACK;
 
         @Override
         public void afterPropertiesSet() {
@@ -744,6 +850,11 @@ class EventControllerIntegrationTests {
                 MessagePostProcessor messagePostProcessor,
                 CorrelationData correlationData
         ) {
+            BrokerReply reply = nextReply;
+            nextReply = BrokerReply.ACK;
+            if (reply == BrokerReply.THROWS) {
+                throw new AmqpConnectException(new ConnectException("broker down"));
+            }
             publishedMessages.add(new PublishedMessage(exchange, routingKey, message));
             if (correlationData == null) {
                 return;

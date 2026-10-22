@@ -28,9 +28,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 // A restarted cached context starts the disabled listener; port 1 keeps it off any real local broker.
 @SpringBootTest(properties = "spring.rabbitmq.port=1")
@@ -67,15 +65,21 @@ class NotificationWorkerIntegrationTests {
     void recordsConfirmedNotification() throws Exception {
         UUID registrationId = UUID.randomUUID();
 
-        consumer.consumeRegistrationMessage(registrationMessage("RegistrationConfirmed", registrationId));
+        Map<String, Object> payload = payload("RegistrationConfirmed", registrationId);
+        payload.put("startsAt", "2026-11-20T18:00:00Z");
+        payload.put("venueName", "Halifax Central Library");
+        payload.put("registrationTypeName", "General");
+
+        consumer.consumeRegistrationMessage(objectMapper.writeValueAsString(payload));
 
         var log = notificationLogRepository
                 .findByRegistrationIdAndNotificationType(registrationId, NotificationType.REGISTRATION_CONFIRMED)
                 .orElseThrow();
-        assertEquals(NotificationStatus.SKIPPED, log.getStatus());
-        assertEquals("attendee@example.com", log.getRecipientEmail());
-        assertEquals("Registration confirmed: Springfield Java Meetup", log.getRenderedSubject());
-        assertTrue(log.getRenderedBody().contains("Your registration for Springfield Java Meetup is confirmed."));
+        assertThat(log.getStatus()).isEqualTo(NotificationStatus.SKIPPED);
+        assertThat(log.getRecipientEmail()).isEqualTo("attendee@example.com");
+        assertThat(log.getRenderedSubject()).isEqualTo("Registration confirmed: Springfield Java Meetup");
+        assertThat(log.getRenderedBody()).isEqualTo("Your registration for Springfield Java Meetup is confirmed. "
+                + "Start: 2026-11-20T18:00:00Z. Venue: Halifax Central Library. Type: General.");
     }
 
     @Test
@@ -87,8 +91,8 @@ class NotificationWorkerIntegrationTests {
         var log = notificationLogRepository
                 .findByRegistrationIdAndNotificationType(registrationId, NotificationType.REGISTRATION_CANCELLED)
                 .orElseThrow();
-        assertEquals(NotificationStatus.SKIPPED, log.getStatus());
-        assertEquals("Registration cancelled: Springfield Java Meetup", log.getRenderedSubject());
+        assertThat(log.getStatus()).isEqualTo(NotificationStatus.SKIPPED);
+        assertThat(log.getRenderedSubject()).isEqualTo("Registration cancelled: Springfield Java Meetup");
     }
 
     @Test
@@ -100,8 +104,8 @@ class NotificationWorkerIntegrationTests {
         var log = notificationLogRepository
                 .findByRegistrationIdAndNotificationType(registrationId, NotificationType.EVENT_CANCELLED)
                 .orElseThrow();
-        assertEquals(NotificationStatus.SKIPPED, log.getStatus());
-        assertEquals("Event cancelled: Springfield Java Meetup", log.getRenderedSubject());
+        assertThat(log.getStatus()).isEqualTo(NotificationStatus.SKIPPED);
+        assertThat(log.getRenderedSubject()).isEqualTo("Event cancelled: Springfield Java Meetup");
         assertThat(notificationLogRepository.existsByRegistrationIdAndNotificationType(
                 registrationId, NotificationType.REGISTRATION_CANCELLED)).isFalse();
     }
@@ -141,8 +145,8 @@ class NotificationWorkerIntegrationTests {
         var log = notificationLogRepository
                 .findByRegistrationIdAndNotificationType(registrationId, NotificationType.CHECK_IN_CONFIRMATION)
                 .orElseThrow();
-        assertEquals(NotificationStatus.SKIPPED, log.getStatus());
-        assertEquals("Checked in: Springfield Java Meetup", log.getRenderedSubject());
+        assertThat(log.getStatus()).isEqualTo(NotificationStatus.SKIPPED);
+        assertThat(log.getRenderedSubject()).isEqualTo("Checked in: Springfield Java Meetup");
     }
 
     @Test
@@ -153,16 +157,29 @@ class NotificationWorkerIntegrationTests {
         consumer.consumeRegistrationMessage(payload);
         consumer.consumeRegistrationMessage(payload);
 
-        assertTrue(notificationLogRepository.existsByRegistrationIdAndNotificationType(
-                registrationId,
-                NotificationType.REGISTRATION_CONFIRMED
-        ));
-        long matchingLogs = notificationLogRepository.findAll()
-                .stream()
-                .filter(log -> log.getRegistrationId().equals(registrationId))
-                .filter(log -> log.getNotificationType() == NotificationType.REGISTRATION_CONFIRMED)
-                .count();
-        assertEquals(1, matchingLogs);
+        assertThat(notificationLogRepository.findAll())
+                .filteredOn(log -> log.getRegistrationId().equals(registrationId))
+                .singleElement()
+                .extracting(NotificationLog::getNotificationType)
+                .isEqualTo(NotificationType.REGISTRATION_CONFIRMED);
+    }
+
+    @Test
+    void rejectsUnknownTypeAndMissingRequiredFields() throws Exception {
+        UUID registrationId = UUID.randomUUID();
+
+        assertThatThrownBy(() -> consumer.consumeRegistrationMessage(registrationMessage("EventReminder", registrationId)))
+                .isInstanceOf(IllegalArgumentException.class);
+        for (String field : new String[]{"registrationId", "eventId", "eventTitle", "attendeeEmail"}) {
+            Map<String, Object> payload = payload("RegistrationConfirmed", registrationId);
+            payload.remove(field);
+            assertThatThrownBy(() -> consumer.consumeRegistrationMessage(objectMapper.writeValueAsString(payload)))
+                    .as(field)
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining(field);
+        }
+        assertThat(notificationLogRepository.findAll())
+                .noneMatch(log -> log.getRegistrationId().equals(registrationId));
     }
 
     @Test
