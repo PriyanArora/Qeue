@@ -11,9 +11,12 @@ import com.pm.registrationservice.repository.RegistrationQuestionInventoryReposi
 import com.pm.registrationservice.repository.RegistrationTypeInventoryRepository;
 import com.pm.registrationservice.repository.SurveyQuestionInventoryRepository;
 import com.pm.registrationservice.service.RegistrationService;
+import com.pm.registrationservice.web.RequestIdFilter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
+import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.core.JacksonException;
@@ -46,17 +49,21 @@ public class EventInventoryConsumer {
 
     @RabbitListener(queues = RegistrationRabbitConfig.INVENTORY_QUEUE)
     @Transactional
-    public void consumeEventMessage(String payloadJson) {
-        EventInventoryMessage message = readMessage(payloadJson);
-        if (message.eventId() == null) {
-            throw new IllegalArgumentException("Event inventory message requires eventId");
-        }
+    public void consumeEventMessage(String payloadJson,
+                                    @Header(name = RequestIdFilter.HEADER, required = false) String requestId) {
+        // The request that caused the message tags every log line and any outbox row written here (OUT-7).
+        try (MDC.MDCCloseable ignored = MDC.putCloseable(RequestIdFilter.MDC_KEY, requestId)) {
+            EventInventoryMessage message = readMessage(payloadJson);
+            if (message.eventId() == null) {
+                throw new IllegalArgumentException("Event inventory message requires eventId");
+            }
 
-        switch (message.eventType()) {
-            case "EventPublished" -> handlePublished(message);
-            case "EventCancelled" -> handleCancelled(message);
-            case "SurveyPublished" -> handleSurveyPublished(message);
-            default -> throw new IllegalArgumentException("Unsupported event inventory message type " + message.eventType());
+            switch (message.eventType()) {
+                case "EventPublished" -> handlePublished(message);
+                case "EventCancelled" -> handleCancelled(message);
+                case "SurveyPublished" -> handleSurveyPublished(message);
+                default -> throw new IllegalArgumentException("Unsupported event inventory message type " + message.eventType());
+            }
         }
     }
 

@@ -26,7 +26,6 @@ import type {
   User,
 } from './types';
 
-const BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '');
 const TOKEN_KEY = 'qeue.token';
 
 export function getToken(): string | null {
@@ -74,7 +73,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
 
   let response: Response;
   try {
-    response = await fetch(`${BASE_URL}${path}`, {
+    response = await fetch(path, {
       method,
       headers,
       body: body !== undefined ? JSON.stringify(body) : undefined,
@@ -115,7 +114,7 @@ function parseJsonResponse(text: string, response: Response): unknown {
     if (response.ok) {
       throw new ApiError(
         response.status,
-        'Unexpected response from API. Check VITE_API_BASE_URL or the /api proxy configuration.',
+        'Unexpected response from API. Check the /api proxy configuration.',
       );
     }
     return text;
@@ -333,10 +332,9 @@ export const organizerApi = {
   /** CSV export needs the bearer header, so fetch as a blob and return it for download. */
   async exportRegistrationsCsv(eventId: string): Promise<Blob> {
     const token = getToken();
-    const response = await fetch(
-      `${BASE_URL}/api/organizer/events/${eventId}/registrations/export.csv`,
-      { headers: token ? { Authorization: `Bearer ${token}` } : {} },
-    );
+    const response = await fetch(`/api/organizer/events/${eventId}/registrations/export.csv`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
     if (!response.ok) throw new ApiError(response.status, defaultMessage(response.status));
     return response.blob();
   },

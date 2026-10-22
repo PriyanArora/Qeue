@@ -4,6 +4,7 @@ import com.pm.registrationservice.config.RegistrationRabbitConfig;
 import com.pm.registrationservice.model.OutboxStatus;
 import com.pm.registrationservice.model.RegistrationOutboxMessage;
 import com.pm.registrationservice.repository.RegistrationOutboxRepository;
+import com.pm.registrationservice.web.RequestIdFilter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.AmqpException;
@@ -23,6 +24,8 @@ import java.util.concurrent.TimeoutException;
 public class RegistrationOutboxPublisher {
     private static final Logger log = LoggerFactory.getLogger(RegistrationOutboxPublisher.class);
     private static final long CONFIRM_TIMEOUT_SECONDS = 5;
+    // Matches findTop100ByStatusOrderBySeqAsc.
+    private static final int BATCH_SIZE = 100;
 
     private final RegistrationOutboxRepository outboxRepository;
     private final RabbitTemplate rabbitTemplate;
@@ -43,10 +46,21 @@ public class RegistrationOutboxPublisher {
         }
     }
 
-    // ponytail: single replica (OUT-8); add FOR UPDATE SKIP LOCKED row claiming before running more.
+    // Keeps going while a whole batch went out, so a backlog does not wait 5 s per 100 rows.
     public int publishPending() {
+        int total = 0;
+        int sent;
+        do {
+            sent = publishBatch();
+            total += sent;
+        } while (sent == BATCH_SIZE);
+        return total;
+    }
+
+    // ponytail: single replica (OUT-8); add FOR UPDATE SKIP LOCKED row claiming before running more.
+    private int publishBatch() {
         int publishedCount = 0;
-        for (RegistrationOutboxMessage message : outboxRepository.findTop100ByStatusOrderByCreatedAtAsc(OutboxStatus.PENDING)) {
+        for (RegistrationOutboxMessage message : outboxRepository.findTop100ByStatusOrderBySeqAsc(OutboxStatus.PENDING)) {
             if (!publishOne(message)) {
                 // Leave the rest PENDING and retry next run, so order is kept (OUT-6).
                 break;
@@ -70,6 +84,9 @@ public class RegistrationOutboxPublisher {
                         messageProperties.setContentType(MessageProperties.CONTENT_TYPE_JSON);
                         messageProperties.setHeader("eventType", message.getEventType());
                         messageProperties.setHeader("aggregateId", message.getAggregateId().toString());
+                        if (message.getRequestId() != null) {
+                            messageProperties.setHeader(RequestIdFilter.HEADER, message.getRequestId());
+                        }
                         return rabbitMessage;
                     },
                     correlation

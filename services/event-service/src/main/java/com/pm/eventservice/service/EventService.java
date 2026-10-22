@@ -4,6 +4,8 @@ import com.pm.eventservice.dto.*;
 import com.pm.eventservice.mapper.EventMapper;
 import com.pm.eventservice.model.*;
 import com.pm.eventservice.repository.*;
+import com.pm.eventservice.web.RequestIdFilter;
+import org.slf4j.MDC;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -625,6 +627,7 @@ public class EventService {
         message.setRoutingKey(routingKey);
         message.setPayloadJson(toJson(payload));
         message.setStatus(OutboxStatus.PENDING);
+        message.setRequestId(MDC.get(RequestIdFilter.MDC_KEY));
         outboxRepository.save(message);
     }
 

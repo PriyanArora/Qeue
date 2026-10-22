@@ -81,11 +81,11 @@ class NotificationRetryIntegrationTests {
         String payload = confirmedMessage(registrationId);
         doThrow(new MailSendException("SMTP down")).doNothing().when(mailSender).send(any(SimpleMailMessage.class));
 
-        assertThatThrownBy(() -> consumer.consumeRegistrationMessage(payload))
+        assertThatThrownBy(() -> consumer.consumeRegistrationMessage(payload, null))
                 .isInstanceOf(NotificationDeliveryFailedException.class);
         assertThat(confirmedLog(registrationId).getStatus()).isEqualTo(NotificationStatus.FAILED);
 
-        consumer.consumeRegistrationMessage(payload);
+        consumer.consumeRegistrationMessage(payload, null);
 
         assertThat(confirmedLog(registrationId).getStatus()).isEqualTo(NotificationStatus.SENT);
         assertThat(notificationLogRepository.findAll())
@@ -118,8 +118,8 @@ class NotificationRetryIntegrationTests {
         UUID registrationId = UUID.randomUUID();
         String payload = confirmedMessage(registrationId);
 
-        consumer.consumeRegistrationMessage(payload);
-        consumer.consumeRegistrationMessage(payload);
+        consumer.consumeRegistrationMessage(payload, null);
+        consumer.consumeRegistrationMessage(payload, null);
 
         assertThat(confirmedLog(registrationId).getStatus()).isEqualTo(NotificationStatus.SENT);
         verify(mailSender, times(1)).send(any(SimpleMailMessage.class));
@@ -131,7 +131,7 @@ class NotificationRetryIntegrationTests {
         doThrow(new MailSendException("550 5.1.1 <ATTENDEE@Example.COM>: Recipient address rejected"))
                 .when(mailSender).send(any(SimpleMailMessage.class));
 
-        assertThatThrownBy(() -> consumer.consumeRegistrationMessage(confirmedMessage(UUID.randomUUID())))
+        assertThatThrownBy(() -> consumer.consumeRegistrationMessage(confirmedMessage(UUID.randomUUID()), null))
                 .isInstanceOf(NotificationDeliveryFailedException.class);
 
         assertThat(output.getAll()).contains("action=send_mailhog").doesNotContainIgnoringCase("attendee@example.com");

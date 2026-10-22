@@ -148,6 +148,8 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /api/organizer/events/{eventId}/publish:
     post:
       operationId: publishEvent
@@ -163,6 +165,8 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /api/organizer/events/{eventId}/cancel:
     post:
       operationId: cancelEvent
@@ -177,6 +181,8 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /api/organizer/events/{eventId}/registration-questions:
     get:
       operationId: listOrganizerRegistrationQuestions
@@ -206,6 +212,8 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /api/organizer/events/{eventId}/registration-questions/{questionId}:
     put:
       operationId: updateRegistrationQuestion
@@ -225,6 +233,8 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
     delete:
       operationId: deactivateRegistrationQuestion
       parameters:
@@ -239,6 +249,8 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /api/organizer/events/{eventId}/registration-types:
     get:
       operationId: listOrganizerRegistrationTypes
@@ -268,6 +280,8 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /api/organizer/events/{eventId}/registration-types/{typeId}:
     put:
       operationId: updateRegistrationType
@@ -287,6 +301,8 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
     delete:
       operationId: deactivateRegistrationType
       parameters:
@@ -301,6 +317,8 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /api/organizer/events/{eventId}/speakers:
     get:
       operationId: listOrganizerSpeakers
@@ -330,6 +348,8 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /api/organizer/events/{eventId}/speakers/{speakerId}:
     put:
       operationId: updateSpeaker
@@ -349,6 +369,8 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
     delete:
       operationId: deleteSpeaker
       parameters:
@@ -363,6 +385,8 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /api/organizer/events/{eventId}/sessions:
     get:
       operationId: listOrganizerSessions
@@ -392,6 +416,8 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /api/organizer/events/{eventId}/sessions/{sessionId}:
     put:
       operationId: updateSession
@@ -411,6 +437,8 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
     delete:
       operationId: deleteSession
       parameters:
@@ -425,6 +453,8 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /api/organizer/events/{eventId}/surveys:
     get:
       operationId: listSurveys
@@ -464,6 +494,8 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
 components:
   securitySchemes:
     bearerAuth:
@@ -641,6 +673,12 @@ components:
             $ref: "#/components/schemas/ProblemDetail"
     Conflict:
       description: Conflict, for example the event is no longer a draft, is cancelled, or has already started.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetail"
+    ServiceUnavailable:
+      description: The event's row lock timed out; nothing changed, retry (CAP-7).
       content:
         application/problem+json:
           schema:

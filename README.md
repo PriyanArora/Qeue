@@ -205,7 +205,8 @@ Then run a service from the repository root, with values from your `.env`. Examp
 EVENT_DB_URL=jdbc:postgresql://localhost:5432/qeue_event \
 EVENT_DB_USERNAME=qeue_event_user \
 EVENT_DB_PASSWORD=<from .env> \
-RABBITMQ_HOST=localhost \
+RABBITMQ_USERNAME=<from .env> \
+RABBITMQ_PASSWORD=<from .env> \
 ./mvnw -pl services/event-service spring-boot:run
 ```
 
@@ -254,7 +255,7 @@ To run the stack on kind, follow [deploy/k8s/README.md](deploy/k8s/README.md).
 - Keep real secrets out of Git.
 - `IDENTITY_JWT_SECRET` is required and must be at least 32 bytes. Identity signs with it and the gateway verifies with it.
 - `REGISTRATION_TICKET_SECRET` is required and must be at least 32 bytes. Registration derives ticket codes from it, so changing it changes every ticket code.
-- `RABBITMQ_LISTENER_ENABLED`, `EVENT_OUTBOX_PUBLISHER_ENABLED`, and `REGISTRATION_OUTBOX_PUBLISHER_ENABLED` are enabled in Compose so the full platform runs end to end. They default to `false` in `.env.example`.
+- Listeners and outbox publishers always run; tests turn them off. `RABBITMQ_USERNAME` and `RABBITMQ_PASSWORD` are required, with no default.
 - `MAILHOG_ENABLED=true` sends rendered notification emails to MailHog. Otherwise notification logs are still recorded with status `SKIPPED`.
 
 ## CI

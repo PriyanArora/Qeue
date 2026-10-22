@@ -20,6 +20,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.stubbing.Answer;
 import org.springframework.amqp.AmqpConnectException;
 import org.springframework.amqp.core.Message;
@@ -29,6 +30,7 @@ import org.springframework.amqp.core.ReturnedMessage;
 import org.springframework.amqp.rabbit.connection.CorrelationData;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.health.actuate.endpoint.HealthEndpointGroups;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -37,6 +39,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultMatcher;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.net.ConnectException;
@@ -49,6 +52,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -61,7 +65,9 @@ import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -106,6 +112,12 @@ class EventControllerIntegrationTests {
 
     @Autowired
     private TransactionTemplate transactionTemplate;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private HealthEndpointGroups healthGroups;
 
     @Test
     void createsValidDraftEvent() throws Exception {
@@ -900,6 +912,87 @@ class EventControllerIntegrationTests {
     }
 
     @Test
+    void requestIdFromTheGatewayReachesTheOutboxRowAndTheMessageHeader() throws Exception {
+        UUID eventId = UUID.fromString(objectMapper.readTree(createDraftEvent("Traced " + UUID.randomUUID(), 30)).get("id").asText());
+
+        mockMvc.perform(post("/api/organizer/events/{eventId}/publish", eventId)
+                        .headers(organizerHeaders())
+                        .header("X-Request-ID", "req-123"))
+                .andExpect(status().isOk());
+
+        EventOutboxMessage row = outboxRepository.findByAggregateIdAndEventType(eventId, "EventPublished").orElseThrow();
+        assertThat(row.getRequestId()).isEqualTo("req-123");
+        brokerReplies(BrokerReply.ACK);
+        outboxPublisher.publishPending();
+        ArgumentCaptor<MessagePostProcessor> sent = ArgumentCaptor.forClass(MessagePostProcessor.class);
+        verify(rabbitTemplate).convertAndSend(eq("qeue.events"), eq("event.published.v1"), eq(row.getPayloadJson()),
+                sent.capture(), any(CorrelationData.class));
+        Message message = sent.getValue().postProcessMessage(new Message(new byte[0], new MessageProperties()));
+        assertThat(message.getMessageProperties().getHeaders()).containsEntry("X-Request-ID", "req-123");
+    }
+
+    @Test
+    void publisherSendsRowsInInsertOrderEvenWhenCreatedAtDisagrees() {
+        brokerReplies(BrokerReply.ACK);
+        while (outboxPublisher.publishPending() > 0) {
+            // drain rows left by other tests so only these two are sent below
+        }
+        clearInvocations(rabbitTemplate);
+        brokerReplies(BrokerReply.ACK);
+        outboxRepository.saveAndFlush(outboxRow("first"));
+        EventOutboxMessage second = outboxRepository.saveAndFlush(outboxRow("second"));
+        jdbcTemplate.update("UPDATE event_outbox_messages SET created_at = created_at - interval '1 minute' WHERE id = ?", second.getId());
+
+        outboxPublisher.publishPending();
+
+        ArgumentCaptor<Object> payloads = ArgumentCaptor.forClass(Object.class);
+        verify(rabbitTemplate, times(2)).convertAndSend(anyString(), anyString(), payloads.capture(),
+                any(MessagePostProcessor.class), any(CorrelationData.class));
+        assertThat(payloads.getAllValues()).containsExactly("first", "second");
+    }
+
+    @Test
+    void publisherDrainsABacklogLargerThanOneBatchInOneRun() {
+        brokerReplies(BrokerReply.ACK);
+        while (outboxPublisher.publishPending() > 0) {
+            // drain rows left by other tests so the count below is exact
+        }
+        List<EventOutboxMessage> backlog = IntStream.range(0, 101).mapToObj(i -> outboxRow("{}")).toList();
+        outboxRepository.saveAll(backlog);
+
+        assertThat(outboxPublisher.publishPending()).isEqualTo(101);
+
+        assertThat(outboxRepository.findAllById(backlog.stream().map(EventOutboxMessage::getId).toList()))
+                .extracting(EventOutboxMessage::getStatus).containsOnly(OutboxStatus.PUBLISHED);
+    }
+
+    @Test
+    void lockWaitPastTimeoutGivesServiceUnavailable() throws Exception {
+        UUID eventId = UUID.fromString(objectMapper.readTree(createDraftEvent("Busy " + UUID.randomUUID(), 20)).get("id").asText());
+
+        int status = transactionTemplate.execute(tx -> {
+            eventService.cancel(ORGANIZER_ID, eventId);
+            return CompletableFuture.supplyAsync(() -> {
+                try {
+                    return mockMvc.perform(post("/api/organizer/events/{eventId}/publish", eventId)
+                            .headers(organizerHeaders())).andReturn().getResponse().getStatus();
+                } catch (Exception failure) {
+                    throw new IllegalStateException(failure);
+                }
+            }).orTimeout(15, TimeUnit.SECONDS).join();
+        });
+
+        assertThat(status).isEqualTo(503);
+    }
+
+    @Test
+    void readinessChecksDatabaseAndBrokerButLivenessChecksNeither() {
+        assertThat(healthGroups.get("readiness").isMember("db")).isTrue();
+        assertThat(healthGroups.get("readiness").isMember("rabbit")).isTrue();
+        assertThat(healthGroups.get("liveness").isMember("db")).isFalse();
+    }
+
+    @Test
     void actuatorReportsReadinessAndLiveness() throws Exception {
         mockMvc.perform(get("/actuator/health/readiness"))
                 .andExpect(status().isOk())
@@ -956,6 +1049,16 @@ class EventControllerIntegrationTests {
         event.setStartsAt(startsAt);
         event.setEndsAt(endsAt);
         eventRepository.save(event);
+    }
+
+    private static EventOutboxMessage outboxRow(String payload) {
+        EventOutboxMessage row = new EventOutboxMessage();
+        row.setAggregateId(UUID.randomUUID());
+        row.setEventType("EventPublished");
+        row.setRoutingKey("event.published.v1");
+        row.setPayloadJson(payload);
+        row.setStatus(OutboxStatus.PENDING);
+        return row;
     }
 
     private OutboxStatus rowStatus(UUID aggregateId, String eventType) {

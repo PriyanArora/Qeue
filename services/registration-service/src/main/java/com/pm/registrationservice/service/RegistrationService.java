@@ -4,6 +4,8 @@ import com.pm.registrationservice.config.RegistrationRabbitConfig;
 import com.pm.registrationservice.dto.*;
 import com.pm.registrationservice.model.*;
 import com.pm.registrationservice.repository.*;
+import com.pm.registrationservice.web.RequestIdFilter;
+import org.slf4j.MDC;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Service;
@@ -508,6 +510,7 @@ public class RegistrationService {
         message.setPayloadJson(toPayloadJson(registration, inventory, eventType, reason));
         message.setStatus(OutboxStatus.PENDING);
         message.setCreatedAt(Instant.now());
+        message.setRequestId(MDC.get(RequestIdFilter.MDC_KEY));
         outboxRepository.save(message);
     }
 

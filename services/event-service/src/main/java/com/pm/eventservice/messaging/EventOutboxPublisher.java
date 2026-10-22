@@ -3,6 +3,7 @@ package com.pm.eventservice.messaging;
 import com.pm.eventservice.model.EventOutboxMessage;
 import com.pm.eventservice.model.OutboxStatus;
 import com.pm.eventservice.repository.EventOutboxRepository;
+import com.pm.eventservice.web.RequestIdFilter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.AmqpException;
@@ -24,6 +25,8 @@ import static com.pm.eventservice.config.EventRabbitConfig.EXCHANGE;
 public class EventOutboxPublisher {
     private static final Logger log = LoggerFactory.getLogger(EventOutboxPublisher.class);
     private static final long CONFIRM_TIMEOUT_SECONDS = 5;
+    // Matches findTop100ByStatusOrderBySeqAsc.
+    private static final int BATCH_SIZE = 100;
 
     private final EventOutboxRepository outboxRepository;
     private final RabbitTemplate rabbitTemplate;
@@ -44,10 +47,21 @@ public class EventOutboxPublisher {
         }
     }
 
-    // ponytail: single replica, add FOR UPDATE SKIP LOCKED when replicas > 1
+    // Keeps going while a whole batch went out, so a backlog does not wait 5 s per 100 rows.
     public int publishPending() {
+        int total = 0;
+        int sent;
+        do {
+            sent = publishBatch();
+            total += sent;
+        } while (sent == BATCH_SIZE);
+        return total;
+    }
+
+    // ponytail: single replica, add FOR UPDATE SKIP LOCKED when replicas > 1
+    private int publishBatch() {
         int publishedCount = 0;
-        for (EventOutboxMessage message : outboxRepository.findTop100ByStatusOrderByCreatedAtAsc(OutboxStatus.PENDING)) {
+        for (EventOutboxMessage message : outboxRepository.findTop100ByStatusOrderBySeqAsc(OutboxStatus.PENDING)) {
             if (!publishOne(message)) {
                 // Stop so later rows never overtake this one; the next run retries it.
                 break;
@@ -70,6 +84,9 @@ public class EventOutboxPublisher {
                         messageProperties.setContentType(MessageProperties.CONTENT_TYPE_JSON);
                         messageProperties.setHeader("eventType", message.getEventType());
                         messageProperties.setHeader("aggregateId", message.getAggregateId().toString());
+                        if (message.getRequestId() != null) {
+                            messageProperties.setHeader(RequestIdFilter.HEADER, message.getRequestId());
+                        }
                         return rabbitMessage;
                     },
                     correlation

@@ -97,7 +97,6 @@ services:
       RABBITMQ_PORT: 5672
       RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-qeue_local}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-change-me-local-only}
-      EVENT_OUTBOX_PUBLISHER_ENABLED: "true"
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:4000/actuator/health/readiness"]
       interval: 10s
@@ -124,8 +123,6 @@ services:
       RABBITMQ_PORT: 5672
       RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-qeue_local}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-change-me-local-only}
-      RABBITMQ_LISTENER_ENABLED: "true"
-      REGISTRATION_OUTBOX_PUBLISHER_ENABLED: "true"
       REGISTRATION_TICKET_SECRET: ${REGISTRATION_TICKET_SECRET:?REGISTRATION_TICKET_SECRET must be set (openssl rand -base64 48)}
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:4002/actuator/health/readiness"]
@@ -152,7 +149,6 @@ services:
       RABBITMQ_PORT: 5672
       RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-qeue_local}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-change-me-local-only}
-      RABBITMQ_LISTENER_ENABLED: "true"
       MAILHOG_ENABLED: "true"
       MAILHOG_HOST: mailhog
       MAILHOG_PORT: 1025
@@ -182,7 +178,7 @@ services:
       IDENTITY_JWT_SECRET: ${IDENTITY_JWT_SECRET:?IDENTITY_JWT_SECRET must be set (openssl rand -base64 48)}
       IDENTITY_JWT_ISSUER: ${IDENTITY_JWT_ISSUER:-qeue-identity}
     ports:
-      - "${GATEWAY_PORT:-8080}:8080"
+      - "127.0.0.1:${GATEWAY_PORT:-8080}:8080"
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8080/actuator/health/readiness"]
       interval: 10s
@@ -200,8 +196,6 @@ services:
   web-client:
     build:
       context: ../web-client
-      args:
-        VITE_API_BASE_URL: ""
     container_name: qeue-web-client
     ports:
       - "${WEB_CLIENT_PORT:-3000}:80"

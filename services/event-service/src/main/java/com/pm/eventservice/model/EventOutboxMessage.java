@@ -36,6 +36,21 @@ public class EventOutboxMessage {
 
     private Instant publishedAt;
 
+    // Set by the database sequence on insert; the publishing order (OUT-4).
+    @Column(insertable = false, updatable = false)
+    private Long seq;
+
+    @Column(length = 64)
+    private String requestId;
+
+    public String getRequestId() {
+        return requestId;
+    }
+
+    public void setRequestId(String requestId) {
+        this.requestId = requestId;
+    }
+
     public UUID getId() {
         return id;
     }
