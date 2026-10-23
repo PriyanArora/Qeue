@@ -24,8 +24,9 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
-import { organizerApi, ApiError } from '../../../lib/api';
+import { organizerApi, errorMessage } from '../../../lib/api';
 import { useApi } from '../../../hooks/useApi';
+import { useSave } from '../../../hooks/useSave';
 import type {
   QuestionType,
   RegistrationQuestion,
@@ -33,7 +34,7 @@ import type {
   RegistrationType,
   RegistrationTypeRequest,
 } from '../../../lib/types';
-import { isKeyOf, questionTypeLabel } from '../../../lib/format';
+import { isKeyOf, parseWholeNumber, questionTypeLabel } from '../../../lib/format';
 import { useEventContext } from '../EventManageLayout';
 import { ConfirmDialog } from '../../../components/organizer/ConfirmDialog';
 import { ResourceSection } from '../../../components/organizer/ResourceSection';
@@ -52,7 +53,7 @@ const QUESTION_TYPES: QuestionType[] = ['TEXT', 'LONG_TEXT', 'YES_NO', 'RATING_1
 /* -------------------------------------------------------- registration types */
 function TypesSection() {
   const { event } = useEventContext();
-  const { data, loading, error, reload } = useApi((s) => organizerApi.types(event.id, s), [event.id]);
+  const { data, initialLoading, error, reload } = useApi((s) => organizerApi.types(event.id, s), [event.id]);
   // Setup is frozen at publish (ADR 0004); the API answers 409 after that.
   const editable = event.status === 'DRAFT';
   const [editing, setEditing] = useState<RegistrationType | null>(null);
@@ -68,7 +69,7 @@ function TypesSection() {
       toast.success('Registration type removed.');
       reload();
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Could not remove type.');
+      toast.error(errorMessage(err, 'Could not remove type.'));
     }
   };
 
@@ -84,7 +85,7 @@ function TypesSection() {
           </Button>
         ) : null
       }
-      loading={loading}
+      loading={initialLoading}
       error={error}
       onRetry={reload}
       isEmpty={list.length === 0}
@@ -163,31 +164,36 @@ function TypeDialog({
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const [form, setForm] = useState<RegistrationTypeRequest>({
+  // Number fields stay text so they can be cleared while typing.
+  const [form, setForm] = useState({
     name: existing?.name ?? '',
     description: existing?.description ?? '',
-    capacity: existing?.capacity ?? 50,
+    capacity: String(existing?.capacity ?? 50),
     active: existing?.active ?? true,
-    sortOrder: existing?.sortOrder ?? nextSort,
+    sortOrder: String(existing?.sortOrder ?? nextSort),
   });
-  const [busy, setBusy] = useState(false);
+  const { busy, run } = useSave(
+    () => {
+      const body: RegistrationTypeRequest = {
+        ...form,
+        capacity: Number(form.capacity),
+        sortOrder: Number(form.sortOrder),
+      };
+      return existing
+        ? organizerApi.updateType(eventId, existing.id, body)
+        : organizerApi.createType(eventId, body);
+    },
+    existing ? 'Type updated.' : 'Type added.',
+    'Could not save type.',
+  );
 
   const save = async () => {
-    if (!form.name.trim()) {
-      toast.error('Name is required.');
-      return;
-    }
-    setBusy(true);
-    try {
-      if (existing) await organizerApi.updateType(eventId, existing.id, form);
-      else await organizerApi.createType(eventId, form);
-      toast.success(existing ? 'Type updated.' : 'Type added.');
+    if (!form.name.trim()) return toast.error('Name is required.');
+    if (parseWholeNumber(form.capacity, 1) === null) return toast.error('Capacity must be a whole number, 1 or more.');
+    if (parseWholeNumber(form.sortOrder, 0) === null) return toast.error('Sort order must be a whole number, 0 or more.');
+    if (await run()) {
       onSaved();
       onClose();
-    } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Could not save type.');
-    } finally {
-      setBusy(false);
     }
   };
 
@@ -226,7 +232,7 @@ function TypeDialog({
                 type="number"
                 min={1}
                 value={form.capacity}
-                onChange={(e) => setForm({ ...form, capacity: Number(e.target.value) })}
+                onChange={(e) => setForm({ ...form, capacity: e.target.value })}
                 required
               />
             </Field>
@@ -235,8 +241,9 @@ function TypeDialog({
               <Input
                 id="type-sort"
                 type="number"
+                min={0}
                 value={form.sortOrder}
-                onChange={(e) => setForm({ ...form, sortOrder: Number(e.target.value) })}
+                onChange={(e) => setForm({ ...form, sortOrder: e.target.value })}
               />
             </Field>
           </div>
@@ -262,7 +269,7 @@ function TypeDialog({
 /* ---------------------------------------------------- registration questions */
 function QuestionsSection() {
   const { event } = useEventContext();
-  const { data, loading, error, reload } = useApi((s) => organizerApi.questions(event.id, s), [event.id]);
+  const { data, initialLoading, error, reload } = useApi((s) => organizerApi.questions(event.id, s), [event.id]);
   // Setup is frozen at publish (ADR 0004); the API answers 409 after that.
   const editable = event.status === 'DRAFT';
   const [editing, setEditing] = useState<RegistrationQuestion | null>(null);
@@ -278,7 +285,7 @@ function QuestionsSection() {
       toast.success('Question removed.');
       reload();
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Could not remove question.');
+      toast.error(errorMessage(err, 'Could not remove question.'));
     }
   };
 
@@ -294,7 +301,7 @@ function QuestionsSection() {
           </Button>
         ) : null
       }
-      loading={loading}
+      loading={initialLoading}
       error={error}
       onRetry={reload}
       isEmpty={list.length === 0}
@@ -371,31 +378,30 @@ function QuestionDialog({
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const [form, setForm] = useState<RegistrationQuestionRequest>({
+  const [form, setForm] = useState({
     questionText: existing?.questionText ?? '',
     questionType: existing?.questionType ?? 'TEXT',
     required: existing?.required ?? false,
-    sortOrder: existing?.sortOrder ?? nextSort,
+    sortOrder: String(existing?.sortOrder ?? nextSort),
     active: existing?.active ?? true,
   });
-  const [busy, setBusy] = useState(false);
+  const { busy, run } = useSave(
+    () => {
+      const body: RegistrationQuestionRequest = { ...form, sortOrder: Number(form.sortOrder) };
+      return existing
+        ? organizerApi.updateQuestion(eventId, existing.id, body)
+        : organizerApi.createQuestion(eventId, body);
+    },
+    existing ? 'Question updated.' : 'Question added.',
+    'Could not save question.',
+  );
 
   const save = async () => {
-    if (!form.questionText.trim()) {
-      toast.error('Question text is required.');
-      return;
-    }
-    setBusy(true);
-    try {
-      if (existing) await organizerApi.updateQuestion(eventId, existing.id, form);
-      else await organizerApi.createQuestion(eventId, form);
-      toast.success(existing ? 'Question updated.' : 'Question added.');
+    if (!form.questionText.trim()) return toast.error('Question text is required.');
+    if (parseWholeNumber(form.sortOrder, 0) === null) return toast.error('Sort order must be a whole number, 0 or more.');
+    if (await run()) {
       onSaved();
       onClose();
-    } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Could not save question.');
-    } finally {
-      setBusy(false);
     }
   };
 
@@ -436,8 +442,9 @@ function QuestionDialog({
               <Input
                 id="question-sort"
                 type="number"
+                min={0}
                 value={form.sortOrder}
-                onChange={(e) => setForm({ ...form, sortOrder: Number(e.target.value) })}
+                onChange={(e) => setForm({ ...form, sortOrder: e.target.value })}
               />
             </Field>
           </div>

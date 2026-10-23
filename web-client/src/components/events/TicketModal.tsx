@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { AlertCircleIcon, CheckIcon, CopyIcon, TicketIcon } from 'lucide-react';
-import { registrationsApi, ApiError } from '../../lib/api';
-import type { Registration, Ticket } from '../../lib/types';
+import { registrationsApi } from '../../lib/api';
+import { useApi } from '../../hooks/useApi';
+import type { Registration } from '../../lib/types';
 import { formatDateTime } from '../../lib/format';
 import { PageLoading } from '@/components/layout/Page';
 import { Alert, AlertTitle } from '@/components/ui/alert';
@@ -31,25 +32,25 @@ export function TicketModal({
   open: boolean;
   onClose: () => void;
 }) {
-  const [ticket, setTicket] = useState<Ticket | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
+  return (
+    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Your ticket</DialogTitle>
+          <DialogDescription>{registration?.eventTitle}</DialogDescription>
+        </DialogHeader>
+        {registration ? <TicketBody registration={registration} /> : null}
+      </DialogContent>
+    </Dialog>
+  );
+}
 
-  useEffect(() => {
-    if (!open || !registration) return;
-    setTicket(null);
-    setError(null);
-    let cancelled = false;
-    registrationsApi
-      .ticket(registration.registrationId)
-      .then((t) => !cancelled && setTicket(t))
-      .catch((err) =>
-        !cancelled && setError(err instanceof ApiError ? err.message : 'Could not load ticket.'),
-      );
-    return () => {
-      cancelled = true;
-    };
-  }, [open, registration]);
+function TicketBody({ registration }: { registration: Registration }) {
+  const { data: ticket, error } = useApi(
+    (s) => registrationsApi.ticket(registration.registrationId, s),
+    [registration.registrationId],
+  );
+  const [copied, setCopied] = useState(false);
 
   const copy = () => {
     if (!ticket) return;
@@ -59,53 +60,46 @@ export function TicketModal({
   };
 
   return (
-    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Your ticket</DialogTitle>
-          <DialogDescription>{registration?.eventTitle}</DialogDescription>
-        </DialogHeader>
-
-        {!ticket && !error ? <PageLoading label="Loading ticket…" /> : null}
-        {error ? (
-          <Alert variant="destructive">
-            <AlertCircleIcon />
-            <AlertTitle>{error}</AlertTitle>
-          </Alert>
-        ) : null}
-        {ticket ? (
-          <div className="flex flex-col gap-4">
-            <Item variant="muted">
-              <ItemMedia variant="icon">
-                <TicketIcon />
-              </ItemMedia>
-              <ItemContent>
-                <ItemTitle>{registration?.eventTitle}</ItemTitle>
-                <ItemDescription>{registration?.attendeeDisplayNameSnapshot}</ItemDescription>
-              </ItemContent>
-            </Item>
-            <Field>
-              <FieldLabel htmlFor="ticket-code">Ticket code</FieldLabel>
-              <InputGroup>
-                <InputGroupInput
-                  id="ticket-code"
-                  readOnly
-                  value={ticket.ticketCode}
-                  className="font-mono text-lg tracking-widest"
-                />
-                <InputGroupAddon align="inline-end">
-                  <InputGroupButton onClick={copy} aria-label="Copy ticket code">
-                    {copied ? <CheckIcon /> : <CopyIcon />}
-                  </InputGroupButton>
-                </InputGroupAddon>
-              </InputGroup>
-              <FieldDescription>
-                Issued {formatDateTime(ticket.issuedAt)} · Present this code at check-in.
-              </FieldDescription>
-            </Field>
-          </div>
-        ) : null}
-      </DialogContent>
-    </Dialog>
+    <>
+      {!ticket && !error ? <PageLoading label="Loading ticket…" /> : null}
+      {error ? (
+        <Alert variant="destructive">
+          <AlertCircleIcon />
+          <AlertTitle>{error}</AlertTitle>
+        </Alert>
+      ) : null}
+      {ticket ? (
+        <div className="flex flex-col gap-4">
+          <Item variant="muted">
+            <ItemMedia variant="icon">
+              <TicketIcon />
+            </ItemMedia>
+            <ItemContent>
+              <ItemTitle>{registration.eventTitle}</ItemTitle>
+              <ItemDescription>{registration.attendeeDisplayNameSnapshot}</ItemDescription>
+            </ItemContent>
+          </Item>
+          <Field>
+            <FieldLabel htmlFor="ticket-code">Ticket code</FieldLabel>
+            <InputGroup>
+              <InputGroupInput
+                id="ticket-code"
+                readOnly
+                value={ticket.ticketCode}
+                className="font-mono text-lg tracking-widest"
+              />
+              <InputGroupAddon align="inline-end">
+                <InputGroupButton onClick={copy} aria-label="Copy ticket code">
+                  {copied ? <CheckIcon /> : <CopyIcon />}
+                </InputGroupButton>
+              </InputGroupAddon>
+            </InputGroup>
+            <FieldDescription>
+              Issued {formatDateTime(ticket.issuedAt)} · Present this code at check-in.
+            </FieldDescription>
+          </Field>
+        </div>
+      ) : null}
+    </>
   );
 }

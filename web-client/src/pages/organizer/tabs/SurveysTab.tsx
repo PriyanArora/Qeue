@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Plus, Trash2, MessageSquareText, BarChart3, Star } from 'lucide-react';
 import { toast } from 'sonner';
-import { organizerApi, ApiError } from '../../../lib/api';
+import { organizerApi, errorMessage } from '../../../lib/api';
 import { useApi } from '../../../hooks/useApi';
 import type { QuestionType, Survey, SurveyQuestionRequest } from '../../../lib/types';
 import { formatDateTime, isKeyOf, questionTypeLabel } from '../../../lib/format';
@@ -31,7 +31,7 @@ const RATING_MAX = 5;
 
 export function SurveysTab() {
   const { event } = useEventContext();
-  const { data, loading, error, reload } = useApi((s) => organizerApi.surveys(event.id, s), [event.id]);
+  const { data, initialLoading, error, reload } = useApi((s) => organizerApi.surveys(event.id, s), [event.id]);
   const [creating, setCreating] = useState(false);
   const [responsesFor, setResponsesFor] = useState<Survey | null>(null);
 
@@ -52,7 +52,7 @@ export function SurveysTab() {
         </Button>
       </div>
 
-      {loading ? (
+      {initialLoading ? (
         <PageLoading />
       ) : error ? (
         <Alert variant="destructive">
@@ -137,7 +137,7 @@ function CreateSurveyDialog({
       onSaved();
       onClose();
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Could not create survey.');
+      toast.error(errorMessage(err, 'Could not create survey.'));
     } finally {
       setBusy(false);
     }
@@ -234,7 +234,7 @@ function ResponsesDialog({
   survey: Survey;
   onClose: () => void;
 }) {
-  const { data, loading, error, reload } = useApi(
+  const { data, initialLoading, error, reload } = useApi(
     (s) => organizerApi.surveyResponses(eventId, survey.id, s),
     [eventId, survey.id],
   );
@@ -248,7 +248,7 @@ function ResponsesDialog({
           <DialogTitle>{survey.title}</DialogTitle>
           <DialogDescription>{submissions.length} response(s)</DialogDescription>
         </DialogHeader>
-        {loading ? (
+        {initialLoading ? (
           <PageLoading />
         ) : error ? (
           <Alert variant="destructive">

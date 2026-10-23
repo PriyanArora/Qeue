@@ -15,7 +15,7 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 const FORMATS: EventFormat[] = ['IN_PERSON', 'ONLINE', 'HYBRID'];
 
 export function BrowseEventsPage() {
-  const { data, loading, error, reload } = useApi((signal) => eventsApi.listPublished(signal), []);
+  const { data, initialLoading, error, reload } = useApi((signal) => eventsApi.listPublished(signal), []);
   const [query, setQuery] = useState('');
   const [format, setFormat] = useState<EventFormat | 'ALL'>('ALL');
   const [category, setCategory] = useState('ALL');
@@ -42,6 +42,7 @@ export function BrowseEventsPage() {
 
   return (
     <Container>
+      <title>Browse events | qeue</title>
       <PageHeader
         title="Browse events"
         description="Find published events to register for. Filter by format, category, or search."
@@ -87,7 +88,7 @@ export function BrowseEventsPage() {
         </NativeSelect>
       </div>
 
-      {loading ? (
+      {initialLoading ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {Array.from({ length: 6 }, (_, i) => (
             <EventCardSkeleton key={i} />

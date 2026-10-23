@@ -8,16 +8,17 @@ const GLYPHS = {
   U: ['##....##', '##....##', '##....##', '##....##', '##....##', '##....##', '##....##', '##....##', '.######.', '.######.', '........'],
 };
 const WORD = ['Q', 'E', 'U', 'E'] as const;
+const widthOf = (letter: keyof typeof GLYPHS) => GLYPHS[letter][0]?.length ?? 0;
 const GAP = 2;
 const ECHO_OFFSET = 0.45;
 const GLYPH_HEIGHT = GLYPHS.Q.length;
 
 type Cell = { x: number; y: number };
 
-const OFFSETS = WORD.map((_, i) => WORD.slice(0, i).reduce((sum, letter) => sum + GLYPHS[letter][0].length + GAP, 0));
+const OFFSETS = WORD.map((_, i) => WORD.slice(0, i).reduce((sum, letter) => sum + widthOf(letter) + GAP, 0));
 
 const CELLS: Cell[] = WORD.flatMap((letter, i) =>
-  GLYPHS[letter].flatMap((row, y) => [...row].flatMap((ch, x) => (ch === '#' ? [{ x: OFFSETS[i] + x, y }] : []))),
+  GLYPHS[letter].flatMap((row, y) => [...row].flatMap((ch, x) => (ch === '#' ? [{ x: (OFFSETS[i] ?? 0) + x, y }] : []))),
 );
 const FILLED = new Set(CELLS.map(({ x, y }) => `${x},${y}`));
 
@@ -33,8 +34,7 @@ const OUTLINE_PATH = CELLS.map(({ x, y }) =>
   ].join(''),
 ).join('');
 
-const LAST = WORD[WORD.length - 1];
-const WIDTH = OFFSETS[WORD.length - 1] + GLYPHS[LAST][0].length + 2 * ECHO_OFFSET;
+const WIDTH = WORD.reduce((sum, letter) => sum + widthOf(letter) + GAP, 0) - GAP + 2 * ECHO_OFFSET;
 const HEIGHT = GLYPH_HEIGHT + 2 * ECHO_OFFSET;
 
 /** Pixel "QEUE" wordmark: warm taupe-to-off-white gradient with a double outline echo down-right. */

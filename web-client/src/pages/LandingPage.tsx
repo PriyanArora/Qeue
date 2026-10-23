@@ -33,7 +33,7 @@ const FEATURES = [
 ];
 
 export function LandingPage() {
-  const { data: events, loading, error, reload } = useApi((signal) => eventsApi.listPublished(signal), []);
+  const { data: events, initialLoading, error, reload } = useApi((signal) => eventsApi.listPublished(signal), []);
   const upcoming = (events ?? [])
     .slice()
     .sort((a, b) => +new Date(a.startsAt) - +new Date(b.startsAt))
@@ -71,7 +71,7 @@ export function LandingPage() {
               <ArrowRight />
             </Link>
           </div>
-          {loading ? (
+          {initialLoading ? (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {Array.from({ length: 3 }, (_, i) => (
                 <EventCardSkeleton key={i} />

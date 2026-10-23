@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Suspense, useState } from 'react';
 import { Link, NavLink, Outlet, useMatch, useOutletContext, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import {
@@ -19,7 +19,7 @@ import { Alert, AlertAction, AlertDescription, AlertTitle } from '@/components/u
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { organizerApi, ApiError } from '../../lib/api';
+import { organizerApi, errorMessage } from '../../lib/api';
 import { useApi } from '../../hooks/useApi';
 import type { EventDetail } from '../../lib/types';
 import { eventFormatLabel, eventStatusMeta, formatDate, formatTime } from '../../lib/format';
@@ -49,14 +49,14 @@ const TABS = [
 export function EventManageLayout() {
   const { eventId = '' } = useParams();
   const activeTab = useMatch('/organizer/events/:eventId/:tab')?.params.tab ?? '.';
-  const { data: event, loading, error, reload } = useApi(
+  const { data: event, initialLoading, error, reload } = useApi(
     (s) => organizerApi.getEvent(eventId, s),
     [eventId],
   );
   const [publishOpen, setPublishOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
 
-  if (loading) return <PageLoading label="Loading event…" />;
+  if (initialLoading) return <PageLoading label="Loading event…" />;
   if (error || !event)
     return (
       <Container>
@@ -79,7 +79,7 @@ export function EventManageLayout() {
       toast.success('Event published. It’s now public.');
       reload();
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Could not publish.');
+      toast.error(errorMessage(err, 'Could not publish.'));
     }
   };
   const cancelEvent = async () => {
@@ -88,7 +88,7 @@ export function EventManageLayout() {
       toast.success('Event cancelled.');
       reload();
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Could not cancel.');
+      toast.error(errorMessage(err, 'Could not cancel.'));
     }
   };
 
@@ -96,6 +96,7 @@ export function EventManageLayout() {
 
   return (
     <>
+      <title>{`${event.title} | qeue`}</title>
       <div className="border-b bg-card">
         <Container className="flex flex-col gap-4 pb-0">
           <Breadcrumbs items={[{ label: 'Organizer', to: '/organizer' }, { label: event.title }]} />
@@ -154,7 +155,9 @@ export function EventManageLayout() {
       </div>
 
       <Container>
-        <Outlet context={{ event, reload } satisfies EventContext} />
+        <Suspense fallback={<PageLoading />}>
+          <Outlet context={{ event, reload } satisfies EventContext} />
+        </Suspense>
       </Container>
 
       <ConfirmDialog

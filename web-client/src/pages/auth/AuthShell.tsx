@@ -26,7 +26,10 @@ export function AuthShell({
         <div className="flex flex-1 items-center py-10">
           <Card className="mx-auto w-full max-w-sm">
             <CardHeader>
-              <CardTitle className="text-2xl">{title}</CardTitle>
+              {/* CardTitle renders a div, so the heading level comes from the h1 inside it. */}
+              <CardTitle>
+                <h1 className="text-2xl">{title}</h1>
+              </CardTitle>
               <CardDescription>{subtitle}</CardDescription>
             </CardHeader>
             <CardContent>{children}</CardContent>

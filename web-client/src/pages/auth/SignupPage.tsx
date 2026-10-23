@@ -66,6 +66,7 @@ export function SignupPage() {
         </>
       }
     >
+      <title>Sign up | qeue</title>
       <form onSubmit={submit}>
         <FieldGroup>
           {error ? (

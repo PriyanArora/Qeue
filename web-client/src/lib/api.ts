@@ -61,10 +61,11 @@ interface RequestOptions {
   body?: unknown;
   auth?: boolean;
   signal?: AbortSignal;
+  responseType?: 'json' | 'blob';
 }
 
 async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const { method = 'GET', body, auth = true, signal } = options;
+  const { method = 'GET', body, auth = true, signal, responseType = 'json' } = options;
   const headers: Record<string, string> = {};
   if (body !== undefined) headers['Content-Type'] = 'application/json';
 
@@ -85,6 +86,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   }
 
   if (response.status === 204) return undefined as T;
+  if (responseType === 'blob' && response.ok) return (await response.blob()) as T;
 
   const text = await response.text();
   const data = text ? parseJsonResponse(text, response) : null;
@@ -105,6 +107,11 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   }
 
   return data as T;
+}
+
+/** Message to show for a failed call: the server's own text for ApiError, else `fallback`. */
+export function errorMessage(err: unknown, fallback: string): string {
+  return err instanceof ApiError ? err.message : fallback;
 }
 
 function parseJsonResponse(text: string, response: Response): unknown {
@@ -200,8 +207,8 @@ export const registrationsApi = {
   mine: (signal?: AbortSignal) =>
     request<Registration[]>('/api/me/registrations', { signal }),
 
-  ticket: (registrationId: string) =>
-    request<Ticket>(`/api/me/registrations/${registrationId}/ticket`),
+  ticket: (registrationId: string, signal?: AbortSignal) =>
+    request<Ticket>(`/api/me/registrations/${registrationId}/ticket`, { signal }),
 
   submitSurvey: (eventId: string, surveyId: string, body: SurveySubmissionRequest) =>
     request<SurveySubmission>(`/api/events/${eventId}/surveys/${surveyId}/responses`, {
@@ -324,13 +331,8 @@ export const organizerApi = {
   analytics: (eventId: string, signal?: AbortSignal) =>
     request<Analytics>(`/api/organizer/events/${eventId}/analytics`, { signal }),
 
-  /** CSV export needs the bearer header, so fetch as a blob and return it for download. */
-  async exportRegistrationsCsv(eventId: string): Promise<Blob> {
-    const token = getToken();
-    const response = await fetch(`/api/organizer/events/${eventId}/registrations/export.csv`, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-    });
-    if (!response.ok) throw new ApiError(response.status, defaultMessage(response.status));
-    return response.blob();
-  },
+  exportRegistrationsCsv: (eventId: string) =>
+    request<Blob>(`/api/organizer/events/${eventId}/registrations/export.csv`, {
+      responseType: 'blob',
+    }),
 };

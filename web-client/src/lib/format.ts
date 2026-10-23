@@ -52,10 +52,11 @@ export function formatTime(iso: string, timezone?: string): string {
 
 /** Avatar initials: first and last word, or the first two letters of a single word. */
 export function initials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return '?';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+  const [first, ...rest] = name.trim().split(/\s+/).filter(Boolean);
+  if (!first) return '?';
+  const last = rest.at(-1);
+  if (!last) return first.slice(0, 2).toUpperCase();
+  return (first.charAt(0) + last.charAt(0)).toUpperCase();
 }
 
 export function isPast(iso: string): boolean {
@@ -117,4 +118,10 @@ export const checkInMeta: Record<CheckInStatus, BadgeMeta> = {
 /** A unique idempotency key for registration submissions. */
 export function idempotencyKey(): string {
   return `reg-${crypto.randomUUID()}`;
+}
+
+/** Whole number from a form field kept as text, or null when empty, fractional or below `min`. */
+export function parseWholeNumber(text: string, min: number): number | null {
+  const n = Number(text);
+  return text.trim() !== '' && Number.isInteger(n) && n >= min ? n : null;
 }

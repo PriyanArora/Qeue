@@ -23,12 +23,12 @@ export function EventDetailPage() {
   const { isAuthenticated, isAttendee } = useAuth();
   const navigate = useNavigate();
 
-  const { data: event, loading, error, reload } = useApi((s) => eventsApi.get(eventId, s), [eventId]);
+  const { data: event, initialLoading, error, reload } = useApi((s) => eventsApi.get(eventId, s), [eventId]);
   const { data: speakers } = useApi((s) => eventsApi.speakers(eventId, s), [eventId]);
   const { data: sessions } = useApi((s) => eventsApi.sessions(eventId, s), [eventId]);
   const { data: types } = useApi((s) => eventsApi.types(eventId, s), [eventId]);
 
-  if (loading) return <PageLoading label="Loading event…" />;
+  if (initialLoading) return <PageLoading label="Loading event…" />;
   if (error || !event) {
     return (
       <Container>
@@ -59,6 +59,7 @@ export function EventDetailPage() {
 
   return (
     <Container>
+      <title>{`${event.title} | qeue`}</title>
       <AspectRatio ratio={21 / 8} className="overflow-hidden rounded-xl">
         <EventBanner event={event} rounded="rounded-none" />
       </AspectRatio>

@@ -13,7 +13,7 @@ import { Container, PageHeader, PageLoading } from '../../components/layout/Page
 
 export function OrganizerDashboardPage() {
   const { user } = useAuth();
-  const { data, loading, error, reload } = useApi((s) => organizerApi.listEvents(s), []);
+  const { data, initialLoading, error, reload } = useApi((s) => organizerApi.listEvents(s), []);
 
   const list = data ?? [];
   const stats = [
@@ -26,6 +26,7 @@ export function OrganizerDashboardPage() {
 
   return (
     <Container>
+      <title>Organizer dashboard | qeue</title>
       <PageHeader
         title={`Welcome back, ${user?.displayName?.split(' ')[0] ?? 'organizer'}`}
         description="Create events, manage attendees, and track turnout."
@@ -50,7 +51,7 @@ export function OrganizerDashboardPage() {
 
       <h2 className="mb-4 text-base font-semibold">Your events</h2>
 
-      {loading ? (
+      {initialLoading ? (
         <PageLoading />
       ) : error ? (
         <Alert variant="destructive">

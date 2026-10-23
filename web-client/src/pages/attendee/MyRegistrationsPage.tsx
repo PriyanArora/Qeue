@@ -8,7 +8,7 @@ import {
   MessageSquareTextIcon,
   TicketIcon,
 } from 'lucide-react';
-import { registrationsApi, ApiError } from '../../lib/api';
+import { registrationsApi, errorMessage } from '../../lib/api';
 import { useApi } from '../../hooks/useApi';
 import type { Registration } from '../../lib/types';
 import {
@@ -51,7 +51,7 @@ import {
 import { TicketModal } from '../../components/events/TicketModal';
 
 export function MyRegistrationsPage() {
-  const { data, loading, error, reload, setData } = useApi((s) => registrationsApi.mine(s), []);
+  const { data, initialLoading, error, reload, setData } = useApi((s) => registrationsApi.mine(s), []);
   const [ticketFor, setTicketFor] = useState<Registration | null>(null);
   const [cancelFor, setCancelFor] = useState<Registration | null>(null);
 
@@ -74,12 +74,13 @@ export function MyRegistrationsPage() {
       );
       toast.success('Registration cancelled.');
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Could not cancel.');
+      toast.error(errorMessage(err, 'Could not cancel.'));
     }
   };
 
   return (
     <Container>
+      <title>My tickets | qeue</title>
       <PageHeader
         title="My tickets"
         description="Your event registrations, tickets, and feedback in one place."
@@ -91,7 +92,7 @@ export function MyRegistrationsPage() {
         }
       />
 
-      {loading ? (
+      {initialLoading ? (
         <PageLoading />
       ) : error ? (
         <Alert variant="destructive">

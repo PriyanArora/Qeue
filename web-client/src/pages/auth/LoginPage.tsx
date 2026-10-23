@@ -8,10 +8,19 @@ import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { useAuth } from '../../lib/auth';
-import { ApiError } from '../../lib/api';
+import { errorMessage } from '../../lib/api';
+import type { Role } from '../../lib/types';
 
 interface LocationState {
   from?: string;
+}
+
+const ATTENDEE_ONLY = /^\/(my\/|events\/[^/]+\/register)/;
+
+/** Return to the page the user came from, unless their role cannot open it. */
+function destinationAfterLogin(role: Role, from: string | undefined): string {
+  const canOpen = from && (role === 'ORGANIZER' ? !ATTENDEE_ONLY.test(from) : !from.startsWith('/organizer'));
+  return canOpen ? from : role === 'ORGANIZER' ? '/organizer' : '/events';
 }
 
 export function LoginPage() {
@@ -31,10 +40,9 @@ export function LoginPage() {
     setLoading(true);
     try {
       const user = await login(email, password);
-      const dest = from ?? (user.role === 'ORGANIZER' ? '/organizer' : '/events');
-      navigate(dest, { replace: true });
+      navigate(destinationAfterLogin(user.role, from), { replace: true });
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not sign in.');
+      setError(errorMessage(err, 'Could not sign in.'));
     } finally {
       setLoading(false);
     }
@@ -52,6 +60,7 @@ export function LoginPage() {
         </>
       }
     >
+      <title>Sign in | qeue</title>
       <form onSubmit={submit}>
         <FieldGroup>
           {error ? (

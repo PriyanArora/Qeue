@@ -28,6 +28,7 @@ export function EventCreatePage() {
 
   return (
     <Container size="md">
+      <title>Create event | qeue</title>
       <PageHeader
         breadcrumbs={[{ label: 'Organizer', to: '/organizer' }, { label: 'New event' }]}
         title="Create an event"

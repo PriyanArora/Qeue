@@ -226,6 +226,7 @@ Frontend checks:
 cd web-client
 npm test
 npm run build
+npm run lint
 ```
 
 Kubernetes manifest validation:

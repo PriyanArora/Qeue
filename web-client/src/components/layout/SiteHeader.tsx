@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { LogOut, Menu } from 'lucide-react';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
@@ -28,6 +28,7 @@ import { cn } from '@/lib/utils';
 export function SiteHeader() {
   const { isAuthenticated, isOrganizer, user, logout } = useAuth();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const navItems: [string, string][] = [
@@ -51,7 +52,7 @@ export function SiteHeader() {
             <NavigationMenuList>
               {navItems.map(([label, to]) => (
                 <NavigationMenuItem key={to}>
-                  <NavigationMenuLink render={<NavLink to={to} />}>{label}</NavigationMenuLink>
+                  <NavigationMenuLink active={pathname.startsWith(to)} render={<NavLink to={to} />}>{label}</NavigationMenuLink>
                 </NavigationMenuItem>
               ))}
             </NavigationMenuList>

@@ -26,8 +26,9 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Spinner } from '@/components/ui/spinner';
 import { Textarea } from '@/components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import { organizerApi, ApiError } from '../../../lib/api';
+import { organizerApi, errorMessage } from '../../../lib/api';
 import { useApi } from '../../../hooks/useApi';
+import { useSave } from '../../../hooks/useSave';
 import type { EventStatus, Session, SessionRequest, Speaker, SpeakerRequest } from '../../../lib/types';
 import {
   eventStatusMeta,
@@ -36,6 +37,7 @@ import {
   fromZonedInputValue,
   initials,
   isKeyOf,
+  parseWholeNumber,
   toZonedInputValue,
 } from '../../../lib/format';
 import { useEventContext } from '../EventManageLayout';
@@ -72,7 +74,7 @@ function SpeakersSection({
   state: ReturnType<typeof useApi<Speaker[]>>;
   onChange: () => void;
 }) {
-  const { data, loading, error, reload } = state;
+  const { data, initialLoading, error, reload } = state;
   const [editing, setEditing] = useState<Speaker | null>(null);
   const [creating, setCreating] = useState(false);
   const [removing, setRemoving] = useState<Speaker | null>(null);
@@ -85,7 +87,7 @@ function SpeakersSection({
       reload();
       onChange();
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Could not remove speaker.');
+      toast.error(errorMessage(err, 'Could not remove speaker.'));
     }
   };
 
@@ -99,7 +101,7 @@ function SpeakersSection({
           Add speaker
         </Button>
       }
-      loading={loading}
+      loading={initialLoading}
       error={error}
       onRetry={reload}
       isEmpty={(data ?? []).length === 0}
@@ -182,25 +184,22 @@ function SpeakerDialog({
     bio: existing?.bio ?? '',
     photoUrl: existing?.photoUrl ?? '',
   });
-  const [busy, setBusy] = useState(false);
+  const { busy, run } = useSave(
+    () => {
+      const payload = { ...form, photoUrl: form.photoUrl?.trim() || undefined };
+      return existing
+        ? organizerApi.updateSpeaker(eventId, existing.id, payload)
+        : organizerApi.createSpeaker(eventId, payload);
+    },
+    existing ? 'Speaker updated.' : 'Speaker added.',
+    'Could not save speaker.',
+  );
 
   const save = async () => {
-    if (!form.name.trim()) {
-      toast.error('Name is required.');
-      return;
-    }
-    setBusy(true);
-    try {
-      const payload = { ...form, photoUrl: form.photoUrl?.trim() || undefined };
-      if (existing) await organizerApi.updateSpeaker(eventId, existing.id, payload);
-      else await organizerApi.createSpeaker(eventId, payload);
-      toast.success(existing ? 'Speaker updated.' : 'Speaker added.');
+    if (!form.name.trim()) return toast.error('Name is required.');
+    if (await run()) {
       onSaved();
       onClose();
-    } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Could not save speaker.');
-    } finally {
-      setBusy(false);
     }
   };
 
@@ -288,7 +287,7 @@ function SessionsSection({
   state: ReturnType<typeof useApi<Session[]>>;
   speakers: Speaker[];
 }) {
-  const { data, loading, error, reload } = state;
+  const { data, initialLoading, error, reload } = state;
   const [editing, setEditing] = useState<Session | null>(null);
   const [creating, setCreating] = useState(false);
   const [removing, setRemoving] = useState<Session | null>(null);
@@ -302,7 +301,7 @@ function SessionsSection({
       toast.success('Session removed.');
       reload();
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Could not remove session.');
+      toast.error(errorMessage(err, 'Could not remove session.'));
     }
   };
 
@@ -316,7 +315,7 @@ function SessionsSection({
           Add session
         </Button>
       }
-      loading={loading}
+      loading={initialLoading}
       error={error}
       onRetry={reload}
       isEmpty={list.length === 0}
@@ -415,18 +414,12 @@ function SessionDialog({
     startsAt: toZonedInputValue(existing?.startsAt, timezone),
     endsAt: toZonedInputValue(existing?.endsAt, timezone),
     roomName: existing?.roomName ?? '',
-    capacity: existing?.capacity ?? 50,
+    capacity: String(existing?.capacity ?? 50),
     status: existing?.status ?? 'DRAFT',
     speakerIds: existing?.speakers?.map((s) => s.id) ?? [],
   });
-  const [busy, setBusy] = useState(false);
-
-  const save = async () => {
-    if (!form.title.trim()) return toast.error('Title is required.');
-    if (!form.startsAt || !form.endsAt) return toast.error('Start and end times are required.');
-    if (new Date(form.endsAt) <= new Date(form.startsAt)) return toast.error('End must be after start.');
-    setBusy(true);
-    try {
+  const { busy, run } = useSave(
+    () => {
       const payload: SessionRequest = {
         title: form.title.trim(),
         description: form.description.trim(),
@@ -437,15 +430,22 @@ function SessionDialog({
         status: form.status,
         speakerIds: form.speakerIds,
       };
-      if (existing) await organizerApi.updateSession(eventId, existing.id, payload);
-      else await organizerApi.createSession(eventId, payload);
-      toast.success(existing ? 'Session updated.' : 'Session added.');
+      return existing
+        ? organizerApi.updateSession(eventId, existing.id, payload)
+        : organizerApi.createSession(eventId, payload);
+    },
+    existing ? 'Session updated.' : 'Session added.',
+    'Could not save session.',
+  );
+
+  const save = async () => {
+    if (!form.title.trim()) return toast.error('Title is required.');
+    if (!form.startsAt || !form.endsAt) return toast.error('Start and end times are required.');
+    if (new Date(form.endsAt) <= new Date(form.startsAt)) return toast.error('End must be after start.');
+    if (parseWholeNumber(form.capacity, 1) === null) return toast.error('Capacity must be a whole number, 1 or more.');
+    if (await run()) {
       onSaved();
       onClose();
-    } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Could not save session.');
-    } finally {
-      setBusy(false);
     }
   };
 
@@ -512,7 +512,7 @@ function SessionDialog({
                 type="number"
                 min={1}
                 value={form.capacity}
-                onChange={(e) => setForm({ ...form, capacity: Number(e.target.value) })}
+                onChange={(e) => setForm({ ...form, capacity: e.target.value })}
               />
             </Field>
           </div>

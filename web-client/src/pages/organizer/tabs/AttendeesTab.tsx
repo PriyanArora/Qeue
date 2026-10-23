@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Search, Download, Users, Eye } from 'lucide-react';
 import { toast } from 'sonner';
-import { organizerApi, ApiError } from '../../../lib/api';
+import { organizerApi, errorMessage } from '../../../lib/api';
 import { useApi } from '../../../hooks/useApi';
 import type {
   OrganizerRegistration,
@@ -74,7 +74,8 @@ export function AttendeesTab() {
   );
 
   const { data: types } = useApi((s) => organizerApi.types(event.id, s), [event.id]);
-  const { data, loading, error, reload } = useApi(
+  const { data: questions } = useApi((s) => organizerApi.questions(event.id, s), [event.id]);
+  const { data, initialLoading, error, reload } = useApi(
     (s) => organizerApi.registrations(event.id, params, s),
     [event.id, params],
   );
@@ -82,6 +83,11 @@ export function AttendeesTab() {
   const typeItems = useMemo(
     () => [{ value: null, label: 'All types' }, ...(types ?? []).map((t) => ({ value: t.id, label: t.name }))],
     [types],
+  );
+
+  const questionText = useMemo(
+    () => new Map((questions ?? []).map((q) => [q.id, q.questionText])),
+    [questions],
   );
 
   const exportCsv = async () => {
@@ -98,7 +104,7 @@ export function AttendeesTab() {
       URL.revokeObjectURL(url);
       toast.success('CSV downloaded.');
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Could not export CSV.');
+      toast.error(errorMessage(err, 'Could not export CSV.'));
     } finally {
       setExporting(false);
     }
@@ -167,7 +173,7 @@ export function AttendeesTab() {
         </div>
       </div>
 
-      {loading ? (
+      {initialLoading ? (
         <PageLoading />
       ) : error ? (
         <Alert variant="destructive">
@@ -224,14 +230,20 @@ export function AttendeesTab() {
 
       <Sheet open={detail !== null} onOpenChange={(open) => { if (!open) setDetail(null); }}>
         <SheetContent>
-          {detail ? <RegistrationDetail registration={detail} /> : null}
+          {detail ? <RegistrationDetail registration={detail} questionText={questionText} /> : null}
         </SheetContent>
       </Sheet>
     </div>
   );
 }
 
-function RegistrationDetail({ registration }: { registration: OrganizerRegistration }) {
+function RegistrationDetail({
+  registration,
+  questionText,
+}: {
+  registration: OrganizerRegistration;
+  questionText: Map<string, string>;
+}) {
   const statusMeta = registrationStatusMeta[registration.status];
   const checkMeta = checkInMeta[registration.checkInStatus];
   return (
@@ -261,9 +273,9 @@ function RegistrationDetail({ registration }: { registration: OrganizerRegistrat
           <div>
             <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">Answers</p>
             <ul className="space-y-2">
-              {registration.answers.map((a, i) => (
-                <li key={i} className="rounded-lg bg-muted/50 px-3 py-2">
-                  <p className="text-xs text-muted-foreground">Question {i + 1}</p>
+              {registration.answers.map((a) => (
+                <li key={a.questionId} className="rounded-lg bg-muted/50 px-3 py-2">
+                  <p className="text-xs text-muted-foreground">{questionText.get(a.questionId) ?? 'Question'}</p>
                   <p className="text-sm">{a.answerText}</p>
                 </li>
               ))}

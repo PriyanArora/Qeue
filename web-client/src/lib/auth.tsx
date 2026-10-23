@@ -34,15 +34,13 @@ const AuthContext = createContext<AuthState | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
-  const [loading, setLoading] = useState(true);
+  // Only a stored token needs the /me round trip before the UI knows who is signed in.
+  const [loading, setLoading] = useState(() => getToken() !== null);
 
   // On mount, if a token is present, hydrate the user from /api/auth/me.
   useEffect(() => {
     const controller = new AbortController();
-    if (!getToken()) {
-      setLoading(false);
-      return;
-    }
+    if (!getToken()) return;
     authApi
       .me(controller.signal)
       .then(setUser)

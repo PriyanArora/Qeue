@@ -2,7 +2,7 @@ import { useMemo, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { AlertCircle, CheckCircle2, Ticket } from 'lucide-react';
 import { toast } from 'sonner';
-import { eventsApi, registrationsApi, ApiError } from '../lib/api';
+import { eventsApi, registrationsApi, ApiError, errorMessage } from '../lib/api';
 import { useApi } from '../hooks/useApi';
 import { formatDate, formatTime, hasStarted, idempotencyKey } from '../lib/format';
 import type { RegistrationAnswer } from '../lib/types';
@@ -28,7 +28,7 @@ import { Spinner } from '@/components/ui/spinner';
 export function EventRegisterPage() {
   const { eventId = '' } = useParams();
 
-  const { data: event, loading, error, reload } = useApi((s) => eventsApi.get(eventId, s), [eventId]);
+  const { data: event, initialLoading, error, reload } = useApi((s) => eventsApi.get(eventId, s), [eventId]);
   const { data: types } = useApi((s) => eventsApi.types(eventId, s), [eventId]);
   const { data: questions } = useApi((s) => eventsApi.questions(eventId, s), [eventId]);
 
@@ -49,7 +49,7 @@ export function EventRegisterPage() {
   // One key per form mount, so a retried submit replays the same registration (CAP-8).
   const [registrationKey] = useState(idempotencyKey);
 
-  if (loading) return <PageLoading label="Loading registration…" />;
+  if (initialLoading) return <PageLoading label="Loading registration…" />;
   if (error || !event) {
     return (
       <Container>
@@ -137,8 +137,10 @@ export function EventRegisterPage() {
     setSubmitting(true);
     try {
       const answerList: RegistrationAnswer[] = activeQuestions
-        .filter((q) => (answers[q.id] ?? '').trim())
-        .map((q) => ({ questionId: q.id, answerText: answers[q.id].trim() }));
+        .flatMap((q) => {
+          const answerText = (answers[q.id] ?? '').trim();
+          return answerText ? [{ questionId: q.id, answerText }] : [];
+        });
       await registrationsApi.register(eventId, {
         idempotencyKey: registrationKey,
         registrationTypeId: typeId || null,
@@ -147,7 +149,7 @@ export function EventRegisterPage() {
       setDone(true);
       toast.success("You're registered! Your ticket is ready.");
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Could not complete registration.');
+      toast.error(errorMessage(err, 'Could not complete registration.'));
       if (err instanceof ApiError && err.fields) setFieldErrors(err.fields);
     } finally {
       setSubmitting(false);
@@ -156,6 +158,7 @@ export function EventRegisterPage() {
 
   return (
     <Container size="md">
+      <title>Register | qeue</title>
       <PageHeader
         breadcrumbs={[
           { label: 'Events', to: '/events' },

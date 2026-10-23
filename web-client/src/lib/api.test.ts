@@ -1,0 +1,35 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { organizerApi, setToken } from './api';
+
+afterEach(() => setToken(null));
+
+describe('CSV export', () => {
+  it('returns the file as a blob with the bearer token', async () => {
+    setToken('jwt');
+    const fetchMock = vi.fn(async () => new Response('email\na@b.c\n', { headers: { 'Content-Type': 'text/csv' } }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const blob = await organizerApi.exportRegistrationsCsv('e1');
+
+    expect(await blob.text()).toBe('email\na@b.c\n');
+    const [path, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(path).toBe('/api/organizer/events/e1/registrations/export.csv');
+    expect(init.headers).toMatchObject({ Authorization: 'Bearer jwt' });
+  });
+
+  it('surfaces the server message and signs out on 401', async () => {
+    setToken('expired');
+    const onUnauthorized = vi.fn();
+    window.addEventListener('qeue:unauthorized', onUnauthorized);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify({ status: 401, detail: 'Token expired.' }), { status: 401 })),
+    );
+
+    await expect(organizerApi.exportRegistrationsCsv('e1')).rejects.toThrow('Token expired.');
+
+    expect(localStorage.getItem('qeue.token')).toBeNull();
+    expect(onUnauthorized).toHaveBeenCalledOnce();
+    window.removeEventListener('qeue:unauthorized', onUnauthorized);
+  });
+});

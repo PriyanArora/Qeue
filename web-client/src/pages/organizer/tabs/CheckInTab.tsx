@@ -1,6 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { ScanLine, CheckCircle2, XCircle, AlertTriangle } from 'lucide-react';
-import { organizerApi, ApiError } from '../../../lib/api';
+import { organizerApi, errorMessage } from '../../../lib/api';
 import type { CheckInResponse } from '../../../lib/types';
 import { formatTime } from '../../../lib/format';
 import { useEventContext } from '../EventManageLayout';
@@ -56,7 +56,7 @@ export function CheckInTab() {
       setLog((prev) => [{ outcome, email: res.attendeeEmail, message, at: res.checkedInAt }, ...prev].slice(0, LOG_LIMIT));
     } catch (err) {
       // A 409 carries "Cancelled registrations cannot be checked in"; repeat scans are 200 with firstCheckIn false.
-      const message = err instanceof ApiError ? err.message : 'Check-in failed.';
+      const message = errorMessage(err, 'Check-in failed.');
       const outcome: Outcome = 'ERROR';
       setLast({ outcome, message });
       setLog((prev) => [{ outcome, message, at: new Date().toISOString() }, ...prev].slice(0, LOG_LIMIT));

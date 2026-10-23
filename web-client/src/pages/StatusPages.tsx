@@ -42,6 +42,7 @@ function StatusShell({
 }) {
   return (
     <Container className="flex min-h-[70vh] items-center">
+      <title>{`${title} | qeue`}</title>
       <Empty>
         <EmptyHeader>
           <EmptyMedia className="font-mono text-6xl font-medium text-muted-foreground">{code}</EmptyMedia>

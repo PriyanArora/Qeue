@@ -10,9 +10,9 @@ import { Progress, ProgressLabel, ProgressValue } from '@/components/ui/progress
 
 export function AnalyticsTab() {
   const { event } = useEventContext();
-  const { data, loading, error, reload } = useApi((s) => organizerApi.analytics(event.id, s), [event.id]);
+  const { data, initialLoading, error, reload } = useApi((s) => organizerApi.analytics(event.id, s), [event.id]);
 
-  if (loading) return <PageLoading />;
+  if (initialLoading) return <PageLoading />;
   if (error || !data) {
     return (
       <Alert variant="destructive">
