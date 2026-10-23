@@ -26,8 +26,8 @@ public class NotificationDeliveryService {
     }
 
     public NotificationDeliveryResult deliver(NotificationType type, RegistrationNotificationMessage message) {
-        String subject = render(subjectFor(type), message);
-        String body = render(bodyFor(type), message);
+        String subject = subjectFor(type, message);
+        String body = bodyFor(type, message);
         if (!properties.mailhogEnabled()) {
             log.info(
                     "Notification recorded without SMTP action=notification_log_only type={} registrationId={} eventId={}",
@@ -59,32 +59,25 @@ public class NotificationDeliveryService {
         }
     }
 
-    private String subjectFor(NotificationType type) {
+    private String subjectFor(NotificationType type, RegistrationNotificationMessage message) {
+        String title = blank(message.eventTitle());
         return switch (type) {
-            case REGISTRATION_CONFIRMED -> "Registration confirmed: {{eventTitle}}";
-            case REGISTRATION_CANCELLED -> "Registration cancelled: {{eventTitle}}";
-            case CHECK_IN_CONFIRMATION -> "Checked in: {{eventTitle}}";
-            case EVENT_CANCELLED -> "Event cancelled: {{eventTitle}}";
+            case REGISTRATION_CONFIRMED -> "Registration confirmed: " + title;
+            case REGISTRATION_CANCELLED -> "Registration cancelled: " + title;
+            case CHECK_IN_CONFIRMATION -> "Checked in: " + title;
+            case EVENT_CANCELLED -> "Event cancelled: " + title;
         };
     }
 
-    private String bodyFor(NotificationType type) {
+    private String bodyFor(NotificationType type, RegistrationNotificationMessage message) {
+        String title = blank(message.eventTitle());
         return switch (type) {
-            case REGISTRATION_CONFIRMED -> "Your registration for {{eventTitle}} is confirmed. "
-                    + "Start: {{startsAt}}. Venue: {{venueName}}. Type: {{registrationTypeName}}.";
-            case REGISTRATION_CANCELLED -> "Your registration for {{eventTitle}} was cancelled.";
-            case CHECK_IN_CONFIRMATION -> "You are checked in for {{eventTitle}}.";
-            case EVENT_CANCELLED -> "{{eventTitle}} was cancelled.";
+            case REGISTRATION_CONFIRMED -> "Your registration for " + title + " is confirmed. Start: " + blank(message.startsAt())
+                    + ". Venue: " + blank(message.venueName()) + ". Type: " + blank(message.registrationTypeName()) + ".";
+            case REGISTRATION_CANCELLED -> "Your registration for " + title + " was cancelled.";
+            case CHECK_IN_CONFIRMATION -> "You are checked in for " + title + ".";
+            case EVENT_CANCELLED -> title + " was cancelled.";
         };
-    }
-
-    private String render(String template, RegistrationNotificationMessage message) {
-        return template
-                .replace("{{attendeeEmail}}", blank(message.attendeeEmail()))
-                .replace("{{eventTitle}}", blank(message.eventTitle()))
-                .replace("{{startsAt}}", blank(message.startsAt()))
-                .replace("{{venueName}}", blank(message.venueName()))
-                .replace("{{registrationTypeName}}", blank(message.registrationTypeName()));
     }
 
     private String blank(String value) {

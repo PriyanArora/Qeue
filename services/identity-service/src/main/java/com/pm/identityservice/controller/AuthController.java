@@ -5,13 +5,11 @@ import com.pm.identityservice.dto.LoginRequestDTO;
 import com.pm.identityservice.dto.RegisterRequestDTO;
 import com.pm.identityservice.dto.UserResponseDTO;
 import com.pm.identityservice.service.IdentityService;
+import com.pm.identityservice.web.CurrentUser;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.server.ResponseStatusException;
-
-import java.util.UUID;
 
 @RestController
 @RequestMapping("/api")
@@ -32,12 +30,9 @@ public class AuthController {
         return identityService.login(request);
     }
 
+    // The gateway verifies the token and sets the X-User-* headers (AUTH-11).
     @GetMapping("/auth/me")
-    // The gateway verifies the token and sets X-User-Id (AUTH-11).
-    public UserResponseDTO me(@RequestHeader(name = "X-User-Id", required = false) UUID userId) {
-        if (userId == null) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Authentication is required");
-        }
-        return identityService.getCurrentUser(userId);
+    public UserResponseDTO me(CurrentUser user) {
+        return identityService.getCurrentUser(user.id());
     }
 }

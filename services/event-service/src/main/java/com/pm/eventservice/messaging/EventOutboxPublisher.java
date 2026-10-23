@@ -112,7 +112,7 @@ public class EventOutboxPublisher {
 
     private void logRetry(EventOutboxMessage message, String reason) {
         log.warn(
-                "Event outbox message not confirmed, will retry action=publish_outbox messageId={} aggregateId={} eventType={} reason={}",
+                "Outbox message not confirmed, will retry action=publish_outbox messageId={} aggregateId={} eventType={} reason={}",
                 message.getId(),
                 message.getAggregateId(),
                 message.getEventType(),

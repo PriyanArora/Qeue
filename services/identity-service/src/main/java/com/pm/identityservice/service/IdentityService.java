@@ -46,10 +46,6 @@ public class IdentityService {
     @Transactional
     public AuthResponseDTO register(RegisterRequestDTO request) {
         String email = normalizeEmail(request.email());
-        if (userRepository.existsByEmail(email)) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Email is already registered");
-        }
-
         Instant now = Instant.now();
         User user = new User();
         user.setEmail(email);
@@ -59,7 +55,8 @@ public class IdentityService {
         user.setCreatedAt(now);
         user.setUpdatedAt(now);
 
-        return toAuthResponse(userRepository.save(user));
+        // saveAndFlush so a duplicate email fails here, as a 409 from the handler, not at commit.
+        return toAuthResponse(userRepository.saveAndFlush(user));
     }
 
     @Transactional(readOnly = true)

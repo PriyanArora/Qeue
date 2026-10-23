@@ -68,7 +68,7 @@ All active runtime code lives under `services/` and `web-client/`.
 | `services/gateway-service` | `8080` | Browser-facing API gateway, JWT validation, role checks, and downstream proxy routing. |
 | `services/event-service` | `4000` | Event lifecycle, event setup, registration-question definitions, registration-type definitions, speakers, sessions, surveys, and the event outbox. |
 | `services/registration-service` | `4002` | Registration correctness, event inventory projection, registration answers, tickets, check-in, attendee lists, CSV export, analytics, survey submissions, and the registration outbox. |
-| `services/notification-worker` | `4003` | RabbitMQ notification consumer, email rendering, notification logs, and optional SMTP delivery (MailHog locally). |
+| `services/notification-worker` | `4003` | RabbitMQ notification consumer, email rendering, notification logs, and optional SMTP delivery (Mailpit locally). |
 | `web-client` | Compose `3000`, Vite `5173` | React and Vite browser UI for public browsing, auth, organizer workflows, attendee registration, tickets, check-in, analytics, and surveys. |
 
 Compose publishes only the gateway (`8080`) and web-client (`3000`); the other ports are container-internal.
@@ -127,7 +127,7 @@ qeue/
 - React 19, TypeScript, Vite, Tailwind CSS v4, shadcn/ui, and React Router for the UI.
 - Docker Compose for the full local developer stack.
 - Kubernetes manifests with Kustomize for local deployment shape validation.
-- MailHog for local email inspection when notification delivery is enabled.
+- Mailpit for local email inspection when notification delivery is enabled.
 
 Why these tools:
 
@@ -161,7 +161,7 @@ Local URLs:
 - Web UI: `http://localhost:3000`
 - Gateway API: `http://localhost:8080`
 - RabbitMQ management: `http://localhost:15672`
-- MailHog: `http://localhost:8025`
+- Mailpit: `http://localhost:8025`
 
 Seed accounts (loaded only under the `local` Spring profile, never in production):
 
@@ -177,7 +177,7 @@ Status, stop, and reset commands are in [infra/README.md](infra/README.md).
 Use this when you want hot reload while the backend services run in Compose:
 
 ```sh
-docker compose --env-file .env -f infra/docker-compose.yml up --build postgres rabbitmq mailhog identity-service event-service registration-service notification-worker gateway-service
+docker compose --env-file .env -f infra/docker-compose.yml up --build postgres rabbitmq mailpit identity-service event-service registration-service notification-worker gateway-service
 cd web-client
 npm install
 npm run dev
@@ -196,7 +196,7 @@ http://localhost:5173
 Start shared infrastructure first:
 
 ```sh
-docker compose --env-file .env -f infra/docker-compose.yml up postgres rabbitmq mailhog
+docker compose --env-file .env -f infra/docker-compose.yml up postgres rabbitmq mailpit
 ```
 
 Then run a service from the repository root, with values from your `.env`. Example:
@@ -256,7 +256,7 @@ To run the stack on kind, follow [deploy/k8s/README.md](deploy/k8s/README.md).
 - `IDENTITY_JWT_SECRET` is required and must be at least 32 bytes. Identity signs with it and the gateway verifies with it.
 - `REGISTRATION_TICKET_SECRET` is required and must be at least 32 bytes. Registration derives ticket codes from it, so changing it changes every ticket code.
 - Listeners and outbox publishers always run; tests turn them off. `RABBITMQ_USERNAME` and `RABBITMQ_PASSWORD` are required, with no default.
-- `MAILHOG_ENABLED=true` sends rendered notification emails to MailHog. Otherwise notification logs are still recorded with status `SKIPPED`.
+- `MAILHOG_ENABLED=true` sends rendered notification emails to Mailpit. Otherwise notification logs are still recorded with status `SKIPPED`.
 
 ## CI
 

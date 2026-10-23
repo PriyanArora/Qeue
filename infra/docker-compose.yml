@@ -22,7 +22,7 @@ services:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - qeue-postgres-data:/var/lib/postgresql/data
-      - ./init/postgres:/docker-entrypoint-initdb.d:ro
+      - ../deploy/k8s/base/01-create-databases.sh:/docker-entrypoint-initdb.d/01-create-databases.sh:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 10s
@@ -31,7 +31,7 @@ services:
       start_period: 10s
 
   rabbitmq:
-    image: rabbitmq:3.13-management-alpine
+    image: rabbitmq:4.4-management-alpine
     container_name: qeue-rabbitmq
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USERNAME:-qeue_local}
@@ -48,14 +48,14 @@ services:
       retries: 10
       start_period: 15s
 
-  mailhog:
-    image: mailhog/mailhog:v1.0.1
-    container_name: qeue-mailhog
+  mailpit:
+    image: axllent/mailpit:v1.32
+    container_name: qeue-mailpit
     ports:
       - "127.0.0.1:${MAILHOG_PORT:-1025}:1025"
       - "127.0.0.1:${MAILHOG_UI_PORT:-8025}:8025"
     healthcheck:
-      test: ["CMD", "nc", "-z", "localhost", "8025"]
+      test: ["CMD", "/mailpit", "readyz"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -63,7 +63,8 @@ services:
 
   identity-service:
     build:
-      context: ../services/identity-service
+      context: ..
+      dockerfile: services/identity-service/Dockerfile
     container_name: qeue-identity-service
     environment:
       IDENTITY_SERVICE_PORT: 4001
@@ -85,7 +86,8 @@ services:
 
   event-service:
     build:
-      context: ../services/event-service
+      context: ..
+      dockerfile: services/event-service/Dockerfile
     container_name: qeue-event-service
     environment:
       EVENT_SERVICE_PORT: 4000
@@ -111,7 +113,8 @@ services:
 
   registration-service:
     build:
-      context: ../services/registration-service
+      context: ..
+      dockerfile: services/registration-service/Dockerfile
     container_name: qeue-registration-service
     environment:
       REGISTRATION_SERVICE_PORT: 4002
@@ -138,7 +141,8 @@ services:
 
   notification-worker:
     build:
-      context: ../services/notification-worker
+      context: ..
+      dockerfile: services/notification-worker/Dockerfile
     container_name: qeue-notification-worker
     environment:
       NOTIFICATION_WORKER_PORT: 4003
@@ -150,7 +154,7 @@ services:
       RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-qeue_local}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-change-me-local-only}
       MAILHOG_ENABLED: "true"
-      MAILHOG_HOST: mailhog
+      MAILHOG_HOST: mailpit
       MAILHOG_PORT: 1025
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:4003/actuator/health/readiness"]
@@ -163,12 +167,13 @@ services:
         condition: service_healthy
       rabbitmq:
         condition: service_healthy
-      mailhog:
+      mailpit:
         condition: service_healthy
 
   gateway-service:
     build:
-      context: ../services/gateway-service
+      context: ..
+      dockerfile: services/gateway-service/Dockerfile
     container_name: qeue-gateway-service
     environment:
       GATEWAY_PORT: 8080

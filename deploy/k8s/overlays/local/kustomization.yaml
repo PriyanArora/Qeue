@@ -3,19 +3,6 @@ kind: Kustomization
 namespace: qeue-local
 resources:
   - ../../base
-images:
-  - name: qeue/identity-service
-    newTag: local
-  - name: qeue/event-service
-    newTag: local
-  - name: qeue/registration-service
-    newTag: local
-  - name: qeue/notification-worker
-    newTag: local
-  - name: qeue/gateway-service
-    newTag: local
-  - name: qeue/web-client
-    newTag: local
 secretGenerator:
   - name: qeue-secret
     envs:

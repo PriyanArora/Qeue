@@ -316,11 +316,6 @@ export const organizerApi = {
       })}`,
       { signal },
     ),
-  registration: (eventId: string, registrationId: string, signal?: AbortSignal) =>
-    request<OrganizerRegistration>(
-      `/api/organizer/events/${eventId}/registrations/${registrationId}`,
-      { signal },
-    ),
   checkIn: (eventId: string, ticketCode: string) =>
     request<CheckInResponse>(`/api/organizer/events/${eventId}/check-in`, {
       method: 'POST',

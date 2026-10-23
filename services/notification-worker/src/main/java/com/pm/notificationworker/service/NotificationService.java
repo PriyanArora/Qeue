@@ -52,7 +52,6 @@ public class NotificationService {
         notificationLog.setRecipientEmail(message.attendeeEmail());
         notificationLog.setNotificationType(notificationType);
         notificationLog.setStatus(delivery.status());
-        notificationLog.setMessageId(message.registrationId() + ":" + notificationType);
         notificationLog.setRenderedSubject(delivery.subject());
         notificationLog.setRenderedBody(delivery.body());
         if (notificationLog.getCreatedAt() == null) {

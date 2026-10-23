@@ -123,7 +123,6 @@ public class RegistrationService {
         }
         Registration saved = registrationRepository.save(registration);
         saved.setTicketCodeHash(ticketCodes.hash(ticketCodes.codeFor(saved.getId())));
-        saved.setTicketCodeIssuedAt(now);
         saveRegistrationAnswers(saved.getId(), request.answers(), now);
         outbox.add(saved, inventory, "RegistrationConfirmed", RegistrationRabbitConfig.REGISTRATION_CONFIRMED_ROUTING_KEY, null);
         return responses.toResponse(saved, inventory);

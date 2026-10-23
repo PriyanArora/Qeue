@@ -1,20 +1,20 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: mailhog
+  name: mailpit
 spec:
   replicas: 1
   selector:
     matchLabels:
-      app: mailhog
+      app: mailpit
   template:
     metadata:
       labels:
-        app: mailhog
+        app: mailpit
     spec:
       containers:
-        - name: mailhog
-          image: mailhog/mailhog:v1.0.1
+        - name: mailpit
+          image: axllent/mailpit:v1.32
           ports:
             - containerPort: 1025
             - containerPort: 8025
@@ -39,10 +39,10 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
-  name: mailhog
+  name: mailpit
 spec:
   selector:
-    app: mailhog
+    app: mailpit
   ports:
     - name: smtp
       port: 1025

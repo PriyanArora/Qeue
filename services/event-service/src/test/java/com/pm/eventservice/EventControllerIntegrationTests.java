@@ -1014,6 +1014,7 @@ class EventControllerIntegrationTests {
         org.springframework.http.HttpHeaders headers = new org.springframework.http.HttpHeaders();
         headers.add("X-User-Id", organizerId.toString());
         headers.add("X-User-Email", organizerId + "@example.com");
+        headers.add("X-User-Name", "Organizer");
         headers.add("X-User-Role", "ORGANIZER");
         return headers;
     }

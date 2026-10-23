@@ -120,8 +120,8 @@ class NotificationWorkerIntegrationTests {
                 .orElseThrow();
         assertThat(log.getStatus()).isEqualTo(NotificationStatus.SKIPPED);
         assertThat(log.getRenderedSubject()).isEqualTo("Event cancelled: Springfield Java Meetup");
-        assertThat(notificationLogRepository.existsByRegistrationIdAndNotificationType(
-                registrationId, NotificationType.REGISTRATION_CANCELLED)).isFalse();
+        assertThat(notificationLogRepository.findByRegistrationIdAndNotificationType(
+                registrationId, NotificationType.REGISTRATION_CANCELLED)).isEmpty();
     }
 
     @Test

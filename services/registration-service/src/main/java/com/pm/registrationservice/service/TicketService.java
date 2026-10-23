@@ -51,7 +51,7 @@ public class TicketService {
                 registration.getId(),
                 registration.getEventId(),
                 ticketCodes.codeFor(registration.getId()),
-                registration.getTicketCodeIssuedAt()
+                registration.getCreatedAt()
         );
     }
 

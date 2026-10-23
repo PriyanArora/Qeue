@@ -44,8 +44,6 @@ public class Registration {
     @Column(length = 128)
     private String ticketCodeHash;
 
-    private Instant ticketCodeIssuedAt;
-
     @Column(nullable = false, length = 120)
     private String idempotencyKey;
 
@@ -152,14 +150,6 @@ public class Registration {
 
     public void setTicketCodeHash(String ticketCodeHash) {
         this.ticketCodeHash = ticketCodeHash;
-    }
-
-    public Instant getTicketCodeIssuedAt() {
-        return ticketCodeIssuedAt;
-    }
-
-    public void setTicketCodeIssuedAt(Instant ticketCodeIssuedAt) {
-        this.ticketCodeIssuedAt = ticketCodeIssuedAt;
     }
 
     public String getIdempotencyKey() {

@@ -3,7 +3,6 @@ package com.pm.identityservice;
 import com.atlassian.oai.validator.OpenApiInteractionValidator;
 import com.atlassian.oai.validator.report.LevelResolver;
 import com.atlassian.oai.validator.report.ValidationReport;
-import com.pm.identityservice.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.health.actuate.endpoint.HealthEndpointGroups;
@@ -30,7 +29,6 @@ import static com.atlassian.oai.validator.mockmvc.OpenApiValidationMatchers.open
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -67,9 +65,6 @@ class IdentityControllerIntegrationTests {
     @MockitoSpyBean
     private PasswordEncoder passwordEncoder;
 
-    @MockitoSpyBean
-    private UserRepository userRepository;
-
     @Test
     void registersUserAndReturnsToken() throws Exception {
         String email = randomEmail("register");
@@ -98,23 +93,6 @@ class IdentityControllerIntegrationTests {
                         .content(registerRequest(email.toUpperCase(), "Duplicate User", "ATTENDEE")))
                 .andExpect(status().isConflict())
                 .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
-                .andExpect(jsonPath("$.detail").value("Email is already registered"));
-    }
-
-    @Test
-    void racingSignUpHitsUniqueIndexAndGetsConflict() throws Exception {
-        String email = randomEmail("race");
-        mockMvc.perform(post("/api/auth/register")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(registerRequest(email, "Race User", "ATTENDEE")))
-                .andExpect(status().isCreated());
-        // The second sign-up passed the exists check before the first one committed.
-        doReturn(false).when(userRepository).existsByEmail(email);
-
-        mockMvc.perform(post("/api/auth/register")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(registerRequest(email, "Race User", "ATTENDEE")))
-                .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.detail").value("Email is already registered"));
     }
 
@@ -230,7 +208,10 @@ class IdentityControllerIntegrationTests {
         String userId = objectMapper.readTree(registerResponse).get("userId").asText();
 
         mockMvc.perform(get("/api/auth/me")
-                        .header("X-User-Id", userId))
+                        .header("X-User-Id", userId)
+                        .header("X-User-Email", email)
+                        .header("X-User-Name", "Me User")
+                        .header("X-User-Role", "ORGANIZER"))
                 .andExpect(status().isOk())
                 .andExpect(MATCHES_CONTRACT)
                 .andExpect(jsonPath("$.email").value(email))
@@ -243,14 +224,17 @@ class IdentityControllerIntegrationTests {
         mockMvc.perform(get("/api/auth/me"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
-                .andExpect(jsonPath("$.detail").value("Authentication is required"));
+                .andExpect(jsonPath("$.detail").value("Sign-in is required"));
     }
 
     @Test
-    void badUserIdHeaderIsBadRequestNotServerError() throws Exception {
+    void badUserIdHeaderIsUnauthorizedNotServerError() throws Exception {
         mockMvc.perform(get("/api/auth/me")
-                        .header("X-User-Id", "not-a-uuid"))
-                .andExpect(status().isBadRequest())
+                        .header("X-User-Id", "not-a-uuid")
+                        .header("X-User-Email", "a@example.com")
+                        .header("X-User-Name", "A")
+                        .header("X-User-Role", "ORGANIZER"))
+                .andExpect(status().isUnauthorized())
                 .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
     }
 

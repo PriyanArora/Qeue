@@ -1,4 +1,4 @@
-package com.pm.registrationservice.controller;
+package com.pm.eventservice.web;
 
 import org.springframework.web.server.ResponseStatusException;
 

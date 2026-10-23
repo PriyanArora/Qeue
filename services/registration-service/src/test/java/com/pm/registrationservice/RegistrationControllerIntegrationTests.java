@@ -850,7 +850,6 @@ class RegistrationControllerIntegrationTests {
 
         Registration backfilled = registrationRepository.findById(legacy.getId()).orElseThrow();
         assertThat(backfilled.getTicketCodeHash()).isEqualTo(ticketCodes.hash(ticketCodes.codeFor(legacy.getId())));
-        assertThat(backfilled.getTicketCodeIssuedAt()).isNotNull();
     }
 
     @Test

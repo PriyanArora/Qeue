@@ -1,20 +1,19 @@
-FROM maven:3.9.9-eclipse-temurin-21 AS builder
+# Build context is the repo root: the services share the root parent pom.
+FROM maven:3.9.12-eclipse-temurin-21 AS builder
 
 WORKDIR /app
 
 COPY pom.xml .
+COPY services services
 
-RUN mvn dependency:go-offline -B
-
-COPY src ./src
-
-RUN mvn clean package -DskipTests
+RUN --mount=type=cache,target=/root/.m2 \
+    mvn -B -q -pl services/gateway-service clean package -DskipTests
 
 FROM eclipse-temurin:21-jre AS runner
 
 WORKDIR /app
 
-COPY --from=builder /app/target/*.jar ./app.jar
+COPY --from=builder /app/services/gateway-service/target/*.jar ./app.jar
 
 EXPOSE 8080
 

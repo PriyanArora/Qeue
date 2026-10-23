@@ -38,7 +38,7 @@ class RegistrationRetryIntegrationTests {
         @Bean
         @ServiceConnection
         RabbitMQContainer rabbit() {
-            return new RabbitMQContainer("rabbitmq:3.13-management-alpine");
+            return new RabbitMQContainer("rabbitmq:4.4-management-alpine");
         }
     }
 

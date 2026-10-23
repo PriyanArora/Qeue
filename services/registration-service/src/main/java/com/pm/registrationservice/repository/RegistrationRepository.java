@@ -68,8 +68,7 @@ public interface RegistrationRepository extends JpaRepository<Registration, UUID
     @Modifying
     @Query("""
             update Registration registration
-            set registration.ticketCodeHash = :ticketCodeHash,
-                registration.ticketCodeIssuedAt = registration.createdAt
+            set registration.ticketCodeHash = :ticketCodeHash
             where registration.id = :id
               and registration.status = com.pm.registrationservice.model.RegistrationStatus.CONFIRMED
             """)

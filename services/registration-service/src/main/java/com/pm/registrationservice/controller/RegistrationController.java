@@ -7,6 +7,7 @@ import com.pm.registrationservice.service.RegistrationService;
 import com.pm.registrationservice.service.RegistrationSort;
 import com.pm.registrationservice.service.SurveySubmissionService;
 import com.pm.registrationservice.service.TicketService;
+import com.pm.registrationservice.web.CurrentUser;
 import jakarta.validation.Valid;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;

@@ -1,7 +1,8 @@
-package com.pm.eventservice.config;
+package com.pm.identityservice.web;
 
 import org.springframework.core.MethodParameter;
 import org.springframework.stereotype.Component;
+import org.springframework.util.StringUtils;
 import org.springframework.web.bind.support.WebDataBinderFactory;
 import org.springframework.web.context.request.NativeWebRequest;
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
@@ -9,12 +10,14 @@ import org.springframework.web.method.support.ModelAndViewContainer;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
 
 import static org.springframework.http.HttpStatus.UNAUTHORIZED;
 
-/** Builds {@link CurrentUser} for any controller parameter of that type; missing headers give 401 (AUTH-10). */
+/** Builds a {@link CurrentUser} from the headers the gateway sets; any missing or malformed header gives 401. */
 @Component
 public class CurrentUserResolver implements HandlerMethodArgumentResolver, WebMvcConfigurer {
 
@@ -35,14 +38,16 @@ public class CurrentUserResolver implements HandlerMethodArgumentResolver, WebMv
                                        WebDataBinderFactory binderFactory) {
         String id = request.getHeader("X-User-Id");
         String email = request.getHeader("X-User-Email");
+        String name = request.getHeader("X-User-Name");
         String role = request.getHeader("X-User-Role");
-        if (id == null || email == null || role == null) {
-            throw new ResponseStatusException(UNAUTHORIZED, "Sign-in required");
+        if (!StringUtils.hasText(id) || !StringUtils.hasText(email) || !StringUtils.hasText(name) || !StringUtils.hasText(role)) {
+            throw new ResponseStatusException(UNAUTHORIZED, "Sign-in is required");
         }
         try {
-            return new CurrentUser(UUID.fromString(id), email, role);
+            // The gateway URL-encodes the name (AUTH-7).
+            return new CurrentUser(UUID.fromString(id), email, URLDecoder.decode(name, StandardCharsets.UTF_8), role);
         } catch (IllegalArgumentException ex) {
-            throw new ResponseStatusException(UNAUTHORIZED, "Sign-in required");
+            throw new ResponseStatusException(UNAUTHORIZED, "Sign-in is required");
         }
     }
 }

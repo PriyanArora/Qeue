@@ -4,11 +4,21 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
 
-    <!-- Build-only aggregator: lets `./mvnw test` run every service from the repo root. -->
+    <!-- Parent of every service: one Boot version, one Java version, one wrapper. -->
+    <parent>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-parent</artifactId>
+        <version>4.0.9</version>
+        <relativePath/>
+    </parent>
     <groupId>com.pm</groupId>
     <artifactId>qeue</artifactId>
     <version>0.0.1-SNAPSHOT</version>
     <packaging>pom</packaging>
+
+    <properties>
+        <java.version>21</java.version>
+    </properties>
 
     <modules>
         <module>services/identity-service</module>

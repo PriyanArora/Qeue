@@ -12,7 +12,7 @@ Fill in fresh values for every key; the two required secrets are described in th
 
 ```sh
 for svc in identity-service event-service registration-service notification-worker gateway-service; do
-  docker build -t qeue/$svc:local services/$svc
+  docker build -t qeue/$svc:local -f services/$svc/Dockerfile .
 done
 docker build -t qeue/web-client:local web-client
 kind load docker-image qeue/identity-service:local qeue/event-service:local qeue/registration-service:local qeue/notification-worker:local qeue/gateway-service:local qeue/web-client:local
