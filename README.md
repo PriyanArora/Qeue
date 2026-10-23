@@ -52,7 +52,7 @@ The active implementation covers the full event-platform scope:
 - Email notifications and notification logs for registration, cancellation, and check-in.
 - Event analytics: capacity, confirmed and cancelled registrations, available seats, check-ins, no-shows, and a per-type breakdown.
 - Post-event survey definitions and attendee survey submissions.
-- OpenAPI and AsyncAPI contracts for the HTTP APIs and RabbitMQ event messages.
+- OpenAPI and AsyncAPI contracts for the HTTP APIs and RabbitMQ messages.
 
 Public event pages show total capacity. Remaining capacity is available to organizers through analytics. It is not exposed on public event detail because registration capacity is owned by `registration-service`, and the project avoids cross-service database reads.
 
@@ -71,7 +71,7 @@ All active runtime code lives under `services/` and `web-client/`.
 | `services/notification-worker` | `4003` | RabbitMQ notification consumer, email rendering, notification logs, and optional SMTP delivery (Mailpit locally). |
 | `web-client` | Compose `3000`, Vite `5173` | React and Vite browser UI for public browsing, auth, organizer workflows, attendee registration, tickets, check-in, analytics, and surveys. |
 
-Compose publishes only the gateway (`8080`) and web-client (`3000`); the other ports are container-internal.
+Backend services publish no ports; the gateway, Postgres, RabbitMQ and Mailpit bind to `127.0.0.1` ([infra/README.md](infra/README.md)).
 
 ## How It Works
 
@@ -81,7 +81,7 @@ Two flows are worth understanding before reading the code.
 
 1. The browser sends API calls to `/api` on its own origin; nginx (or Vite in dev mode) forwards them to the gateway. It never calls the backend services directly.
 2. The gateway validates the JWT, checks the caller's role, and routes the request to the correct downstream service with the caller's identity in `X-User-*` headers.
-3. Services trust those headers only because nothing but the gateway can reach them ([infra/README.md](infra/README.md), [deploy/k8s/README.md](deploy/k8s/README.md)).
+3. Services trust those headers only because nothing but the gateway can reach them: Compose publishes no service ports ([infra/README.md](infra/README.md)), and Kubernetes keeps them cluster-internal, with one known gap ([deploy/k8s/README.md](deploy/k8s/README.md)).
 
 This keeps the browser pointed at one API origin and keeps authentication logic in one place.
 
@@ -109,9 +109,9 @@ qeue/
   pom.xml, mvnw          Maven parent of every service, and the one wrapper
   contracts/             API and event contracts
     openapi/             HTTP API specs (identity, event, registration)
-    asyncapi/            RabbitMQ event message specs
+    asyncapi/            RabbitMQ message specs
   api-requests/          Manual HTTP request examples per service
-  infra/                 Local Docker Compose stack and init scripts
+  infra/                 Local Docker Compose stack
   deploy/k8s/            Kubernetes manifests with Kustomize overlays
   .env.example           Local-only credentials and ports template
 ```
@@ -124,7 +124,7 @@ qeue/
 - Spring Data JPA and Flyway for relational persistence and migrations.
 - PostgreSQL 16 for the local service databases.
 - Testcontainers PostgreSQL for every database test; there is no H2.
-- RabbitMQ topic exchange plus transactional outbox tables for cross-service event propagation.
+- RabbitMQ topic exchange plus transactional outbox tables for cross-service messages.
 - React 19, TypeScript, Vite, Tailwind CSS v4, shadcn/ui, and React Router for the UI.
 - Docker Compose for the full local developer stack.
 - Kubernetes manifests with Kustomize for local deployment shape validation.
@@ -152,10 +152,11 @@ From the repository root:
 
 ```sh
 cp .env.example .env
+# Set IDENTITY_JWT_SECRET and REGISTRATION_TICKET_SECRET in .env first (see Configuration Notes below).
 docker compose --env-file .env -f infra/docker-compose.yml up --build
 ```
 
-Compose reads the root `.env` only through `--env-file`. Set the two required secrets first (see [Configuration Notes](#configuration-notes)); Compose will not start without them.
+Compose reads the root `.env` only through `--env-file`, and will not start until both secrets are set ([Configuration Notes](#configuration-notes)).
 
 Local URLs:
 
