@@ -31,7 +31,7 @@ export function SignupPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [fields, setFields] = useState<Record<string, string>>({});
+  const [fields, setFields] = useState<Record<string, string | undefined>>({});
   const [loading, setLoading] = useState(false);
 
   const submit = async (e: FormEvent) => {
@@ -45,7 +45,8 @@ export function SignupPage() {
     } catch (err) {
       if (err instanceof ApiError) {
         setError(err.message);
-        if (err.fields) setFields(err.fields);
+        // The UTF-8 byte-limit error arrives under its own key; show it on the password field.
+        if (err.fields) setFields({ password: err.fields.passwordWithinBcryptLimit, ...err.fields });
       } else {
         setError('Could not create your account.');
       }

@@ -5,7 +5,6 @@ import type {
   EventDetail,
   EventRequest,
   EventSummary,
-  OrganizerRegistration,
   Registration,
   RegistrationListParams,
   RegistrationQuestion,
@@ -252,10 +251,6 @@ export const organizerApi = {
       `/api/organizer/events/${eventId}/registration-questions/${questionId}`,
       { method: 'PUT', body },
     ),
-  deleteQuestion: (eventId: string, questionId: string) =>
-    request<void>(`/api/organizer/events/${eventId}/registration-questions/${questionId}`, {
-      method: 'DELETE',
-    }),
 
   // types
   types: (eventId: string, signal?: AbortSignal) =>
@@ -269,10 +264,6 @@ export const organizerApi = {
     request<RegistrationType>(`/api/organizer/events/${eventId}/registration-types/${typeId}`, {
       method: 'PUT',
       body,
-    }),
-  deleteType: (eventId: string, typeId: string) =>
-    request<void>(`/api/organizer/events/${eventId}/registration-types/${typeId}`, {
-      method: 'DELETE',
     }),
 
   // speakers
@@ -314,7 +305,7 @@ export const organizerApi = {
 
   // attendees / check-in / analytics
   registrations: (eventId: string, params: RegistrationListParams = {}, signal?: AbortSignal) =>
-    request<OrganizerRegistration[]>(
+    request<Registration[]>(
       `/api/organizer/events/${eventId}/registrations${qs({
         status: params.status,
         registrationTypeId: params.registrationTypeId,

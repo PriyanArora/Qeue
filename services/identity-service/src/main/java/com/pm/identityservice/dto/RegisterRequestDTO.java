@@ -1,10 +1,13 @@
 package com.pm.identityservice.dto;
 
 import com.pm.identityservice.model.UserRole;
+import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+
+import static java.nio.charset.StandardCharsets.UTF_8;
 
 public record RegisterRequestDTO(
         @NotBlank(message = "Email is required")
@@ -13,7 +16,6 @@ public record RegisterRequestDTO(
         String email,
 
         @NotBlank(message = "Password is required")
-        // BCrypt rejects more than 72 bytes. ponytail: counts chars, so a non-ASCII password over 72 bytes still 500s; add a byte-length check if that matters.
         @Size(min = 8, max = 72, message = "Password must be between 8 and 72 characters")
         String password,
 
@@ -24,4 +26,9 @@ public record RegisterRequestDTO(
         @NotNull(message = "Role is required")
         UserRole role
 ) {
+    // BCrypt rejects more than 72 bytes, and @Size counts characters.
+    @AssertTrue(message = "Password must be 72 bytes or fewer")
+    public boolean isPasswordWithinBcryptLimit() {
+        return password == null || password.getBytes(UTF_8).length <= 72;
+    }
 }

@@ -65,7 +65,9 @@ function TypesSection() {
   const remove = async () => {
     if (!removing) return;
     try {
-      await organizerApi.deleteType(event.id, removing.id);
+      // There is no delete: an inactive type is hidden from new registrations.
+      const { name, description, capacity, sortOrder } = removing;
+      await organizerApi.updateType(event.id, removing.id, { name, description, capacity, sortOrder, active: false });
       toast.success('Registration type removed.');
       reload();
     } catch (err) {
@@ -281,7 +283,8 @@ function QuestionsSection() {
   const remove = async () => {
     if (!removing) return;
     try {
-      await organizerApi.deleteQuestion(event.id, removing.id);
+      const { questionText, questionType, required, sortOrder } = removing;
+      await organizerApi.updateQuestion(event.id, removing.id, { questionText, questionType, required, sortOrder, active: false });
       toast.success('Question removed.');
       reload();
     } catch (err) {

@@ -62,12 +62,6 @@ public class EventSetupService {
         return EventMapper.toQuestion(question);
     }
 
-    @Transactional
-    public void deactivateQuestion(UUID organizerId, UUID eventId, UUID questionId) {
-        access.findEditableOwnedEvent(organizerId, eventId);
-        findQuestion(eventId, questionId).setActive(false);
-    }
-
     @Transactional(readOnly = true)
     public List<RegistrationTypeResponseDTO> listOrganizerTypes(UUID organizerId, UUID eventId) {
         access.findOwnedEvent(organizerId, eventId);
@@ -95,12 +89,6 @@ public class EventSetupService {
         RegistrationType type = findType(eventId, typeId);
         applyTypeRequest(type, request);
         return EventMapper.toType(type);
-    }
-
-    @Transactional
-    public void deactivateType(UUID organizerId, UUID eventId, UUID typeId) {
-        access.findEditableOwnedEvent(organizerId, eventId);
-        findType(eventId, typeId).setActive(false);
     }
 
     private RegistrationQuestion findQuestion(UUID eventId, UUID questionId) {

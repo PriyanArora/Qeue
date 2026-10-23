@@ -39,7 +39,6 @@ export type Survey = EventSchemas['Survey'];
 export type RegistrationRequest = RegSchemas['RegistrationRequest'];
 export type RegistrationAnswer = RegSchemas['RegistrationAnswer'];
 export type Registration = RegSchemas['Registration'];
-export type OrganizerRegistration = RegSchemas['OrganizerRegistration'];
 export type RegistrationStatus = Registration['status'];
 export type CheckInStatus = Registration['checkInStatus'];
 export type Ticket = RegSchemas['Ticket'];

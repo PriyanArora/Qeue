@@ -37,6 +37,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultMatcher;
@@ -57,6 +58,7 @@ import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 import static com.atlassian.oai.validator.mockmvc.OpenApiValidationMatchers.openApi;
 import static org.hamcrest.Matchers.hasItem;
@@ -81,12 +83,10 @@ class EventControllerIntegrationTests {
     private static final Map<String, Object> SURVEY_QUESTION = Map.of(
             "questionText", "How was it?", "questionType", "RATING_1_TO_5", "required", true, "sortOrder", 1);
     // Security: the gateway checks the bearer token and services trust the X-User-* headers it forwards.
-    // additionalProperties: the validator defaults it to false, which rejects every allOf response schema.
     private static final ResultMatcher MATCHES_CONTRACT = openApi().isValid(OpenApiInteractionValidator
             .createForSpecificationUrl("../../contracts/openapi/event-api.yaml")
             .withLevelResolver(LevelResolver.create()
                     .withLevel("validation.request.security", ValidationReport.Level.IGNORE)
-                    .withLevel("validation.response.body.schema.additionalProperties", ValidationReport.Level.IGNORE)
                     .build())
             .build());
 
@@ -453,10 +453,8 @@ class EventControllerIntegrationTests {
             "POST,   /cancel,                      cancel",
             "POST,   /registration-questions,      registration-questions",
             "PUT,    /registration-questions/{id}, registration-questions",
-            "DELETE, /registration-questions/{id}, registration-questions",
             "POST,   /registration-types,          registration-types",
             "PUT,    /registration-types/{id},     registration-types",
-            "DELETE, /registration-types/{id},     registration-types",
             "POST,   /speakers,                    speakers",
             "PUT,    /speakers/{id},               speakers",
             "DELETE, /speakers/{id},               speakers",
@@ -555,8 +553,8 @@ class EventControllerIntegrationTests {
 
     @ParameterizedTest
     @ValueSource(strings = {"registration-questions", "registration-types", "sessions"})
-    void deletedSetupItemIsGoneFromThePublishedEvent(String resource) throws Exception {
-        String created = createDraftEvent("Delete " + resource + " " + UUID.randomUUID(), 20);
+    void removedSetupItemIsGoneFromThePublishedEvent(String resource) throws Exception {
+        String created = createDraftEvent("Remove " + resource + " " + UUID.randomUUID(), 20);
         String eventId = objectMapper.readTree(created).get("id").asText();
         String itemResponse = mockMvc.perform(post("/api/organizer/events/{eventId}/" + resource, eventId)
                         .headers(organizerHeaders())
@@ -569,10 +567,23 @@ class EventControllerIntegrationTests {
                 .getContentAsString();
         String itemId = objectMapper.readTree(itemResponse).get("id").asText();
 
-        mockMvc.perform(delete("/api/organizer/events/{eventId}/" + resource + "/{itemId}", eventId, itemId)
-                        .headers(organizerHeaders()))
-                .andExpect(status().isNoContent())
-                .andExpect(MATCHES_CONTRACT);
+        // Questions and types are deactivated through their update (PUT); sessions are deleted.
+        if (resource.equals("sessions")) {
+            mockMvc.perform(delete("/api/organizer/events/{eventId}/sessions/{itemId}", eventId, itemId)
+                            .headers(organizerHeaders()))
+                    .andExpect(status().isNoContent())
+                    .andExpect(MATCHES_CONTRACT);
+        } else {
+            ObjectNode inactive = (ObjectNode) objectMapper.readTree(
+                    setupBody(resource, Instant.parse(objectMapper.readTree(created).get("startsAt").asText())));
+            inactive.put("active", false);
+            mockMvc.perform(put("/api/organizer/events/{eventId}/" + resource + "/{itemId}", eventId, itemId)
+                            .headers(organizerHeaders())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(inactive)))
+                    .andExpect(status().isOk())
+                    .andExpect(MATCHES_CONTRACT);
+        }
         publish(UUID.fromString(eventId));
 
         mockMvc.perform(get("/api/events/{eventId}/" + resource, eventId))
@@ -737,10 +748,8 @@ class EventControllerIntegrationTests {
                         .headers(organizerHeaders())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(questionRequest(true)))
-                .andExpect(status().isConflict());
-        mockMvc.perform(delete("/api/organizer/events/{eventId}/registration-questions/{questionId}", eventId, questionId)
-                        .headers(organizerHeaders()))
-                .andExpect(status().isConflict());
+                .andExpect(status().isConflict())
+                .andExpect(MATCHES_CONTRACT);
         mockMvc.perform(get("/api/events/{eventId}/registration-questions", eventId))
                 .andExpect(jsonPath("$.length()").value(1))
                 .andExpect(jsonPath("$[0].required").value(false));
@@ -860,6 +869,32 @@ class EventControllerIntegrationTests {
     }
 
     @Test
+    void draftUpdateDuringPublishWaitsThenIsRejectedAsNotADraft() throws Exception {
+        UUID eventId = UUID.fromString(objectMapper.readTree(createDraftEvent("Update While Publishing " + UUID.randomUUID(), 20)).get("id").asText());
+        CompletableFuture<MockHttpServletResponse> updating = new CompletableFuture<>();
+
+        transactionTemplate.executeWithoutResult(status -> {
+            eventService.publish(ORGANIZER_ID, eventId);
+            CompletableFuture.runAsync(() -> {
+                try {
+                    updating.complete(mockMvc.perform(put("/api/organizer/events/{eventId}", eventId)
+                                    .headers(organizerHeaders())
+                                    .contentType(MediaType.APPLICATION_JSON)
+                                    .content(eventRequest("Too Late", 25)))
+                            .andReturn().getResponse());
+                } catch (Throwable failure) {
+                    updating.completeExceptionally(failure);
+                }
+            });
+            assertThatThrownBy(() -> updating.get(1, TimeUnit.SECONDS)).isInstanceOf(TimeoutException.class);
+        });
+
+        MockHttpServletResponse response = updating.get(10, TimeUnit.SECONDS);
+        assertThat(response.getStatus()).isEqualTo(409);
+        assertThat(response.getContentAsString()).contains("Only draft events can be updated");
+    }
+
+    @Test
     void cancelDuringPublishWaitsThenCancelsThePublishedEvent() throws Exception {
         UUID eventId = UUID.fromString(objectMapper.readTree(createDraftEvent("Cancel While Publishing " + UUID.randomUUID(), 20)).get("id").asText());
         CompletableFuture<Integer> cancelling = new CompletableFuture<>();
@@ -908,6 +943,8 @@ class EventControllerIntegrationTests {
                 Arguments.of("surveys", "questions", Collections.nCopies(51, SURVEY_QUESTION), "questions"),
                 Arguments.of("surveys", "questions", List.of(questionWithoutRequired), "questions[0].required"),
                 Arguments.of("surveys", "questions", null, "questions"),
+                Arguments.of("surveys", "questions", List.of(), "questions"),
+                Arguments.of("surveys", "questions", Collections.singletonList(null), "questions[0]"),
                 Arguments.of("sessions", "speakerIds", Stream.generate(UUID::randomUUID).limit(51).toList(), "speakerIds"),
                 Arguments.of("sessions", "speakerIds", Collections.singletonList(null), "speakerIds[0]"),
                 Arguments.of("speakers", "photoUrl", "javascript:alert(1)", "photoUrl"),
@@ -1080,7 +1117,7 @@ class EventControllerIntegrationTests {
             case "speakers" -> objectMapper.writeValueAsString(Map.of(
                     "name", "Changed", "title", "Speaker", "organization", "Testing", "bio", "Test speaker"));
             case "sessions" -> sessionRequest("Changed", eventStart);
-            case "surveys" -> objectMapper.writeValueAsString(Map.of("title", "Feedback", "questions", List.of()));
+            case "surveys" -> objectMapper.writeValueAsString(Map.of("title", "Feedback", "questions", List.of(SURVEY_QUESTION)));
             default -> "";
         };
     }

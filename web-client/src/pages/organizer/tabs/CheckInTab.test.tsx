@@ -14,7 +14,6 @@ describe('organizer check-in', () => {
         expect(body).toEqual({ ticketCode: 'K7QM2XWJ' });
         scans += 1;
         const reply: CheckInResponse = {
-          status: 'CHECKED_IN',
           registrationId: 'r1',
           attendeeEmail: 'attendee@qeue.local',
           checkedInAt: '2026-06-20T13:05:00Z',

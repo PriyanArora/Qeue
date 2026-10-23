@@ -4,7 +4,7 @@ import { toast } from 'sonner';
 import { organizerApi, errorMessage } from '../../../lib/api';
 import { useApi } from '../../../hooks/useApi';
 import type {
-  OrganizerRegistration,
+  Registration,
   RegistrationListParams,
   RegistrationStatus,
 } from '../../../lib/types';
@@ -55,7 +55,7 @@ export function AttendeesTab() {
   const [query, setQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [sort, setSort] = useState<Sort>('createdAtDesc');
-  const [detail, setDetail] = useState<OrganizerRegistration | null>(null);
+  const [detail, setDetail] = useState<Registration | null>(null);
   const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
@@ -241,7 +241,7 @@ function RegistrationDetail({
   registration,
   questionText,
 }: {
-  registration: OrganizerRegistration;
+  registration: Registration;
   questionText: Map<string, string>;
 }) {
   const statusMeta = registrationStatusMeta[registration.status];

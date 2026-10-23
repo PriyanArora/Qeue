@@ -31,6 +31,8 @@ paths:
           $ref: "#/components/responses/Registration"
         "400":
           $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
         "404":
@@ -38,6 +40,8 @@ paths:
         "409":
           $ref: "#/components/responses/Conflict"
           description: Event not published, registration closed (the event has started), sold out, already registered, type unavailable or sold out, or idempotency key used on another event.
+        "502":
+          $ref: "#/components/responses/BadGateway"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
   /api/registrations/{registrationId}:
@@ -48,12 +52,16 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/Registration"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+        "502":
+          $ref: "#/components/responses/BadGateway"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
   /api/me/registrations:
@@ -68,8 +76,12 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/Registration"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "502":
+          $ref: "#/components/responses/BadGateway"
   /api/me/registrations/{registrationId}/ticket:
     get:
       operationId: issueTicket
@@ -87,12 +99,16 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Ticket"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+        "502":
+          $ref: "#/components/responses/BadGateway"
   /api/organizer/events/{eventId}/registrations:
     get:
       operationId: listOrganizerRegistrations
@@ -125,13 +141,17 @@ paths:
               schema:
                 type: array
                 items:
-                  $ref: "#/components/schemas/OrganizerRegistration"
+                  $ref: "#/components/schemas/Registration"
         "400":
           $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "502":
+          $ref: "#/components/responses/BadGateway"
   /api/organizer/events/{eventId}/registrations/{registrationId}:
     get:
       operationId: getOrganizerRegistration
@@ -144,11 +164,15 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/OrganizerRegistration"
+                $ref: "#/components/schemas/Registration"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "502":
+          $ref: "#/components/responses/BadGateway"
   /api/organizer/events/{eventId}/registrations/export.csv:
     get:
       operationId: exportOrganizerRegistrations
@@ -165,10 +189,14 @@ paths:
             text/csv:
               schema:
                 type: string
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "502":
+          $ref: "#/components/responses/BadGateway"
   /api/organizer/events/{eventId}/check-in:
     post:
       operationId: checkIn
@@ -193,12 +221,16 @@ paths:
                 $ref: "#/components/schemas/CheckInResponse"
         "400":
           $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+        "502":
+          $ref: "#/components/responses/BadGateway"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
   /api/organizer/events/{eventId}/analytics:
@@ -213,10 +245,14 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Analytics"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "502":
+          $ref: "#/components/responses/BadGateway"
   /api/events/{eventId}/surveys/{surveyId}/responses:
     post:
       operationId: submitSurvey
@@ -238,12 +274,16 @@ paths:
                 $ref: "#/components/schemas/SurveySubmission"
         "400":
           $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+        "502":
+          $ref: "#/components/responses/BadGateway"
   /api/organizer/events/{eventId}/surveys/{surveyId}/responses:
     get:
       operationId: listSurveyResponses
@@ -259,10 +299,14 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/SurveySubmission"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "502":
+          $ref: "#/components/responses/BadGateway"
 components:
   securitySchemes:
     bearerAuth:
@@ -304,6 +348,22 @@ components:
         application/problem+json:
           schema:
             $ref: "#/components/schemas/ProblemDetail"
+    Unauthorized:
+      description: Missing, invalid or expired bearer token (the gateway answers).
+      headers:
+        WWW-Authenticate:
+          schema:
+            type: string
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetail"
+    BadGateway:
+      description: The gateway could not reach this service.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetail"
     Forbidden:
       description: Forbidden.
       content:
@@ -335,6 +395,7 @@ components:
       properties:
         idempotencyKey:
           type: string
+          maxLength: 120
         registrationTypeId:
           type: [string, "null"]
           format: uuid
@@ -345,13 +406,14 @@ components:
             $ref: "#/components/schemas/RegistrationAnswer"
     RegistrationAnswer:
       type: object
-      required: [questionId, answerText]
+      required: [questionId]
       properties:
         questionId:
           type: string
           format: uuid
         answerText:
-          type: string
+          type: [string, "null"]
+          maxLength: 4000
     Registration:
       type: object
       required: [registrationId, eventId, eventTitle, startsAt, attendeeId, attendeeEmail, attendeeDisplayNameSnapshot, status, checkInStatus, createdAt, answers]
@@ -400,9 +462,6 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/RegistrationAnswer"
-    OrganizerRegistration:
-      allOf:
-        - $ref: "#/components/schemas/Registration"
     Ticket:
       type: object
       required: [registrationId, eventId, ticketCode, issuedAt]
@@ -424,13 +483,11 @@ components:
       properties:
         ticketCode:
           type: string
+          maxLength: 80
     CheckInResponse:
       type: object
-      required: [status, registrationId, attendeeEmail, checkedInAt, firstCheckIn]
+      required: [registrationId, attendeeEmail, checkedInAt, firstCheckIn]
       properties:
-        status:
-          type: string
-          enum: [NOT_CHECKED_IN, CHECKED_IN]
         registrationId:
           type: string
           format: uuid
@@ -489,6 +546,7 @@ components:
           format: uuid
         answerText:
           type: [string, "null"]
+          maxLength: 4000
         ratingValue:
           type: [integer, "null"]
           minimum: 1

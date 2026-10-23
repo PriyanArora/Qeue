@@ -1,7 +1,7 @@
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import type { OrganizerRegistration, RegistrationQuestion } from '../../../lib/types';
+import type { Registration, RegistrationQuestion } from '../../../lib/types';
 import { event, mockApi, organizer, renderApp } from '../../../test/app';
 
 const question: RegistrationQuestion = {
@@ -14,7 +14,7 @@ const question: RegistrationQuestion = {
   active: true,
 };
 
-const registration: OrganizerRegistration = {
+const registration: Registration = {
   registrationId: 'r1',
   eventId: event.id,
   eventTitle: event.title,

@@ -125,14 +125,6 @@ public class EventController {
         return setup.updateQuestion(user.requireOrganizerId(), eventId, questionId, request);
     }
 
-    @DeleteMapping("/organizer/events/{eventId}/registration-questions/{questionId}")
-    public ResponseEntity<Void> deactivateQuestion(CurrentUser user,
-                                                   @PathVariable UUID eventId,
-                                                   @PathVariable UUID questionId) {
-        setup.deactivateQuestion(user.requireOrganizerId(), eventId, questionId);
-        return ResponseEntity.noContent().build();
-    }
-
     @GetMapping("/organizer/events/{eventId}/registration-types")
     public List<RegistrationTypeResponseDTO> listOrganizerTypes(CurrentUser user,
                                                                 @PathVariable UUID eventId) {
@@ -152,14 +144,6 @@ public class EventController {
                                                   @PathVariable UUID typeId,
                                                   @Valid @RequestBody RegistrationTypeRequestDTO request) {
         return setup.updateType(user.requireOrganizerId(), eventId, typeId, request);
-    }
-
-    @DeleteMapping("/organizer/events/{eventId}/registration-types/{typeId}")
-    public ResponseEntity<Void> deactivateType(CurrentUser user,
-                                               @PathVariable UUID eventId,
-                                               @PathVariable UUID typeId) {
-        setup.deactivateType(user.requireOrganizerId(), eventId, typeId);
-        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/organizer/events/{eventId}/speakers")

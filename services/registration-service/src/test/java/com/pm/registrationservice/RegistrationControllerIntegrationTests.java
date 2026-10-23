@@ -52,6 +52,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -86,13 +87,11 @@ class RegistrationControllerIntegrationTests {
     private static final String ATTENDEE_EMAIL = "attendee@qeue.local";
     private static final String ATTENDEE_NAME = "Zoë 李";
     // Security: the gateway checks the bearer token and services trust the X-User-* headers it forwards.
-    // additionalProperties: the validator defaults it to false, which rejects every allOf response schema.
     // format.email: the CSV test registers a formula-like email on purpose.
     private static final ResultMatcher MATCHES_CONTRACT = openApi().isValid(OpenApiInteractionValidator
             .createForSpecificationUrl("../../contracts/openapi/registration-api.yaml")
             .withLevelResolver(LevelResolver.create()
                     .withLevel("validation.request.security", ValidationReport.Level.IGNORE)
-                    .withLevel("validation.response.body.schema.additionalProperties", ValidationReport.Level.IGNORE)
                     .withLevel("validation.response.body.schema.format.email", ValidationReport.Level.IGNORE)
                     .build())
             .build());
@@ -171,6 +170,7 @@ class RegistrationControllerIntegrationTests {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(registrationRequest("wrong-role-" + eventId)))
                 .andExpect(status().isForbidden())
+                .andExpect(MATCHES_CONTRACT)
                 .andExpect(jsonPath("$.detail").value("Attendee role is required"));
     }
 
@@ -656,7 +656,8 @@ class RegistrationControllerIntegrationTests {
                         .content(objectMapper.writeValueAsString(Map.of("ticketCode", ticketCode))))
                 .andExpect(status().isOk())
                 .andExpect(MATCHES_CONTRACT)
-                .andExpect(jsonPath("$.status").value("CHECKED_IN"))
+                .andExpect(jsonPath("$.attendeeEmail").value("ticket@example.com"))
+                .andExpect(jsonPath("$.checkedInAt").isNotEmpty())
                 .andExpect(jsonPath("$.firstCheckIn").value(true));
 
         mockMvc.perform(post("/api/organizer/events/{eventId}/check-in", eventId)
@@ -665,7 +666,8 @@ class RegistrationControllerIntegrationTests {
                         .content(objectMapper.writeValueAsString(Map.of("ticketCode", ticketCode))))
                 .andExpect(status().isOk())
                 .andExpect(MATCHES_CONTRACT)
-                .andExpect(jsonPath("$.status").value("CHECKED_IN"))
+                .andExpect(jsonPath("$.attendeeEmail").value("ticket@example.com"))
+                .andExpect(jsonPath("$.checkedInAt").isNotEmpty())
                 .andExpect(jsonPath("$.firstCheckIn").value(false));
 
         UUID cancelledAttendeeId = UUID.randomUUID();
@@ -690,6 +692,7 @@ class RegistrationControllerIntegrationTests {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("ticketCode", cancelledTicketCode))))
                 .andExpect(status().isConflict())
+                .andExpect(MATCHES_CONTRACT)
                 .andExpect(jsonPath("$.detail").value("Cancelled registrations cannot be checked in"));
     }
 
@@ -1033,6 +1036,27 @@ class RegistrationControllerIntegrationTests {
                         .content("{}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fields.answers").value("Answers are required"));
+    }
+
+    @Test
+    void nullAnswerElementsAreBadRequestsNotServerErrors() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        UUID surveyId = UUID.randomUUID();
+        List<Map<String, Object>> nullAnswer = Collections.singletonList(null);
+
+        mockMvc.perform(post("/api/events/{eventId}/registrations", eventId)
+                        .headers(attendeeHeaders(UUID.randomUUID(), "answers@example.com"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("idempotencyKey", UUID.randomUUID().toString(), "answers", nullAnswer))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fields['answers[0]']").value("Answer cannot be null"));
+
+        mockMvc.perform(post("/api/events/{eventId}/surveys/{surveyId}/responses", eventId, surveyId)
+                        .headers(attendeeHeaders(UUID.randomUUID(), "survey-answers@example.com"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("answers", nullAnswer))))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fields['answers[0]']").value("Answer cannot be null"));
     }
 
     @Test

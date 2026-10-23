@@ -71,7 +71,6 @@ public class TicketService {
             outbox.add(registration, inventory, "CheckInCompleted", RegistrationRabbitConfig.CHECK_IN_COMPLETED_ROUTING_KEY, null);
         }
         return new CheckInResponseDTO(
-                registration.getCheckInStatus(),
                 registration.getId(),
                 registration.getAttendeeEmail(),
                 registration.getCheckedInAt(),

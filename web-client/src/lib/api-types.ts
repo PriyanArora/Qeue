@@ -57,6 +57,7 @@ export interface components {
         RegisterRequest: {
             /** Format: email */
             email: string;
+            /** @description 8 to 72 characters and at most 72 UTF-8 bytes (BCrypt limit). */
             password: string;
             displayName: string;
             /** @enum {string} */
@@ -122,6 +123,15 @@ export interface components {
                 "application/problem+json": components["schemas"]["ProblemDetail"];
             };
         };
+        /** @description The gateway could not reach this service. */
+        BadGateway: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["ProblemDetail"];
+            };
+        };
         /** @description Conflict. */
         Conflict: {
             headers: {
@@ -163,6 +173,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             409: components["responses"]["Conflict"];
+            502: components["responses"]["BadGateway"];
         };
     };
     login: {
@@ -189,6 +200,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            502: components["responses"]["BadGateway"];
         };
     };
     me: {
@@ -210,6 +222,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["Unauthorized"];
+            502: components["responses"]["BadGateway"];
         };
     };
 }
@@ -420,7 +433,7 @@ export interface paths {
         get?: never;
         put: operations["updateRegistrationQuestion"];
         post?: never;
-        delete: operations["deactivateRegistrationQuestion"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -452,7 +465,7 @@ export interface paths {
         get?: never;
         put: operations["updateRegistrationType"];
         post?: never;
-        delete: operations["deactivateRegistrationType"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -581,7 +594,27 @@ export interface components {
             /** @enum {string} */
             status: "DRAFT" | "PUBLISHED" | "CANCELLED";
         };
-        EventDetail: components["schemas"]["EventSummary"] & {
+        EventDetail: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            organizerId: string;
+            title: string;
+            /** @enum {string} */
+            eventFormat: "IN_PERSON" | "ONLINE" | "HYBRID";
+            category: string;
+            bannerImageUrl?: string | null;
+            venueName: string;
+            venueCity: string;
+            venueAddress: string;
+            timezone: string;
+            /** Format: date-time */
+            startsAt: string;
+            /** Format: date-time */
+            endsAt: string;
+            capacity: number;
+            /** @enum {string} */
+            status: "DRAFT" | "PUBLISHED" | "CANCELLED";
             description: string;
             /** Format: date-time */
             createdAt: string;
@@ -596,11 +629,17 @@ export interface components {
             sortOrder: number;
             active: boolean;
         };
-        RegistrationQuestion: components["schemas"]["RegistrationQuestionRequest"] & {
+        RegistrationQuestion: {
             /** Format: uuid */
             id: string;
             /** Format: uuid */
             eventId: string;
+            questionText: string;
+            /** @enum {string} */
+            questionType: "TEXT" | "LONG_TEXT" | "YES_NO" | "RATING_1_TO_5";
+            required: boolean;
+            sortOrder: number;
+            active: boolean;
         };
         RegistrationTypeRequest: {
             name: string;
@@ -609,11 +648,16 @@ export interface components {
             active: boolean;
             sortOrder: number;
         };
-        RegistrationType: components["schemas"]["RegistrationTypeRequest"] & {
+        RegistrationType: {
             /** Format: uuid */
             id: string;
             /** Format: uuid */
             eventId: string;
+            name: string;
+            description: string;
+            capacity: number;
+            active: boolean;
+            sortOrder: number;
         };
         SpeakerRequest: {
             name: string;
@@ -622,11 +666,16 @@ export interface components {
             bio: string;
             photoUrl?: string | null;
         };
-        Speaker: components["schemas"]["SpeakerRequest"] & {
+        Speaker: {
             /** Format: uuid */
             id: string;
             /** Format: uuid */
             eventId: string;
+            name: string;
+            title: string;
+            organization: string;
+            bio: string;
+            photoUrl?: string | null;
         };
         SessionRequest: {
             title: string;
@@ -641,11 +690,21 @@ export interface components {
             status: "DRAFT" | "PUBLISHED" | "CANCELLED";
             speakerIds?: string[];
         };
-        Session: components["schemas"]["SessionRequest"] & {
+        Session: {
             /** Format: uuid */
             id: string;
             /** Format: uuid */
             eventId: string;
+            title: string;
+            description: string;
+            /** Format: date-time */
+            startsAt: string;
+            /** Format: date-time */
+            endsAt: string;
+            roomName: string;
+            capacity: number;
+            /** @enum {string} */
+            status: "DRAFT" | "PUBLISHED" | "CANCELLED";
             speakers: components["schemas"]["Speaker"][];
         };
         SurveyRequest: {
@@ -672,11 +731,16 @@ export interface components {
             status: "ACTIVE";
             questions: components["schemas"]["SurveyQuestion"][];
         };
-        SurveyQuestion: components["schemas"]["SurveyQuestionRequest"] & {
+        SurveyQuestion: {
             /** Format: uuid */
             id: string;
             /** Format: uuid */
             surveyId: string;
+            questionText: string;
+            /** @enum {string} */
+            questionType: "TEXT" | "LONG_TEXT" | "YES_NO" | "RATING_1_TO_5";
+            required: boolean;
+            sortOrder: number;
         };
         /** @description RFC 9457 problem detail. `type` is omitted, which means `about:blank`. `fields` appears only on validation errors. */
         ProblemDetail: {
@@ -774,6 +838,25 @@ export interface components {
         };
         /** @description Bad request. */
         BadRequest: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["ProblemDetail"];
+            };
+        };
+        /** @description Missing, invalid or expired bearer token (the gateway answers). */
+        Unauthorized: {
+            headers: {
+                "WWW-Authenticate"?: string;
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["ProblemDetail"];
+            };
+        };
+        /** @description The gateway could not reach this service. */
+        BadGateway: {
             headers: {
                 [name: string]: unknown;
             };
@@ -880,6 +963,7 @@ export interface operations {
                     "application/json": components["schemas"]["EventSummary"][];
                 };
             };
+            502: components["responses"]["BadGateway"];
         };
     };
     getPublishedEvent: {
@@ -903,6 +987,7 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
+            502: components["responses"]["BadGateway"];
         };
     };
     listPublicRegistrationQuestions: {
@@ -918,6 +1003,7 @@ export interface operations {
         responses: {
             200: components["responses"]["RegistrationQuestions"];
             404: components["responses"]["NotFound"];
+            502: components["responses"]["BadGateway"];
         };
     };
     listPublicRegistrationTypes: {
@@ -933,6 +1019,7 @@ export interface operations {
         responses: {
             200: components["responses"]["RegistrationTypes"];
             404: components["responses"]["NotFound"];
+            502: components["responses"]["BadGateway"];
         };
     };
     listPublicSpeakers: {
@@ -948,6 +1035,7 @@ export interface operations {
         responses: {
             200: components["responses"]["Speakers"];
             404: components["responses"]["NotFound"];
+            502: components["responses"]["BadGateway"];
         };
     };
     listPublicSessions: {
@@ -963,6 +1051,7 @@ export interface operations {
         responses: {
             200: components["responses"]["Sessions"];
             404: components["responses"]["NotFound"];
+            502: components["responses"]["BadGateway"];
         };
     };
     getActiveSurvey: {
@@ -986,6 +1075,7 @@ export interface operations {
                 };
             };
             404: components["responses"]["NotFound"];
+            502: components["responses"]["BadGateway"];
         };
     };
     listOrganizerEvents: {
@@ -1006,7 +1096,9 @@ export interface operations {
                     "application/json": components["schemas"]["EventSummary"][];
                 };
             };
+            401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            502: components["responses"]["BadGateway"];
         };
     };
     createEvent: {
@@ -1020,7 +1112,9 @@ export interface operations {
         responses: {
             201: components["responses"]["EventDetail"];
             400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            502: components["responses"]["BadGateway"];
         };
     };
     getOrganizerEvent: {
@@ -1035,8 +1129,10 @@ export interface operations {
         requestBody?: never;
         responses: {
             200: components["responses"]["EventDetail"];
+            401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            502: components["responses"]["BadGateway"];
         };
     };
     updateEvent: {
@@ -1052,9 +1148,11 @@ export interface operations {
         responses: {
             200: components["responses"]["EventDetail"];
             400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            502: components["responses"]["BadGateway"];
             503: components["responses"]["ServiceUnavailable"];
         };
     };
@@ -1070,9 +1168,11 @@ export interface operations {
         requestBody?: never;
         responses: {
             200: components["responses"]["EventDetail"];
+            401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            502: components["responses"]["BadGateway"];
             503: components["responses"]["ServiceUnavailable"];
         };
     };
@@ -1088,9 +1188,11 @@ export interface operations {
         requestBody?: never;
         responses: {
             200: components["responses"]["EventDetail"];
+            401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            502: components["responses"]["BadGateway"];
             503: components["responses"]["ServiceUnavailable"];
         };
     };
@@ -1106,8 +1208,10 @@ export interface operations {
         requestBody?: never;
         responses: {
             200: components["responses"]["RegistrationQuestions"];
+            401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            502: components["responses"]["BadGateway"];
         };
     };
     createRegistrationQuestion: {
@@ -1123,9 +1227,11 @@ export interface operations {
         responses: {
             201: components["responses"]["RegistrationQuestion"];
             400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            502: components["responses"]["BadGateway"];
             503: components["responses"]["ServiceUnavailable"];
         };
     };
@@ -1143,34 +1249,11 @@ export interface operations {
         responses: {
             200: components["responses"]["RegistrationQuestion"];
             400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
-            503: components["responses"]["ServiceUnavailable"];
-        };
-    };
-    deactivateRegistrationQuestion: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                eventId: components["parameters"]["EventId"];
-                questionId: components["parameters"]["QuestionId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Deactivated. */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            409: components["responses"]["Conflict"];
+            502: components["responses"]["BadGateway"];
             503: components["responses"]["ServiceUnavailable"];
         };
     };
@@ -1186,8 +1269,10 @@ export interface operations {
         requestBody?: never;
         responses: {
             200: components["responses"]["RegistrationTypes"];
+            401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            502: components["responses"]["BadGateway"];
         };
     };
     createRegistrationType: {
@@ -1203,9 +1288,11 @@ export interface operations {
         responses: {
             201: components["responses"]["RegistrationType"];
             400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            502: components["responses"]["BadGateway"];
             503: components["responses"]["ServiceUnavailable"];
         };
     };
@@ -1223,34 +1310,11 @@ export interface operations {
         responses: {
             200: components["responses"]["RegistrationType"];
             400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
-            503: components["responses"]["ServiceUnavailable"];
-        };
-    };
-    deactivateRegistrationType: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                eventId: components["parameters"]["EventId"];
-                typeId: components["parameters"]["TypeId"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Deactivated. */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["NotFound"];
-            409: components["responses"]["Conflict"];
+            502: components["responses"]["BadGateway"];
             503: components["responses"]["ServiceUnavailable"];
         };
     };
@@ -1266,8 +1330,10 @@ export interface operations {
         requestBody?: never;
         responses: {
             200: components["responses"]["Speakers"];
+            401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            502: components["responses"]["BadGateway"];
         };
     };
     createSpeaker: {
@@ -1283,9 +1349,11 @@ export interface operations {
         responses: {
             201: components["responses"]["Speaker"];
             400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            502: components["responses"]["BadGateway"];
             503: components["responses"]["ServiceUnavailable"];
         };
     };
@@ -1303,9 +1371,11 @@ export interface operations {
         responses: {
             200: components["responses"]["Speaker"];
             400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            502: components["responses"]["BadGateway"];
             503: components["responses"]["ServiceUnavailable"];
         };
     };
@@ -1328,9 +1398,11 @@ export interface operations {
                 };
                 content?: never;
             };
+            401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            502: components["responses"]["BadGateway"];
             503: components["responses"]["ServiceUnavailable"];
         };
     };
@@ -1346,8 +1418,10 @@ export interface operations {
         requestBody?: never;
         responses: {
             200: components["responses"]["Sessions"];
+            401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            502: components["responses"]["BadGateway"];
         };
     };
     createSession: {
@@ -1363,9 +1437,11 @@ export interface operations {
         responses: {
             201: components["responses"]["Session"];
             400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            502: components["responses"]["BadGateway"];
             503: components["responses"]["ServiceUnavailable"];
         };
     };
@@ -1383,9 +1459,11 @@ export interface operations {
         responses: {
             200: components["responses"]["Session"];
             400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            502: components["responses"]["BadGateway"];
             503: components["responses"]["ServiceUnavailable"];
         };
     };
@@ -1408,9 +1486,11 @@ export interface operations {
                 };
                 content?: never;
             };
+            401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            502: components["responses"]["BadGateway"];
             503: components["responses"]["ServiceUnavailable"];
         };
     };
@@ -1434,8 +1514,10 @@ export interface operations {
                     "application/json": components["schemas"]["Survey"][];
                 };
             };
+            401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            502: components["responses"]["BadGateway"];
         };
     };
     createSurvey: {
@@ -1459,9 +1541,11 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            502: components["responses"]["BadGateway"];
             503: components["responses"]["ServiceUnavailable"];
         };
     };
@@ -1659,7 +1743,7 @@ export interface components {
         RegistrationAnswer: {
             /** Format: uuid */
             questionId: string;
-            answerText: string;
+            answerText?: string | null;
         };
         Registration: {
             /** Format: uuid */
@@ -1690,7 +1774,6 @@ export interface components {
             checkedInAt?: string | null;
             answers: components["schemas"]["RegistrationAnswer"][];
         };
-        OrganizerRegistration: components["schemas"]["Registration"];
         Ticket: {
             /** Format: uuid */
             registrationId: string;
@@ -1704,8 +1787,6 @@ export interface components {
             ticketCode: string;
         };
         CheckInResponse: {
-            /** @enum {string} */
-            status: "NOT_CHECKED_IN" | "CHECKED_IN";
             /** Format: uuid */
             registrationId: string;
             /** Format: email */
@@ -1781,6 +1862,25 @@ export interface components {
                 "application/problem+json": components["schemas"]["ProblemDetail"];
             };
         };
+        /** @description Missing, invalid or expired bearer token (the gateway answers). */
+        Unauthorized: {
+            headers: {
+                "WWW-Authenticate"?: string;
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["ProblemDetail"];
+            };
+        };
+        /** @description The gateway could not reach this service. */
+        BadGateway: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["ProblemDetail"];
+            };
+        };
         /** @description Forbidden. */
         Forbidden: {
             headers: {
@@ -1846,10 +1946,12 @@ export interface operations {
         responses: {
             201: components["responses"]["Registration"];
             400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             /** @description Event not published, registration closed (the event has started), sold out, already registered, type unavailable or sold out, or idempotency key used on another event. */
             409: components["responses"]["Conflict"];
+            502: components["responses"]["BadGateway"];
             503: components["responses"]["ServiceUnavailable"];
         };
     };
@@ -1865,9 +1967,11 @@ export interface operations {
         requestBody?: never;
         responses: {
             200: components["responses"]["Registration"];
+            401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            502: components["responses"]["BadGateway"];
             503: components["responses"]["ServiceUnavailable"];
         };
     };
@@ -1889,7 +1993,9 @@ export interface operations {
                     "application/json": components["schemas"]["Registration"][];
                 };
             };
+            401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            502: components["responses"]["BadGateway"];
         };
     };
     issueTicket: {
@@ -1913,9 +2019,11 @@ export interface operations {
                     "application/json": components["schemas"]["Ticket"];
                 };
             };
+            401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            502: components["responses"]["BadGateway"];
         };
     };
     listOrganizerRegistrations: {
@@ -1940,12 +2048,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["OrganizerRegistration"][];
+                    "application/json": components["schemas"]["Registration"][];
                 };
             };
             400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            502: components["responses"]["BadGateway"];
         };
     };
     getOrganizerRegistration: {
@@ -1966,11 +2076,13 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["OrganizerRegistration"];
+                    "application/json": components["schemas"]["Registration"];
                 };
             };
+            401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            502: components["responses"]["BadGateway"];
         };
     };
     exportOrganizerRegistrations: {
@@ -1994,8 +2106,10 @@ export interface operations {
                     "text/csv": string;
                 };
             };
+            401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            502: components["responses"]["BadGateway"];
         };
     };
     checkIn: {
@@ -2023,9 +2137,11 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            502: components["responses"]["BadGateway"];
             503: components["responses"]["ServiceUnavailable"];
         };
     };
@@ -2049,8 +2165,10 @@ export interface operations {
                     "application/json": components["schemas"]["Analytics"];
                 };
             };
+            401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            502: components["responses"]["BadGateway"];
         };
     };
     submitSurvey: {
@@ -2079,9 +2197,11 @@ export interface operations {
                 };
             };
             400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            502: components["responses"]["BadGateway"];
         };
     };
     listSurveyResponses: {
@@ -2105,8 +2225,10 @@ export interface operations {
                     "application/json": components["schemas"]["SurveySubmission"][];
                 };
             };
+            401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            502: components["responses"]["BadGateway"];
         };
     };
 }

@@ -81,7 +81,7 @@ public class EventLifecycleService {
     @Transactional
     public EventDetailResponseDTO updateDraft(UUID organizerId, UUID eventId, EventRequestDTO request) {
         validateEventRequest(request.startsAt(), request.endsAt(), request.timezone());
-        Event event = access.findOwnedEvent(organizerId, eventId);
+        Event event = access.lockOwnedEvent(organizerId, eventId);
         if (event.getStatus() != EventStatus.DRAFT) {
             throw new ResponseStatusException(CONFLICT, "Only draft events can be updated");
         }

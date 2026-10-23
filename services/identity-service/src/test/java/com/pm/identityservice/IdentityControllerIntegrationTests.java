@@ -121,6 +121,7 @@ class IdentityControllerIntegrationTests {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(loginRequest(randomEmail("missing"), "WrongPassword1!")))
                 .andExpect(status().isUnauthorized())
+                .andExpect(MATCHES_CONTRACT)
                 .andExpect(jsonPath("$.detail").value("Invalid email or password"));
     }
 
@@ -140,6 +141,25 @@ class IdentityControllerIntegrationTests {
                 .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.detail").value("Validation failed"))
                 .andExpect(jsonPath("$.fields.password").value("Password must be between 8 and 72 characters"));
+    }
+
+    @Test
+    void rejectsNonAsciiPasswordOverBcryptByteLimit() throws Exception {
+        // 40 characters pass @Size but are 80 UTF-8 bytes.
+        String request = objectMapper.writeValueAsString(Map.of(
+                "email", randomEmail("byte-password"),
+                "password", "é".repeat(40),
+                "displayName", "Byte Password User",
+                "role", "ATTENDEE"
+        ));
+
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(request))
+                .andExpect(status().isBadRequest())
+                .andExpect(MATCHES_CONTRACT)
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.fields.passwordWithinBcryptLimit").value("Password must be 72 bytes or fewer"));
     }
 
     @Test
