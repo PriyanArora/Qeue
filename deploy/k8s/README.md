@@ -8,9 +8,10 @@ Create the secret file first. Kustomize turns it into `qeue-secret`; `local.env`
 cp deploy/k8s/overlays/local/local.env.example deploy/k8s/overlays/local/local.env
 ```
 
-Fill in fresh values for every key; the two required secrets are described in the [root README](../../README.md#configuration-notes). Then build, load, apply and port-forward:
+Fill in fresh values for every key; the two required secrets are described in the [root README](../../README.md#configuration-notes). Then create the cluster, build, load, apply and port-forward:
 
 ```sh
+kind create cluster
 for svc in identity-service event-service registration-service notification-worker gateway-service; do
   docker build -t qeue/$svc:local -f services/$svc/Dockerfile .
 done
@@ -21,6 +22,6 @@ kubectl -n qeue-local get pods
 kubectl -n qeue-local port-forward svc/web-client 3000:80
 ```
 
-Open `http://localhost:3000`. Postgres uses `emptyDir`, so its data is lost when the pod restarts.
+Open `http://localhost:3000`. Postgres uses `emptyDir`, so its data is lost when the pod restarts. Delete the cluster with `kind delete cluster`.
 
-Backend services are `ClusterIP` only. The `NetworkPolicy` that admits only gateway-service is not written yet ([auth gaps](../../docs/specs/auth.md#gaps-today)).
+Backend services are `ClusterIP` only. The `NetworkPolicy` that admits only gateway-service is not written yet, so any pod in the namespace can reach a service directly.

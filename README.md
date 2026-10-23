@@ -58,13 +58,13 @@ Public event pages show total capacity. Remaining capacity is available to organ
 
 ## Architecture
 
-Qeue is a set of small Spring Boot services behind a single API gateway, plus a React browser client. Services own their own PostgreSQL databases and never read each other's tables. They share state through RabbitMQ events backed by transactional outbox tables.
+Qeue is a set of small Spring Boot services behind a single API gateway, plus a React browser client. Services own their own PostgreSQL databases and never read each other's tables. They share state through RabbitMQ messages backed by transactional outbox tables.
 
 All active runtime code lives under `services/` and `web-client/`.
 
 | Component | Port | Responsibility |
 | --- | ---: | --- |
-| `services/identity-service` | `4001` | User registration, login, BCrypt password hashing, JWT issuing, and `/api/auth/me`. |
+| `services/identity-service` | `4001` | Sign-up, login, BCrypt password hashing, JWT issuing, and `/api/auth/me`. |
 | `services/gateway-service` | `8080` | Browser-facing API gateway, JWT validation, role checks, and downstream proxy routing. |
 | `services/event-service` | `4000` | Event lifecycle, event setup, registration-question definitions, registration-type definitions, speakers, sessions, surveys, and the event outbox. |
 | `services/registration-service` | `4002` | Registration correctness, event inventory projection, registration answers, tickets, check-in, attendee lists, CSV export, analytics, survey submissions, and the registration outbox. |
@@ -85,27 +85,28 @@ Two flows are worth understanding before reading the code.
 
 This keeps the browser pointed at one API origin and keeps authentication logic in one place.
 
-### Event flow
+### Message flow
 
-Services do not read each other's databases. When something happens in one service that another service needs to know about, the producing service writes the change and an event row to its own outbox table in the same database transaction. A publisher then forwards outbox rows to a RabbitMQ topic exchange.
+Services do not read each other's databases. When something happens in one service that another service needs to know about, the producing service writes the change and a message row to its own outbox table in the same database transaction. A publisher then forwards outbox rows to a RabbitMQ topic exchange.
 
 - `event-service` publishes `EventPublished`, `EventCancelled` and `SurveyPublished`. Registration types and questions are frozen after publish, so `EventPublished` carries them all. A survey can be added later, so each new survey is its own message, carrying its questions.
-- `registration-service` keeps a local projection of those events, enforces capacity and validates answers and survey ids locally, and publishes registration and check-in events through its own outbox. When an event is cancelled it cancels the event's registrations.
-- `notification-worker` consumes registration and check-in events, writes a notification log, and sends the email.
+- `registration-service` keeps a local projection of those messages, enforces capacity and validates answers and survey ids locally, and publishes registration and check-in messages through its own outbox. When an event is cancelled it cancels the event's registrations.
+- `notification-worker` consumes registration and check-in messages, writes a notification log, and sends the email.
 
-A row is marked published only after RabbitMQ confirms it, so a crash or broker outage delays an event instead of dropping it. Delivery is at least once, so every consumer ignores duplicates.
+A row is marked published only after RabbitMQ confirms it, so a crash or broker outage delays a message instead of dropping it. Delivery is at least once, so every consumer ignores duplicates.
 
 ## Repository Layout
 
 ```text
 qeue/
-  services/              Active Spring Boot services
+  services/              Spring Boot services
     identity-service/
     gateway-service/
     event-service/
     registration-service/
     notification-worker/
   web-client/            React and Vite browser UI
+  pom.xml, mvnw          Maven parent of every service, and the one wrapper
   contracts/             API and event contracts
     openapi/             HTTP API specs (identity, event, registration)
     asyncapi/            RabbitMQ event message specs
@@ -220,7 +221,7 @@ Backend tests for all five services, from the repository root (Docker must be ru
 ./mvnw test
 ```
 
-Frontend checks:
+Frontend checks (tests, build, then ESLint and dead-code lint):
 
 ```sh
 cd web-client
@@ -229,9 +230,10 @@ npm run build
 npm run lint
 ```
 
-Kubernetes manifest validation:
+Kubernetes manifest validation. The overlay needs its secret file first (see [deploy/k8s/README.md](deploy/k8s/README.md)):
 
 ```sh
+cp -n deploy/k8s/overlays/local/local.env.example deploy/k8s/overlays/local/local.env
 kubectl kustomize deploy/k8s/overlays/local
 ```
 
@@ -240,9 +242,9 @@ kubectl kustomize deploy/k8s/overlays/local
 - Identity API: `contracts/openapi/identity-api.yaml`
 - Event API: `contracts/openapi/event-api.yaml`
 - Registration API: `contracts/openapi/registration-api.yaml`
-- Platform events: `contracts/asyncapi/event-platform-events.yaml`
+- Platform messages: `contracts/asyncapi/event-platform-events.yaml`
 
-After editing an OpenAPI file, run `npm run gen:api` in `web-client/` to regenerate `src/lib/api-types.ts`; CI fails if it is stale.
+After editing an OpenAPI file, run `npm run gen:api` in `web-client/` to regenerate `src/lib/api-types.ts`; the CI workflow fails if it is stale once CI is wired in (see [CI](#ci)).
 
 Manual request examples live in `api-requests/`.
 
@@ -261,4 +263,4 @@ To run the stack on kind, follow [deploy/k8s/README.md](deploy/k8s/README.md).
 
 ## CI
 
-CI is not wired in yet; the GitHub Actions workflow stays local until then.
+CI is not wired in yet: `.github/` is gitignored, so the GitHub Actions workflow stays local. It runs the backend tests per service, the web client tests, build and `gen:api` drift check, the Docker builds and the Kubernetes render.
