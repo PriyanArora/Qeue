@@ -52,8 +52,8 @@ services:
     image: axllent/mailpit:v1.32
     container_name: qeue-mailpit
     ports:
-      - "127.0.0.1:${MAILHOG_PORT:-1025}:1025"
-      - "127.0.0.1:${MAILHOG_UI_PORT:-8025}:8025"
+      - "127.0.0.1:${SMTP_PORT:-1025}:1025"
+      - "127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025"
     healthcheck:
       test: ["CMD", "/mailpit", "readyz"]
       interval: 10s
@@ -153,9 +153,9 @@ services:
       RABBITMQ_PORT: 5672
       RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-qeue_local}
       RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-change-me-local-only}
-      MAILHOG_ENABLED: "true"
-      MAILHOG_HOST: mailpit
-      MAILHOG_PORT: 1025
+      SMTP_ENABLED: "true"
+      SMTP_HOST: mailpit
+      SMTP_PORT: 1025
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:4003/actuator/health/readiness"]
       interval: 10s

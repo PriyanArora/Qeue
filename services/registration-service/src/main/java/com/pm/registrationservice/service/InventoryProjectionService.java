@@ -1,14 +1,11 @@
 package com.pm.registrationservice.service;
 
 import com.pm.registrationservice.config.RegistrationRabbitConfig;
-import com.pm.registrationservice.messaging.EventInventoryMessage;
 import com.pm.registrationservice.model.EventInventory;
 import com.pm.registrationservice.model.EventStatus;
 import com.pm.registrationservice.model.Registration;
-import com.pm.registrationservice.model.RegistrationQuestionInventory;
 import com.pm.registrationservice.model.RegistrationStatus;
 import com.pm.registrationservice.model.RegistrationTypeInventory;
-import com.pm.registrationservice.model.SurveyQuestionInventory;
 import com.pm.registrationservice.repository.EventInventoryRepository;
 import com.pm.registrationservice.repository.RegistrationQuestionInventoryRepository;
 import com.pm.registrationservice.repository.RegistrationRepository;
@@ -149,9 +146,8 @@ public class InventoryProjectionService {
             throw new IllegalArgumentException("EventPublished message requires registrationTypes");
         }
         for (EventInventoryMessage.RegistrationTypeProjection projection : message.registrationTypes()) {
-            if (projection.registrationTypeId() == null || projection.name() == null
-                    || projection.capacity() == null || projection.active() == null) {
-                throw new IllegalArgumentException("Event inventory registration type requires registrationTypeId, name, capacity and active");
+            if (projection.registrationTypeId() == null || projection.name() == null || projection.capacity() == null) {
+                throw new IllegalArgumentException("Event inventory registration type requires registrationTypeId, name and capacity");
             }
             RegistrationTypeInventory inventory = typeInventoryRepository.findByRegistrationTypeIdForUpdate(projection.registrationTypeId())
                     .orElseGet(RegistrationTypeInventory::new);
@@ -161,7 +157,7 @@ public class InventoryProjectionService {
             inventory.setName(projection.name());
             inventory.setCapacity(projection.capacity());
             inventory.setConfirmedCount(newInventory ? 0 : inventory.getConfirmedCount());
-            inventory.setActive(projection.active());
+            inventory.setActive(true);
             typeInventoryRepository.save(inventory);
         }
     }
@@ -175,8 +171,7 @@ public class InventoryProjectionService {
             if (question.questionId() == null || question.required() == null) {
                 throw new IllegalArgumentException("Event inventory question requires questionId and required");
             }
-            questionInventoryRepository.save(new RegistrationQuestionInventory(
-                    question.questionId(), message.eventId(), question.required()));
+            questionInventoryRepository.insertIfAbsent(question.questionId(), message.eventId(), question.required());
         }
     }
 
@@ -189,8 +184,8 @@ public class InventoryProjectionService {
             if (question.questionId() == null || question.required() == null || question.questionType() == null) {
                 throw new IllegalArgumentException("Survey question requires questionId, required and questionType");
             }
-            surveyQuestionInventoryRepository.save(new SurveyQuestionInventory(
-                    question.questionId(), message.surveyId(), question.required(), question.questionType()));
+            surveyQuestionInventoryRepository.insertIfAbsent(
+                    question.questionId(), message.surveyId(), question.required(), question.questionType().name());
         }
     }
 }

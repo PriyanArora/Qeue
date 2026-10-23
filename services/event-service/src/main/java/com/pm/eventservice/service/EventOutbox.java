@@ -11,7 +11,6 @@ import com.pm.eventservice.repository.SurveyQuestionRepository;
 import com.pm.eventservice.web.RequestIdFilter;
 import org.slf4j.MDC;
 import org.springframework.stereotype.Component;
-import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
 import java.util.LinkedHashMap;
@@ -66,7 +65,7 @@ class EventOutbox {
         message.setAggregateId(aggregateId);
         message.setEventType(eventType);
         message.setRoutingKey(routingKey);
-        message.setPayloadJson(toJson(payload));
+        message.setPayloadJson(objectMapper.writeValueAsString(payload));
         message.setStatus(OutboxStatus.PENDING);
         message.setRequestId(MDC.get(RequestIdFilter.MDC_KEY));
         outboxRepository.save(message);
@@ -80,16 +79,13 @@ class EventOutbox {
         payload.put("title", event.getTitle());
         payload.put("startsAt", event.getStartsAt());
         payload.put("capacity", event.getCapacity());
-        payload.put("status", event.getStatus().name());
-        payload.put("eventFormat", event.getEventFormat().name());
         payload.put("venueName", event.getVenueName());
         payload.put("timezone", event.getTimezone());
         payload.put("registrationTypes", typeRepository.findByEventIdAndActiveTrueOrderBySortOrderAsc(event.getId()).stream()
                 .map(type -> Map.of(
                         "registrationTypeId", type.getId(),
                         "name", type.getName(),
-                        "capacity", type.getCapacity(),
-                        "active", type.isActive()
+                        "capacity", type.getCapacity()
                 ))
                 .toList());
         payload.put("registrationQuestions", questionRepository.findByEventIdAndActiveTrueOrderBySortOrderAsc(event.getId()).stream()
@@ -99,13 +95,5 @@ class EventOutbox {
                 ))
                 .toList());
         return payload;
-    }
-
-    private String toJson(Map<String, Object> payload) {
-        try {
-            return objectMapper.writeValueAsString(payload);
-        } catch (JacksonException ex) {
-            throw new IllegalStateException("Unable to serialize event outbox payload", ex);
-        }
     }
 }

@@ -10,7 +10,6 @@ const survey: Survey = {
   id: 's1',
   eventId: event.id,
   title: 'How was it?',
-  status: 'ACTIVE',
   questions: [{ id: 'sq1', surveyId: 's1', questionText: 'Rate it', questionType: 'RATING_1_TO_5', required: true, sortOrder: 0 }],
 };
 

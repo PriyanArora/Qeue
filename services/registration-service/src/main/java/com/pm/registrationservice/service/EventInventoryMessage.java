@@ -1,4 +1,4 @@
-package com.pm.registrationservice.messaging;
+package com.pm.registrationservice.service;
 
 import com.pm.registrationservice.model.QuestionType;
 
@@ -14,7 +14,6 @@ public record EventInventoryMessage(
         String title,
         Instant startsAt,
         Integer capacity,
-        String status,
         String venueName,
         String timezone,
         List<RegistrationTypeProjection> registrationTypes,
@@ -25,8 +24,7 @@ public record EventInventoryMessage(
     public record RegistrationTypeProjection(
             UUID registrationTypeId,
             String name,
-            Integer capacity,
-            Boolean active
+            Integer capacity
     ) {
     }
 

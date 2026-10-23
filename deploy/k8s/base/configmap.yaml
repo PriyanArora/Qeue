@@ -11,9 +11,9 @@ data:
   RABBITMQ_HOST: rabbitmq
   RABBITMQ_PORT: "5672"
   RABBITMQ_USERNAME: qeue_local
-  MAILHOG_ENABLED: "true"
-  MAILHOG_HOST: mailpit
-  MAILHOG_PORT: "1025"
+  SMTP_ENABLED: "true"
+  SMTP_HOST: mailpit
+  SMTP_PORT: "1025"
   IDENTITY_SERVICE_URL: http://identity-service:4001
   EVENT_SERVICE_URL: http://event-service:4000
   REGISTRATION_SERVICE_URL: http://registration-service:4002

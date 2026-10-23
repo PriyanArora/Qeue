@@ -55,8 +55,6 @@ public interface RegistrationRepository extends JpaRepository<Registration, UUID
 
     Optional<Registration> findByEventIdAndTicketCodeHash(UUID eventId, String ticketCodeHash);
 
-    Optional<Registration> findFirstByEventIdAndAttendeeIdAndStatus(UUID eventId, UUID attendeeId, RegistrationStatus status);
-
     List<Registration> findByStatus(RegistrationStatus status);
 
     Optional<Registration> findByIdAndEventId(UUID id, UUID eventId);

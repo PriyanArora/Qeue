@@ -55,8 +55,9 @@ public class SurveySubmissionService {
                                                     UUID surveyId,
                                                     UUID attendeeId,
                                                     SurveySubmissionRequestDTO request) {
-        registrationRepository.findFirstByEventIdAndAttendeeIdAndStatus(eventId, attendeeId, RegistrationStatus.CONFIRMED)
-                .orElseThrow(() -> new ResponseStatusException(FORBIDDEN, "Only confirmed attendees can submit this survey"));
+        if (!registrationRepository.existsByEventIdAndAttendeeIdAndStatus(eventId, attendeeId, RegistrationStatus.CONFIRMED)) {
+            throw new ResponseStatusException(FORBIDDEN, "Only confirmed attendees can submit this survey");
+        }
         if (!surveyId.equals(inventoryAccess.find(eventId).getActiveSurveyId())) {
             throw new ResponseStatusException(NOT_FOUND, "Survey not found");
         }

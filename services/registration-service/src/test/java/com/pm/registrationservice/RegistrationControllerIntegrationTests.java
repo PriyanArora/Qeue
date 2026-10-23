@@ -5,6 +5,7 @@ import com.atlassian.oai.validator.report.LevelResolver;
 import com.atlassian.oai.validator.report.ValidationReport;
 import com.pm.registrationservice.dto.RegistrationRequestDTO;
 import com.pm.registrationservice.messaging.EventInventoryConsumer;
+import com.pm.registrationservice.service.EventInventoryMessage;
 import com.pm.registrationservice.messaging.RegistrationOutboxPublisher;
 import com.pm.registrationservice.model.*;
 import com.pm.registrationservice.repository.EventInventoryRepository;
@@ -12,6 +13,7 @@ import com.pm.registrationservice.repository.RegistrationOutboxRepository;
 import com.pm.registrationservice.repository.RegistrationQuestionInventoryRepository;
 import com.pm.registrationservice.repository.RegistrationRepository;
 import com.pm.registrationservice.repository.RegistrationTypeInventoryRepository;
+import com.pm.registrationservice.repository.SurveyQuestionInventoryRepository;
 import com.pm.registrationservice.service.RegistrationService;
 import com.pm.registrationservice.service.TicketHashRecomputer;
 import com.pm.registrationservice.service.TicketService;
@@ -40,11 +42,13 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultMatcher;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.ObjectMapper;
 
 import java.net.ConnectException;
@@ -56,6 +60,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
@@ -116,6 +121,9 @@ class RegistrationControllerIntegrationTests {
 
     @Autowired
     private RegistrationQuestionInventoryRepository questionInventoryRepository;
+
+    @Autowired
+    private SurveyQuestionInventoryRepository surveyQuestionInventoryRepository;
 
     @Autowired
     private RegistrationService registrationService;
@@ -251,7 +259,7 @@ class RegistrationControllerIntegrationTests {
         EventInventory updated = inventoryRepository.findById(eventId).orElseThrow();
         assertThat(updated.getConfirmedCount()).isEqualTo(1);
 
-        assertThat(outboxRepository.findByAggregateIdAndEventType(registrationId, "RegistrationConfirmed")
+        assertThat(outboxMessage(registrationId, "RegistrationConfirmed")
                 .orElseThrow().getStatus()).isEqualTo(OutboxStatus.PENDING);
     }
 
@@ -371,8 +379,7 @@ class RegistrationControllerIntegrationTests {
                 .andExpect(jsonPath("$.status").value("CANCELLED"));
 
         assertThat(inventoryRepository.findById(eventId).orElseThrow().getConfirmedCount()).isEqualTo(0);
-        RegistrationOutboxMessage cancelled = outboxRepository
-                .findByAggregateIdAndEventType(UUID.fromString(registrationId), "RegistrationCancelled").orElseThrow();
+        RegistrationOutboxMessage cancelled = outboxMessage(UUID.fromString(registrationId), "RegistrationCancelled").orElseThrow();
         assertThat(cancelled.getStatus()).isEqualTo(OutboxStatus.PENDING);
         assertThat(objectMapper.readTree(cancelled.getPayloadJson()).get("reason").asText()).isEqualTo("ATTENDEE");
     }
@@ -498,8 +505,8 @@ class RegistrationControllerIntegrationTests {
         UUID vipId = UUID.randomUUID();
 
         eventInventoryConsumer.consumeEventMessage(eventMessage("EventPublished", eventId, "Typed Lab", 30, Map.of("registrationTypes", List.of(
-                Map.of("registrationTypeId", studentId, "name", "Student", "capacity", 20, "active", true),
-                Map.of("registrationTypeId", vipId, "name", "VIP", "capacity", 5, "active", false)))), null);
+                Map.of("registrationTypeId", studentId, "name", "Student", "capacity", 20),
+                Map.of("registrationTypeId", vipId, "name", "VIP", "capacity", 5)))), null);
 
         assertThat(typeInventoryRepository.findAllById(List.of(studentId, vipId)))
                 .extracting(RegistrationTypeInventory::getRegistrationTypeId, RegistrationTypeInventory::getEventId,
@@ -507,7 +514,51 @@ class RegistrationControllerIntegrationTests {
                         RegistrationTypeInventory::getConfirmedCount, RegistrationTypeInventory::isActive)
                 .containsExactlyInAnyOrder(
                         tuple(studentId, eventId, "Student", 20, 0, true),
-                        tuple(vipId, eventId, "VIP", 5, 0, false));
+                        tuple(vipId, eventId, "VIP", 5, 0, true));
+    }
+
+    @Test
+    void replayedMessagesKeepEachProjectedQuestionOnce() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        UUID surveyId = UUID.randomUUID();
+        UUID registrationQuestionId = UUID.randomUUID();
+        UUID surveyQuestionId = UUID.randomUUID();
+        String published = eventMessage("EventPublished", eventId, "Replay Lab", 10, Map.of("registrationQuestions", List.of(
+                Map.of("questionId", registrationQuestionId, "required", true))));
+        String survey = surveyMessage(eventId, surveyId, List.of(surveyQuestion(surveyQuestionId, true, "RATING_1_TO_5")));
+
+        for (int delivery = 0; delivery < 2; delivery++) {
+            eventInventoryConsumer.consumeEventMessage(published, null);
+            eventInventoryConsumer.consumeEventMessage(survey, null);
+        }
+
+        assertThat(questionInventoryRepository.findByEventId(eventId))
+                .extracting(RegistrationQuestionInventory::getQuestionId, RegistrationQuestionInventory::isRequired)
+                .containsExactly(tuple(registrationQuestionId, true));
+        assertThat(surveyQuestionInventoryRepository.findBySurveyId(surveyId))
+                .extracting(SurveyQuestionInventory::getQuestionId, SurveyQuestionInventory::isRequired, SurveyQuestionInventory::getQuestionType)
+                .containsExactly(tuple(surveyQuestionId, true, QuestionType.RATING_1_TO_5));
+    }
+
+    // The same field list event-service pins in eventMessagesCarryExactlyTheFieldsRegistrationServiceParses.
+    @Test
+    void messageRecordAcceptsExactlyTheFieldsEventServiceSends() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        UUID typeId = UUID.randomUUID();
+        UUID questionId = UUID.randomUUID();
+        String json = objectMapper.writeValueAsString(Map.of(
+                "eventType", "EventPublished", "eventId", eventId, "organizerId", UUID.randomUUID(), "title", "Shape",
+                "startsAt", Instant.now().plusSeconds(60), "capacity", 5, "venueName", "Hall", "timezone", "UTC",
+                "registrationTypes", List.of(Map.of("registrationTypeId", typeId, "name", "General", "capacity", 5)),
+                "registrationQuestions", List.of(Map.of("questionId", questionId, "required", true))));
+
+        EventInventoryMessage message = objectMapper.readerFor(EventInventoryMessage.class)
+                .with(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+                .readValue(json);
+
+        assertThat(message.registrationTypes()).extracting(EventInventoryMessage.RegistrationTypeProjection::registrationTypeId).containsExactly(typeId);
+        assertThat(message.registrationQuestions()).extracting(EventInventoryMessage.QuestionProjection::questionId).containsExactly(questionId);
+        assertThat(message).hasNoNullFieldsOrPropertiesExcept("surveyId", "questions");
     }
 
     @Test
@@ -567,7 +618,7 @@ class RegistrationControllerIntegrationTests {
         EventInventory inventory = inventory(eventId, 5, 0, EventStatus.PUBLISHED);
         inventory.setOrganizerId(organizerId);
         inventoryRepository.saveAndFlush(inventory);
-        questionInventoryRepository.saveAndFlush(new RegistrationQuestionInventory(questionId, eventId, false));
+        transactionTemplate.executeWithoutResult(status -> questionInventoryRepository.insertIfAbsent(questionId, eventId, false));
 
         register(eventId, UUID.randomUUID(), "zulu@example.com", "zulu-key", List.of());
         register(eventId, UUID.randomUUID(), "alpha@example.com", "alpha-key", List.of(Map.of(
@@ -990,7 +1041,7 @@ class RegistrationControllerIntegrationTests {
 
         outboxPublisher.publishPending();
 
-        RegistrationOutboxMessage row = outboxRepository.findByAggregateIdAndEventType(unconfirmed, "RegistrationConfirmed").orElseThrow();
+        RegistrationOutboxMessage row = outboxMessage(unconfirmed, "RegistrationConfirmed").orElseThrow();
         assertThat(row.getStatus()).isEqualTo(OutboxStatus.PENDING);
         assertThat(row.getPublishedAt()).isNull();
         assertThat(confirmedRowStatus(later)).as("later row must not overtake").isEqualTo(OutboxStatus.PENDING);
@@ -1089,12 +1140,14 @@ class RegistrationControllerIntegrationTests {
         eventInventoryConsumer.consumeEventMessage(eventMessage("EventPublished", UUID.randomUUID(), "Other Lab", 10, Map.of(
                 "registrationQuestions", List.of(Map.of("questionId", otherEventQuestionId, "required", false)))), null);
 
-        assertThat(registerStatus(eventId, List.of(Map.of("questionId", optionalId, "answerText", "Tea")))).isEqualTo(400);
-        assertThat(registerStatus(eventId, List.of(Map.of("questionId", requiredId, "answerText", "  ")))).isEqualTo(400);
-        assertThat(registerStatus(eventId, List.of(
+        assertBadRequest(register(eventId, List.of(Map.of("questionId", optionalId, "answerText", "Tea"))),
+                "Every required question needs an answer");
+        assertBadRequest(register(eventId, List.of(Map.of("questionId", requiredId, "answerText", "  "))),
+                "Every required question needs an answer");
+        assertBadRequest(register(eventId, List.of(
                 Map.of("questionId", requiredId, "answerText", "Vegan"),
-                Map.of("questionId", otherEventQuestionId, "answerText", "x")))).isEqualTo(400);
-        assertThat(registerStatus(eventId, List.of(Map.of("questionId", requiredId, "answerText", "Vegan")))).isEqualTo(201);
+                Map.of("questionId", otherEventQuestionId, "answerText", "x"))), "Question does not belong to this event");
+        assertThat(register(eventId, List.of(Map.of("questionId", requiredId, "answerText", "Vegan"))).getStatus()).isEqualTo(201);
         assertThat(inventoryRepository.findById(eventId).orElseThrow().getConfirmedCount()).isEqualTo(1);
     }
 
@@ -1110,20 +1163,22 @@ class RegistrationControllerIntegrationTests {
         eventInventoryConsumer.consumeEventMessage(surveyMessage(eventId, surveyId, List.of(
                 surveyQuestion(ratingId, true, "RATING_1_TO_5"), surveyQuestion(commentId, false, "TEXT"))), null);
 
-        assertThat(submitSurveyStatus(eventId, surveyId, attendeeId, List.of(Map.of("questionId", commentId, "answerText", "Great")))).isEqualTo(400);
-        assertThat(submitSurveyStatus(eventId, surveyId, attendeeId, List.of(
+        assertBadRequest(submitSurvey(eventId, surveyId, attendeeId, List.of(Map.of("questionId", commentId, "answerText", "Great"))),
+                "Every required question needs an answer");
+        assertBadRequest(submitSurvey(eventId, surveyId, attendeeId, List.of(
                 Map.of("questionId", ratingId, "ratingValue", 5),
-                Map.of("questionId", UUID.randomUUID(), "answerText", "x")))).isEqualTo(400);
-        assertThat(submitSurveyStatus(eventId, surveyId, attendeeId, List.of(
+                Map.of("questionId", UUID.randomUUID(), "answerText", "x"))), "Question does not belong to this survey");
+        assertBadRequest(submitSurvey(eventId, surveyId, attendeeId, List.of(
                 Map.of("questionId", ratingId, "ratingValue", 5),
-                Map.of("questionId", ratingId, "ratingValue", 4)))).isEqualTo(400);
-        assertThat(submitSurveyStatus(eventId, surveyId, attendeeId, List.of(Map.of("questionId", ratingId, "answerText", "5")))).isEqualTo(400);
-        assertThat(submitSurveyStatus(eventId, surveyId, attendeeId, List.of(
+                Map.of("questionId", ratingId, "ratingValue", 4))), "Each question can be answered only once");
+        assertBadRequest(submitSurvey(eventId, surveyId, attendeeId, List.of(Map.of("questionId", ratingId, "answerText", "5"))),
+                "Answer does not match the question type");
+        assertBadRequest(submitSurvey(eventId, surveyId, attendeeId, List.of(
                 Map.of("questionId", ratingId, "ratingValue", 5),
-                Map.of("questionId", commentId, "ratingValue", 4)))).isEqualTo(400);
-        assertThat(submitSurveyStatus(eventId, surveyId, attendeeId, List.of(
+                Map.of("questionId", commentId, "ratingValue", 4))), "Answer does not match the question type");
+        assertThat(submitSurvey(eventId, surveyId, attendeeId, List.of(
                 Map.of("questionId", ratingId, "ratingValue", 5),
-                Map.of("questionId", commentId, "answerText", "Great")))).isEqualTo(201);
+                Map.of("questionId", commentId, "answerText", "Great"))).getStatus()).isEqualTo(201);
     }
 
     @Test
@@ -1211,7 +1266,7 @@ class RegistrationControllerIntegrationTests {
                 .andReturn().getResponse().getContentAsString();
 
         UUID registrationId = UUID.fromString(objectMapper.readTree(response).get("registrationId").asText());
-        RegistrationOutboxMessage row = outboxRepository.findByAggregateIdAndEventType(registrationId, "RegistrationConfirmed").orElseThrow();
+        RegistrationOutboxMessage row = outboxMessage(registrationId, "RegistrationConfirmed").orElseThrow();
         assertThat(row.getRequestId()).isEqualTo("req-123");
         brokerConfirms(true);
         outboxPublisher.publishPending();
@@ -1231,7 +1286,7 @@ class RegistrationControllerIntegrationTests {
 
         eventInventoryConsumer.consumeEventMessage(eventMessage("EventCancelled", eventId, "Traced Cascade", 5), "req-cascade");
 
-        assertThat(outboxRepository.findByAggregateIdAndEventType(registrationId, "RegistrationCancelled").orElseThrow().getRequestId())
+        assertThat(outboxMessage(registrationId, "RegistrationCancelled").orElseThrow().getRequestId())
                 .isEqualTo("req-cascade");
         assertThat(MDC.get("requestId")).isNull();
     }
@@ -1306,10 +1361,10 @@ class RegistrationControllerIntegrationTests {
             assertThat(registration.getStatus()).isEqualTo(RegistrationStatus.CANCELLED);
             assertThat(registration.getCancelledAt()).isNotNull();
             assertThat(outboxRows(registrationId, "RegistrationCancelled")).isEqualTo(1);
-            String payload = outboxRepository.findByAggregateIdAndEventType(registrationId, "RegistrationCancelled").orElseThrow().getPayloadJson();
+            String payload = outboxMessage(registrationId, "RegistrationCancelled").orElseThrow().getPayloadJson();
             assertThat(objectMapper.readTree(payload).get("reason").asText()).isEqualTo("EVENT_CANCELLED");
         }
-        String leaverPayload = outboxRepository.findByAggregateIdAndEventType(leaver, "RegistrationCancelled").orElseThrow().getPayloadJson();
+        String leaverPayload = outboxMessage(leaver, "RegistrationCancelled").orElseThrow().getPayloadJson();
         assertThat(objectMapper.readTree(leaverPayload).get("reason").asText()).isEqualTo("ATTENDEE");
     }
 
@@ -1413,6 +1468,12 @@ class RegistrationControllerIntegrationTests {
         throw new AssertionError("Expected " + expected + " transactions waiting on the row lock");
     }
 
+    private Optional<RegistrationOutboxMessage> outboxMessage(UUID aggregateId, String eventType) {
+        return outboxRepository.findAll().stream()
+                .filter(row -> row.getAggregateId().equals(aggregateId) && row.getEventType().equals(eventType))
+                .findFirst();
+    }
+
     private long outboxRows(UUID aggregateId, String eventType) {
         return outboxRepository.findAll().stream()
                 .filter(message -> message.getAggregateId().equals(aggregateId) && message.getEventType().equals(eventType))
@@ -1444,7 +1505,7 @@ class RegistrationControllerIntegrationTests {
     }
 
     private OutboxStatus confirmedRowStatus(UUID registrationId) {
-        return outboxRepository.findByAggregateIdAndEventType(registrationId, "RegistrationConfirmed").orElseThrow().getStatus();
+        return outboxMessage(registrationId, "RegistrationConfirmed").orElseThrow().getStatus();
     }
 
     private boolean tryRegister(UUID eventId, UUID attendeeId, String email, String idempotencyKey) {
@@ -1502,8 +1563,7 @@ class RegistrationControllerIntegrationTests {
                 "startsAt", Instant.now().plusSeconds(86400),
                 "venueName", "Test Hall",
                 "timezone", "UTC",
-                "capacity", capacity,
-                "status", eventType.equals("EventCancelled") ? "CANCELLED" : "PUBLISHED"
+                "capacity", capacity
         ));
         message.put("registrationTypes", List.of());
         message.put("registrationQuestions", List.of());
@@ -1519,24 +1579,27 @@ class RegistrationControllerIntegrationTests {
         return Map.of("questionId", questionId, "required", required, "questionType", questionType);
     }
 
-    private int submitSurveyStatus(UUID eventId, UUID surveyId, UUID attendeeId, List<Map<String, Object>> answers) throws Exception {
+    private MockHttpServletResponse submitSurvey(UUID eventId, UUID surveyId, UUID attendeeId, List<Map<String, Object>> answers) throws Exception {
         return mockMvc.perform(post("/api/events/{eventId}/surveys/{surveyId}/responses", eventId, surveyId)
                         .headers(attendeeHeaders(attendeeId, "survey-answers@example.com"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("answers", answers))))
                 .andReturn()
-                .getResponse()
-                .getStatus();
+                .getResponse();
     }
 
-    private int registerStatus(UUID eventId, List<Map<String, Object>> answers) throws Exception {
+    private MockHttpServletResponse register(UUID eventId, List<Map<String, Object>> answers) throws Exception {
         return mockMvc.perform(post("/api/events/{eventId}/registrations", eventId)
                         .headers(attendeeHeaders(UUID.randomUUID(), "answers@example.com"))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("idempotencyKey", UUID.randomUUID().toString(), "answers", answers))))
                 .andReturn()
-                .getResponse()
-                .getStatus();
+                .getResponse();
+    }
+
+    private void assertBadRequest(MockHttpServletResponse response, String detail) throws Exception {
+        assertThat(response.getStatus()).isEqualTo(400);
+        assertThat(objectMapper.readTree(response.getContentAsString()).get("detail").asText()).isEqualTo(detail);
     }
 
     private String registerAndReadId(UUID eventId, UUID attendeeId, String email, String idempotencyKey) throws Exception {

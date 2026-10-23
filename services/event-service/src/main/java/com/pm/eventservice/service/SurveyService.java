@@ -9,7 +9,6 @@ import com.pm.eventservice.model.Event;
 import com.pm.eventservice.model.EventStatus;
 import com.pm.eventservice.model.Survey;
 import com.pm.eventservice.model.SurveyQuestion;
-import com.pm.eventservice.model.SurveyStatus;
 import com.pm.eventservice.repository.SurveyQuestionRepository;
 import com.pm.eventservice.repository.SurveyRepository;
 import org.springframework.stereotype.Service;
@@ -50,7 +49,7 @@ public class SurveyService {
     @Transactional(readOnly = true)
     public SurveyResponseDTO getActiveSurvey(UUID eventId) {
         access.requirePublishedEvent(eventId);
-        return surveyRepository.findFirstByEventIdAndStatusOrderByCreatedAtDesc(eventId, SurveyStatus.ACTIVE)
+        return surveyRepository.findFirstByEventIdOrderByCreatedAtDesc(eventId)
                 .map(survey -> toSurveyResponses(List.of(survey)).getFirst())
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Active survey not found"));
     }
@@ -61,7 +60,6 @@ public class SurveyService {
         Survey survey = new Survey();
         survey.setEventId(eventId);
         survey.setTitle(request.title());
-        survey.setStatus(SurveyStatus.ACTIVE);
         Survey saved = surveyRepository.save(survey);
         saveSurveyQuestions(saved.getId(), request.questions());
         // A draft's survey is announced on publish instead.

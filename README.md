@@ -259,7 +259,7 @@ To run the stack on kind, follow [deploy/k8s/README.md](deploy/k8s/README.md).
 - `IDENTITY_JWT_SECRET` is required and must be at least 32 bytes. Identity signs with it and the gateway verifies with it.
 - `REGISTRATION_TICKET_SECRET` is required and must be at least 32 bytes. Registration derives ticket codes from it, so changing it changes every ticket code.
 - Listeners and outbox publishers always run; tests turn them off. `RABBITMQ_USERNAME` and `RABBITMQ_PASSWORD` are required, with no default.
-- `MAILHOG_ENABLED=true` sends rendered notification emails to Mailpit. Otherwise notification logs are still recorded with status `SKIPPED`.
+- `SMTP_ENABLED=true` sends rendered notification emails to Mailpit. Otherwise notification logs are still recorded with status `SKIPPED`.
 
 ## CI
 

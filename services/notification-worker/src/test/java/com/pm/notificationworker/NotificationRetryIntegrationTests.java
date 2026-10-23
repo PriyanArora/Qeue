@@ -3,6 +3,7 @@ package com.pm.notificationworker;
 import com.pm.notificationworker.config.NotificationRabbitConfig;
 import com.pm.notificationworker.exception.NotificationDeliveryFailedException;
 import com.pm.notificationworker.messaging.RegistrationNotificationConsumer;
+import com.pm.notificationworker.service.RegistrationNotificationMessage;
 import com.pm.notificationworker.model.NotificationLog;
 import com.pm.notificationworker.model.NotificationStatus;
 import com.pm.notificationworker.model.NotificationType;
@@ -23,13 +24,13 @@ import org.springframework.mail.MailSendException;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.testcontainers.rabbitmq.RabbitMQContainer;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
 
@@ -37,13 +38,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 @SpringBootTest(properties = {
         "spring.rabbitmq.listener.simple.auto-startup=true",
-        "qeue.notification.mailhog-enabled=true",
+        "qeue.notification.smtp-enabled=true",
         // Same 5 attempts as production, without waiting 15 s for the backoff.
         "spring.rabbitmq.listener.simple.retry.initial-interval=100ms"
 })
@@ -72,7 +74,7 @@ class NotificationRetryIntegrationTests {
     @Autowired
     private RabbitTemplate rabbitTemplate;
 
-    @Autowired
+    @MockitoSpyBean
     private ObjectMapper objectMapper;
 
     @Test
@@ -134,23 +136,26 @@ class NotificationRetryIntegrationTests {
         assertThatThrownBy(() -> consumer.consumeRegistrationMessage(confirmedMessage(UUID.randomUUID()), null))
                 .isInstanceOf(NotificationDeliveryFailedException.class);
 
-        assertThat(output.getAll()).contains("action=send_mailhog").doesNotContainIgnoringCase("attendee@example.com");
+        assertThat(output.getAll()).contains("action=send_smtp").doesNotContainIgnoringCase("attendee@example.com");
     }
 
     @Test
-    void messageMissingRequiredFieldEndsInDeadLetterQueue() throws Exception {
+    void messageMissingRequiredFieldEndsInDeadLetterQueueWithoutRetries() throws Exception {
         UUID registrationId = UUID.randomUUID();
         ObjectNode payload = (ObjectNode) objectMapper.readTree(confirmedMessage(registrationId));
         payload.remove("attendeeEmail");
+        String json = objectMapper.writeValueAsString(payload);
 
         rabbitTemplate.convertAndSend(
                 NotificationRabbitConfig.EXCHANGE,
                 NotificationRabbitConfig.REGISTRATION_CONFIRMED_ROUTING_KEY,
-                objectMapper.writeValueAsString(payload));
+                json);
 
         Message deadLettered = rabbitTemplate.receive(NotificationRabbitConfig.DEAD_LETTER_QUEUE, 15_000);
         assertThat(deadLettered).isNotNull();
         assertThat(new String(deadLettered.getBody(), StandardCharsets.UTF_8)).contains(registrationId.toString());
+        // The message is read once: a bad message is not retried.
+        verify(objectMapper, times(1)).readValue(eq(json), eq(RegistrationNotificationMessage.class));
         assertThat(notificationLogRepository.findByRegistrationIdAndNotificationType(
                 registrationId, NotificationType.REGISTRATION_CONFIRMED)).isEmpty();
     }
@@ -167,10 +172,7 @@ class NotificationRetryIntegrationTests {
                 "registrationId", registrationId,
                 "eventId", UUID.randomUUID(),
                 "eventTitle", "Springfield Java Meetup",
-                "attendeeId", UUID.randomUUID(),
-                "attendeeEmail", "attendee@example.com",
-                "status", "CONFIRMED",
-                "createdAt", Instant.now()
+                "attendeeEmail", "attendee@example.com"
         ));
     }
 }

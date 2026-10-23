@@ -1,9 +1,13 @@
 package com.pm.notificationworker.config;
 
 import org.springframework.amqp.core.*;
+import org.springframework.boot.amqp.autoconfigure.RabbitListenerRetrySettingsCustomizer;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import tools.jackson.core.JacksonException;
+
+import java.util.List;
 
 // Names are part of the message contract (contracts/asyncapi), so they are constants, not config.
 @Configuration
@@ -62,5 +66,12 @@ public class NotificationRabbitConfig {
         return BindingBuilder.bind(notificationDeadLetterQueue)
                 .to(notificationDeadLetterExchange)
                 .with(DEAD_LETTER_ROUTING_KEY);
+    }
+
+    // A message that fails parsing or validation fails the same way every time, so it goes straight to the dead-letter queue
+    // instead of holding up the messages behind it for the whole backoff (OUT-10).
+    @Bean
+    RabbitListenerRetrySettingsCustomizer badMessagesAreNotRetried() {
+        return settings -> settings.setExceptionExcludes(List.of(IllegalArgumentException.class, JacksonException.class));
     }
 }

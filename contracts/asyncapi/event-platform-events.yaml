@@ -80,7 +80,7 @@ components:
   schemas:
     EventInventoryMessage:
       type: object
-      required: [eventType, eventId, organizerId, title, startsAt, capacity, status, eventFormat, registrationTypes, registrationQuestions]
+      required: [eventType, eventId, organizerId, title, startsAt, capacity, registrationTypes, registrationQuestions]
       properties:
         eventType:
           type: string
@@ -103,12 +103,6 @@ components:
         capacity:
           type: integer
           minimum: 1
-        status:
-          type: string
-          enum: [PUBLISHED, CANCELLED]
-        eventFormat:
-          type: string
-          enum: [IN_PERSON, ONLINE, HYBRID]
         registrationTypes:
           type: array
           items:
@@ -159,7 +153,7 @@ components:
           enum: [TEXT, LONG_TEXT, YES_NO, RATING_1_TO_5]
     RegistrationTypeProjection:
       type: object
-      required: [registrationTypeId, name, capacity, active]
+      required: [registrationTypeId, name, capacity]
       properties:
         registrationTypeId:
           type: string
@@ -168,11 +162,9 @@ components:
           type: string
         capacity:
           type: integer
-        active:
-          type: boolean
     RegistrationNotificationMessage:
       type: object
-      required: [eventType, registrationId, eventId, eventTitle, attendeeId, attendeeEmail, status, createdAt]
+      required: [eventType, registrationId, eventId, eventTitle, attendeeEmail]
       properties:
         eventType:
           type: string
@@ -192,19 +184,9 @@ components:
           type: string
         registrationTypeName:
           type: [string, "null"]
-        attendeeId:
-          type: string
-          format: uuid
         attendeeEmail:
           type: string
           format: email
-        status:
-          type: string
-          enum: [CONFIRMED, CANCELLED]
-          description: The registration's status, also on CheckInCompleted.
-        createdAt:
-          type: string
-          format: date-time
         cancelledAt:
           type: string
           format: date-time

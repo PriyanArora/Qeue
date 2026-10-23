@@ -24,13 +24,6 @@ public class SurveyQuestionInventory {
     protected SurveyQuestionInventory() {
     }
 
-    public SurveyQuestionInventory(UUID questionId, UUID surveyId, boolean required, QuestionType questionType) {
-        this.questionId = questionId;
-        this.surveyId = surveyId;
-        this.required = required;
-        this.questionType = questionType;
-    }
-
     public UUID getQuestionId() {
         return questionId;
     }

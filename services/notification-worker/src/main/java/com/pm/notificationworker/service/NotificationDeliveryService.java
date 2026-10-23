@@ -1,7 +1,6 @@
 package com.pm.notificationworker.service;
 
 import com.pm.notificationworker.config.NotificationProperties;
-import com.pm.notificationworker.messaging.RegistrationNotificationMessage;
 import com.pm.notificationworker.model.NotificationStatus;
 import com.pm.notificationworker.model.NotificationType;
 import org.slf4j.Logger;
@@ -28,7 +27,7 @@ public class NotificationDeliveryService {
     public NotificationDeliveryResult deliver(NotificationType type, RegistrationNotificationMessage message) {
         String subject = subjectFor(type, message);
         String body = bodyFor(type, message);
-        if (!properties.mailhogEnabled()) {
+        if (!properties.smtpEnabled()) {
             log.info(
                     "Notification recorded without SMTP action=notification_log_only type={} registrationId={} eventId={}",
                     type,
@@ -48,7 +47,7 @@ public class NotificationDeliveryService {
             return new NotificationDeliveryResult(NotificationStatus.SENT, subject, body);
         } catch (MailException ex) {
             log.warn(
-                    "Notification delivery failed action=send_mailhog type={} registrationId={} eventId={} reason={}",
+                    "Notification delivery failed action=send_smtp type={} registrationId={} eventId={} reason={}",
                     type,
                     message.registrationId(),
                     message.eventId(),

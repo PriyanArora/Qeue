@@ -22,7 +22,6 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.net.ServerSocket;
 import java.time.Duration;
-import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -236,10 +235,7 @@ class NotificationWorkerIntegrationTests {
                 "registrationId", registrationId,
                 "eventId", UUID.randomUUID(),
                 "eventTitle", "Springfield Java Meetup",
-                "attendeeId", UUID.randomUUID(),
-                "attendeeEmail", "attendee@example.com",
-                "status", eventType.equals("RegistrationCancelled") ? "CANCELLED" : "CONFIRMED",
-                "createdAt", Instant.now()
+                "attendeeEmail", "attendee@example.com"
         ));
     }
 }

@@ -1,9 +1,13 @@
 package com.pm.registrationservice.config;
 
 import org.springframework.amqp.core.*;
+import org.springframework.boot.amqp.autoconfigure.RabbitListenerRetrySettingsCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import tools.jackson.core.JacksonException;
 import org.springframework.scheduling.annotation.EnableScheduling;
+
+import java.util.List;
 
 /** RabbitMQ names are fixed by the AsyncAPI contract, so they are constants, not settings. */
 @Configuration
@@ -62,5 +66,12 @@ public class RegistrationRabbitConfig {
     @Bean
     Binding inventoryDeadLetterBinding(Queue inventoryDeadLetterQueue, DirectExchange inventoryDeadLetterExchange) {
         return BindingBuilder.bind(inventoryDeadLetterQueue).to(inventoryDeadLetterExchange).with(INVENTORY_DEAD_LETTER_ROUTING_KEY);
+    }
+
+    // A message that fails parsing or validation fails the same way every time, so it goes straight to the dead-letter queue
+    // instead of holding up the messages behind it for the whole backoff (OUT-10).
+    @Bean
+    RabbitListenerRetrySettingsCustomizer badMessagesAreNotRetried() {
+        return settings -> settings.setExceptionExcludes(List.of(IllegalArgumentException.class, JacksonException.class));
     }
 }

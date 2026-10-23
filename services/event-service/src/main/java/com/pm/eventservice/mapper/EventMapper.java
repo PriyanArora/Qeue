@@ -118,7 +118,6 @@ public final class EventMapper {
                 survey.getId(),
                 survey.getEventId(),
                 survey.getTitle(),
-                survey.getStatus(),
                 questions
         );
     }

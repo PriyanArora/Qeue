@@ -168,15 +168,16 @@ public class EventAgendaService {
         if (speakerIds == null || speakerIds.isEmpty()) {
             return;
         }
-        List<Speaker> speakers = speakerRepository.findAllById(new LinkedHashSet<>(speakerIds));
+        Set<UUID> distinctIds = new LinkedHashSet<>(speakerIds);
+        List<Speaker> speakers = speakerRepository.findAllById(distinctIds);
         Set<UUID> found = speakers.stream()
                 .filter(speaker -> speaker.getEventId().equals(eventId))
                 .map(Speaker::getId)
                 .collect(Collectors.toSet());
-        if (!found.containsAll(new LinkedHashSet<>(speakerIds))) {
+        if (!found.containsAll(distinctIds)) {
             throw new ResponseStatusException(BAD_REQUEST, "Every session speaker must belong to the event");
         }
-        for (UUID speakerId : new LinkedHashSet<>(speakerIds)) {
+        for (UUID speakerId : distinctIds) {
             SessionSpeaker link = new SessionSpeaker();
             link.setSessionId(sessionId);
             link.setSpeakerId(speakerId);

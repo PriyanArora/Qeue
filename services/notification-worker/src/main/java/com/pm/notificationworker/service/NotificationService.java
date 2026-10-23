@@ -1,7 +1,6 @@
 package com.pm.notificationworker.service;
 
 import com.pm.notificationworker.exception.NotificationDeliveryFailedException;
-import com.pm.notificationworker.messaging.RegistrationNotificationMessage;
 import com.pm.notificationworker.model.NotificationLog;
 import com.pm.notificationworker.model.NotificationStatus;
 import com.pm.notificationworker.model.NotificationType;

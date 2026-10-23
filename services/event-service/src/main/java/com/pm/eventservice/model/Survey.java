@@ -20,10 +20,6 @@ public class Survey {
     @Column(nullable = false, length = 160)
     private String title;
 
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 30)
-    private SurveyStatus status;
-
     @Column(nullable = false)
     @CreationTimestamp
     private Instant createdAt;
@@ -54,14 +50,6 @@ public class Survey {
 
     public void setTitle(String title) {
         this.title = title;
-    }
-
-    public SurveyStatus getStatus() {
-        return status;
-    }
-
-    public void setStatus(SurveyStatus status) {
-        this.status = status;
     }
 
     public Instant getCreatedAt() {

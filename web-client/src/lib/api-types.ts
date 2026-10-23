@@ -718,17 +718,13 @@ export interface components {
             required: boolean;
             sortOrder: number;
         };
+        /** @description A survey takes answers as soon as it exists; the newest one is the event's active survey. */
         Survey: {
             /** Format: uuid */
             id: string;
             /** Format: uuid */
             eventId: string;
             title: string;
-            /**
-             * @description A survey takes answers as soon as it exists; the newest one is the event's active survey.
-             * @enum {string}
-             */
-            status: "ACTIVE";
             questions: components["schemas"]["SurveyQuestion"][];
         };
         SurveyQuestion: {

@@ -8,7 +8,6 @@ import com.pm.registrationservice.repository.RegistrationOutboxRepository;
 import com.pm.registrationservice.web.RequestIdFilter;
 import org.slf4j.MDC;
 import org.springframework.stereotype.Component;
-import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
 import java.time.Instant;
@@ -47,11 +46,8 @@ class RegistrationOutbox {
         payload.put("eventTitle", inventory.getTitle());
         payload.put("startsAt", inventory.getStartsAt());
         payload.put("venueName", inventory.getVenueName());
-        payload.put("attendeeId", registration.getAttendeeId());
         payload.put("attendeeEmail", registration.getAttendeeEmail());
         payload.put("registrationTypeName", registration.getRegistrationTypeNameSnapshot());
-        payload.put("status", registration.getStatus().name());
-        payload.put("createdAt", registration.getCreatedAt());
         if (registration.getCancelledAt() != null) {
             payload.put("cancelledAt", registration.getCancelledAt());
         }
@@ -61,10 +57,6 @@ class RegistrationOutbox {
         if (registration.getCheckedInAt() != null) {
             payload.put("checkedInAt", registration.getCheckedInAt());
         }
-        try {
-            return objectMapper.writeValueAsString(payload);
-        } catch (JacksonException ex) {
-            throw new IllegalStateException("Unable to serialize registration outbox payload", ex);
-        }
+        return objectMapper.writeValueAsString(payload);
     }
 }

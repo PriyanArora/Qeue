@@ -1,9 +1,10 @@
 package com.pm.registrationservice;
 
 import com.pm.registrationservice.config.RegistrationRabbitConfig;
-import com.pm.registrationservice.messaging.EventInventoryMessage;
+import com.pm.registrationservice.service.EventInventoryMessage;
 import com.pm.registrationservice.repository.EventInventoryRepository;
 import org.junit.jupiter.api.Test;
+import org.springframework.amqp.core.Message;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -25,6 +26,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
 @SpringBootTest(properties = {
         "qeue.ticket.secret=test-ticket-secret-with-at-least-32-bytes",
@@ -63,7 +66,6 @@ class RegistrationRetryIntegrationTests {
                 Map.entry("venueName", "Test Hall"),
                 Map.entry("timezone", "UTC"),
                 Map.entry("capacity", 10),
-                Map.entry("status", "PUBLISHED"),
                 Map.entry("registrationTypes", List.of()),
                 Map.entry("registrationQuestions", List.of())
         ));
@@ -75,5 +77,17 @@ class RegistrationRetryIntegrationTests {
         await().atMost(Duration.ofSeconds(15)).untilAsserted(() ->
                 assertThat(inventoryRepository.findById(eventId)).isPresent());
         assertThat(rabbitTemplate.receive(RegistrationRabbitConfig.INVENTORY_DEAD_LETTER_QUEUE)).isNull();
+    }
+
+    @Test
+    void unreadableMessageGoesStraightToDeadLetterQueueWithoutRetries() throws Exception {
+        String payload = "{not json";
+
+        rabbitTemplate.convertAndSend(RegistrationRabbitConfig.EXCHANGE, RegistrationRabbitConfig.EVENT_PUBLISHED_ROUTING_KEY, payload);
+
+        // Five attempts at the production backoff take 15 s, so a dead letter inside 10 s means there was no retry.
+        Message deadLettered = rabbitTemplate.receive(RegistrationRabbitConfig.INVENTORY_DEAD_LETTER_QUEUE, 10_000);
+        assertThat(deadLettered).isNotNull();
+        verify(objectMapper, times(1)).readValue(eq(payload), eq(EventInventoryMessage.class));
     }
 }

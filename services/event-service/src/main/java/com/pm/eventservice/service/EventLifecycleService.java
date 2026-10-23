@@ -6,7 +6,6 @@ import com.pm.eventservice.dto.EventSummaryResponseDTO;
 import com.pm.eventservice.mapper.EventMapper;
 import com.pm.eventservice.model.Event;
 import com.pm.eventservice.model.EventStatus;
-import com.pm.eventservice.model.SurveyStatus;
 import com.pm.eventservice.repository.EventRepository;
 import com.pm.eventservice.repository.SurveyRepository;
 import org.springframework.stereotype.Service;
@@ -101,7 +100,7 @@ public class EventLifecycleService {
         event.setStatus(EventStatus.PUBLISHED);
         outbox.eventMessage(event, "EventPublished", EVENT_PUBLISHED_ROUTING_KEY);
         // Written after EventPublished so registration-service never sees a survey for an unknown event (CAP-18).
-        surveyRepository.findFirstByEventIdAndStatusOrderByCreatedAtDesc(eventId, SurveyStatus.ACTIVE)
+        surveyRepository.findFirstByEventIdOrderByCreatedAtDesc(eventId)
                 .ifPresent(outbox::surveyPublished);
         return flushedDetail(event);
     }

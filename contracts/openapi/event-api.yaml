@@ -1107,7 +1107,8 @@ components:
           minimum: 0
     Survey:
       type: object
-      required: [id, eventId, title, status, questions]
+      description: A survey takes answers as soon as it exists; the newest one is the event's active survey.
+      required: [id, eventId, title, questions]
       properties:
         id:
           type: string
@@ -1117,10 +1118,6 @@ components:
           format: uuid
         title:
           type: string
-        status:
-          type: string
-          description: A survey takes answers as soon as it exists; the newest one is the event's active survey.
-          enum: [ACTIVE]
         questions:
           type: array
           items:

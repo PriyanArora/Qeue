@@ -50,10 +50,10 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import tools.jackson.databind.JsonNode;
@@ -63,7 +63,6 @@ import tools.jackson.databind.node.ObjectNode;
 import static com.atlassian.oai.validator.mockmvc.OpenApiValidationMatchers.openApi;
 import static org.hamcrest.Matchers.hasItem;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -232,7 +231,7 @@ class EventControllerIntegrationTests {
                 .andExpect(MATCHES_CONTRACT)
                 .andExpect(jsonPath("$[*].title", hasItem(title)));
 
-        assertThat(outboxRepository.findByAggregateIdAndEventType(UUID.fromString(eventId), "EventPublished")
+        assertThat(outboxMessage(UUID.fromString(eventId), "EventPublished")
                 .orElseThrow().getStatus()).isEqualTo(OutboxStatus.PENDING);
 
         mockMvc.perform(post("/api/organizer/events/{eventId}/cancel", eventId)
@@ -246,7 +245,7 @@ class EventControllerIntegrationTests {
                 .andExpect(MATCHES_CONTRACT)
                 .andExpect(jsonPath("$[*].title", not(hasItem(title))));
 
-        assertThat(outboxRepository.findByAggregateIdAndEventType(UUID.fromString(eventId), "EventCancelled")
+        assertThat(outboxMessage(UUID.fromString(eventId), "EventCancelled")
                 .orElseThrow().getStatus()).isEqualTo(OutboxStatus.PENDING);
     }
 
@@ -272,7 +271,7 @@ class EventControllerIntegrationTests {
 
         assertThat(rowStatus(eventId, "EventPublished")).isEqualTo(OutboxStatus.PUBLISHED);
         verify(rabbitTemplate).convertAndSend(eq("qeue.events"), eq("event.published.v1"),
-                eq(outboxRepository.findByAggregateIdAndEventType(eventId, "EventPublished").orElseThrow().getPayloadJson()),
+                eq(outboxMessage(eventId, "EventPublished").orElseThrow().getPayloadJson()),
                 any(MessagePostProcessor.class), any(CorrelationData.class));
     }
 
@@ -422,7 +421,7 @@ class EventControllerIntegrationTests {
         brokerReplies(reply);
         outboxPublisher.publishPending();
 
-        EventOutboxMessage row = outboxRepository.findByAggregateIdAndEventType(unconfirmed, "EventPublished").orElseThrow();
+        EventOutboxMessage row = outboxMessage(unconfirmed, "EventPublished").orElseThrow();
         assertThat(row.getStatus()).isEqualTo(OutboxStatus.PENDING);
         assertThat(row.getPublishedAt()).isNull();
         assertThat(row.getRoutingKey()).isEqualTo("event.published.v1");
@@ -443,7 +442,7 @@ class EventControllerIntegrationTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CANCELLED"));
 
-        assertThat(outboxRepository.findByAggregateIdAndEventType(eventId, "EventCancelled")).isEmpty();
+        assertThat(outboxMessage(eventId, "EventCancelled")).isEmpty();
     }
 
     @ParameterizedTest(name = "{0} {1}")
@@ -707,10 +706,10 @@ class EventControllerIntegrationTests {
 
         publish(eventId);
 
-        EventOutboxMessage eventPublished = outboxRepository.findByAggregateIdAndEventType(eventId, "EventPublished").orElseThrow();
+        EventOutboxMessage eventPublished = outboxMessage(eventId, "EventPublished").orElseThrow();
         assertThat(objectMapper.readTree(eventPublished.getPayloadJson()).get("registrationQuestions"))
                 .isEqualTo(objectMapper.readTree("[{\"questionId\":\"" + questionId + "\",\"required\":true}]"));
-        EventOutboxMessage surveyPublished = outboxRepository.findByAggregateIdAndEventType(eventId, "SurveyPublished").orElseThrow();
+        EventOutboxMessage surveyPublished = outboxMessage(eventId, "SurveyPublished").orElseThrow();
         assertThat(surveyPublished.getRoutingKey()).isEqualTo("survey.published.v1");
         JsonNode surveyPayload = objectMapper.readTree(surveyPublished.getPayloadJson());
         assertThat(surveyPayload.get("surveyId").asText()).isEqualTo(survey.get("id").asText());
@@ -719,15 +718,42 @@ class EventControllerIntegrationTests {
         assertThat(surveyPublished.getCreatedAt()).isAfter(eventPublished.getCreatedAt());
     }
 
+    // registration-service parses these exact fields (EventInventoryMessage there), so a rename here must fail a test, not a deployment.
+    @Test
+    void eventMessagesCarryExactlyTheFieldsRegistrationServiceParses() throws Exception {
+        UUID eventId = UUID.fromString(objectMapper.readTree(createDraftEvent("Message Shape " + UUID.randomUUID(), 20)).get("id").asText());
+        mockMvc.perform(post("/api/organizer/events/{eventId}/registration-types", eventId)
+                        .headers(organizerHeaders())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(setupBody("registration-types", Instant.now())))
+                .andExpect(status().isCreated());
+        createQuestion(eventId, true);
+        publish(eventId);
+        mockMvc.perform(post("/api/organizer/events/{eventId}/cancel", eventId).headers(organizerHeaders()))
+                .andExpect(status().isOk());
+
+        for (String eventType : List.of("EventPublished", "EventCancelled")) {
+            JsonNode payload = objectMapper.readTree(outboxMessage(eventId, eventType).orElseThrow().getPayloadJson());
+            assertThat(payload.propertyNames()).containsExactlyInAnyOrder("eventType", "eventId", "organizerId", "title", "startsAt",
+                    "capacity", "venueName", "timezone", "registrationTypes", "registrationQuestions");
+            assertThat(payload.get("eventType").asText()).isEqualTo(eventType);
+            assertThat(payload.get("capacity").isInt()).isTrue();
+            assertThat(Instant.parse(payload.get("startsAt").asText())).isNotNull();
+        }
+        JsonNode published = objectMapper.readTree(outboxMessage(eventId, "EventPublished").orElseThrow().getPayloadJson());
+        assertThat(published.at("/registrationTypes/0").propertyNames()).containsExactlyInAnyOrder("registrationTypeId", "name", "capacity");
+        assertThat(published.at("/registrationQuestions/0").propertyNames()).containsExactlyInAnyOrder("questionId", "required");
+    }
+
     @Test
     void activeSurveyCreatedAfterPublishWritesSurveyPublished() throws Exception {
         UUID eventId = UUID.fromString(objectMapper.readTree(createDraftEvent("Late Survey " + UUID.randomUUID(), 20)).get("id").asText());
         publish(eventId);
-        assertThat(outboxRepository.findByAggregateIdAndEventType(eventId, "SurveyPublished")).isEmpty();
+        assertThat(outboxMessage(eventId, "SurveyPublished")).isEmpty();
 
         String surveyId = createSurvey(eventId).get("id").asText();
 
-        EventOutboxMessage row = outboxRepository.findByAggregateIdAndEventType(eventId, "SurveyPublished").orElseThrow();
+        EventOutboxMessage row = outboxMessage(eventId, "SurveyPublished").orElseThrow();
         assertThat(objectMapper.readTree(row.getPayloadJson()).get("eventId").asText()).isEqualTo(eventId.toString());
         assertThat(objectMapper.readTree(row.getPayloadJson()).get("surveyId").asText()).isEqualTo(surveyId);
         assertThat(objectMapper.readTree(row.getPayloadJson()).at("/questions/0/questionType").asText()).isEqualTo("RATING_1_TO_5");
@@ -771,12 +797,13 @@ class EventControllerIntegrationTests {
                     publishing.completeExceptionally(failure);
                 }
             });
-            assertThatThrownBy(() -> publishing.get(1, TimeUnit.SECONDS)).isInstanceOf(TimeoutException.class);
+            awaitLockWaiters(1);
+            assertThat(publishing).isNotDone();
             return id;
         });
 
         publishing.get(10, TimeUnit.SECONDS);
-        EventOutboxMessage eventPublished = outboxRepository.findByAggregateIdAndEventType(eventId, "EventPublished").orElseThrow();
+        EventOutboxMessage eventPublished = outboxMessage(eventId, "EventPublished").orElseThrow();
         assertThat(objectMapper.readTree(eventPublished.getPayloadJson()).get("registrationQuestions"))
                 .isEqualTo(objectMapper.readTree("[{\"questionId\":\"" + questionId + "\",\"required\":true}]"));
     }
@@ -792,7 +819,7 @@ class EventControllerIntegrationTests {
                 .andExpect(jsonPath("$.detail").value("Events that have already started cannot be published"));
 
         assertThat(eventRepository.findById(eventId).orElseThrow().getStatus()).isEqualTo(EventStatus.DRAFT);
-        assertThat(outboxRepository.findByAggregateIdAndEventType(eventId, "EventPublished")).isEmpty();
+        assertThat(outboxMessage(eventId, "EventPublished")).isEmpty();
     }
 
     @Test
@@ -862,7 +889,8 @@ class EventControllerIntegrationTests {
                     sessionWrite.completeExceptionally(failure);
                 }
             });
-            assertThatThrownBy(() -> sessionWrite.get(1, TimeUnit.SECONDS)).isInstanceOf(TimeoutException.class);
+            awaitLockWaiters(1);
+            assertThat(sessionWrite).isNotDone();
         });
 
         assertThat(sessionWrite.get(10, TimeUnit.SECONDS)).isEqualTo(409);
@@ -886,7 +914,8 @@ class EventControllerIntegrationTests {
                     updating.completeExceptionally(failure);
                 }
             });
-            assertThatThrownBy(() -> updating.get(1, TimeUnit.SECONDS)).isInstanceOf(TimeoutException.class);
+            awaitLockWaiters(1);
+            assertThat(updating).isNotDone();
         });
 
         MockHttpServletResponse response = updating.get(10, TimeUnit.SECONDS);
@@ -909,7 +938,8 @@ class EventControllerIntegrationTests {
                     cancelling.completeExceptionally(failure);
                 }
             });
-            assertThatThrownBy(() -> cancelling.get(1, TimeUnit.SECONDS)).isInstanceOf(TimeoutException.class);
+            awaitLockWaiters(1);
+            assertThat(cancelling).isNotDone();
         });
 
         assertThat(cancelling.get(10, TimeUnit.SECONDS)).isEqualTo(200);
@@ -961,7 +991,7 @@ class EventControllerIntegrationTests {
                         .header("X-Request-ID", "req-123"))
                 .andExpect(status().isOk());
 
-        EventOutboxMessage row = outboxRepository.findByAggregateIdAndEventType(eventId, "EventPublished").orElseThrow();
+        EventOutboxMessage row = outboxMessage(eventId, "EventPublished").orElseThrow();
         assertThat(row.getRequestId()).isEqualTo("req-123");
         brokerReplies(BrokerReply.ACK);
         outboxPublisher.publishPending();
@@ -1103,8 +1133,36 @@ class EventControllerIntegrationTests {
         return row;
     }
 
+    private Optional<EventOutboxMessage> outboxMessage(UUID aggregateId, String eventType) {
+        return outboxRepository.findAll().stream()
+                .filter(row -> row.getAggregateId().equals(aggregateId) && row.getEventType().equals(eventType))
+                .findFirst();
+    }
+
+    /** Blocks until that many connections wait on a row lock, so "still waiting" is observed, not guessed from a timeout. */
+    private void awaitLockWaiters(int expected) {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+        while (System.nanoTime() < deadline) {
+            jdbcTemplate.queryForList("select pg_stat_clear_snapshot()");
+            Integer waiting = jdbcTemplate.queryForObject(
+                    "select count(*) from pg_stat_activity where wait_event_type = 'Lock' and datname = current_database()",
+                    Integer.class
+            );
+            if (waiting != null && waiting >= expected) {
+                return;
+            }
+            try {
+                Thread.sleep(20);
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException(ex);
+            }
+        }
+        throw new AssertionError("Expected " + expected + " transactions waiting on the row lock");
+    }
+
     private OutboxStatus rowStatus(UUID aggregateId, String eventType) {
-        return outboxRepository.findByAggregateIdAndEventType(aggregateId, eventType).orElseThrow().getStatus();
+        return outboxMessage(aggregateId, eventType).orElseThrow().getStatus();
     }
 
     /** A valid request body for the event ("") or one of its setup resources; publish and cancel take none. */
@@ -1162,7 +1220,7 @@ class EventControllerIntegrationTests {
                         ))))
                 .andExpect(status().isCreated())
                 .andExpect(MATCHES_CONTRACT)
-                .andExpect(jsonPath("$.status").value("ACTIVE"))
+                .andExpect(jsonPath("$.status").doesNotExist())
                 .andReturn()
                 .getResponse()
                 .getContentAsString();

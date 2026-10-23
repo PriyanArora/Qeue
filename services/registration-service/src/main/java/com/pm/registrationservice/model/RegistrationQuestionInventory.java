@@ -20,12 +20,6 @@ public class RegistrationQuestionInventory {
     protected RegistrationQuestionInventory() {
     }
 
-    public RegistrationQuestionInventory(UUID questionId, UUID eventId, boolean required) {
-        this.questionId = questionId;
-        this.eventId = eventId;
-        this.required = required;
-    }
-
     public UUID getQuestionId() {
         return questionId;
     }
