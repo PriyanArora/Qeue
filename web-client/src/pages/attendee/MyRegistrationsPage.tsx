@@ -15,21 +15,11 @@ import {
   checkInMeta,
   formatDate,
   formatTime,
-  isPast,
+  hasStarted,
   registrationStatusMeta,
 } from '../../lib/format';
 import { Container, PageHeader, PageLoading } from '@/components/layout/Page';
 import { Alert, AlertAction, AlertTitle } from '@/components/ui/alert';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import {
@@ -48,6 +38,7 @@ import {
   ItemGroup,
   ItemTitle,
 } from '@/components/ui/item';
+import { ConfirmDialog } from '../../components/organizer/ConfirmDialog';
 import { TicketModal } from '../../components/events/TicketModal';
 
 export function MyRegistrationsPage() {
@@ -58,15 +49,14 @@ export function MyRegistrationsPage() {
   const { upcoming, past } = useMemo(() => {
     const list = (data ?? []).slice().sort((a, b) => +new Date(b.startsAt) - +new Date(a.startsAt));
     return {
-      upcoming: list.filter((r) => !isPast(r.startsAt)).reverse(),
-      past: list.filter((r) => isPast(r.startsAt)),
+      upcoming: list.filter((r) => !hasStarted(r.startsAt)).reverse(),
+      past: list.filter((r) => hasStarted(r.startsAt)),
     };
   }, [data]);
 
   const doCancel = async () => {
     if (!cancelFor) return;
     const target = cancelFor;
-    setCancelFor(null);
     try {
       const updated = await registrationsApi.cancel(target.registrationId);
       setData((prev) =>
@@ -130,23 +120,15 @@ export function MyRegistrationsPage() {
 
       <TicketModal registration={ticketFor} open={!!ticketFor} onClose={() => setTicketFor(null)} />
 
-      <AlertDialog open={!!cancelFor} onOpenChange={(next) => !next && setCancelFor(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Cancel registration?</AlertDialogTitle>
-            <AlertDialogDescription>
-              This frees up your seat for {cancelFor?.eventTitle}. You can register again later if
-              seats remain.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Keep registration</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={doCancel}>
-              Cancel registration
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ConfirmDialog
+        open={!!cancelFor}
+        onClose={() => setCancelFor(null)}
+        onConfirm={doCancel}
+        title="Cancel registration?"
+        message={`This frees up your seat for ${cancelFor?.eventTitle}. You can register again later if seats remain.`}
+        confirmLabel="Cancel registration"
+        destructive
+      />
     </Container>
   );
 }

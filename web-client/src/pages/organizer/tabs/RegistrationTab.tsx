@@ -28,14 +28,13 @@ import { organizerApi, errorMessage } from '../../../lib/api';
 import { useApi } from '../../../hooks/useApi';
 import { useSave } from '../../../hooks/useSave';
 import type {
-  QuestionType,
   RegistrationQuestion,
   RegistrationQuestionRequest,
   RegistrationType,
   RegistrationTypeRequest,
 } from '../../../lib/types';
-import { isKeyOf, parseWholeNumber, questionTypeLabel } from '../../../lib/format';
-import { useEventContext } from '../EventManageLayout';
+import { QUESTION_TYPES, isKeyOf, parseWholeNumber, questionTypeLabel } from '../../../lib/format';
+import { useEventContext } from '../eventContext';
 import { ConfirmDialog } from '../../../components/organizer/ConfirmDialog';
 import { ResourceSection } from '../../../components/organizer/ResourceSection';
 
@@ -48,7 +47,6 @@ export function RegistrationTab() {
   );
 }
 
-const QUESTION_TYPES: QuestionType[] = ['TEXT', 'LONG_TEXT', 'YES_NO', 'RATING_1_TO_5'];
 
 /* -------------------------------------------------------- registration types */
 function TypesSection() {
@@ -78,7 +76,7 @@ function TypesSection() {
   return (
     <ResourceSection
       title="Registration types"
-      description="Offer tiers like General, VIP, or Student, each with its own capacity."
+      description="Offer types like General, VIP, or Student, each with its own capacity."
       action={
         editable ? (
           <Button size="sm" onClick={() => setCreating(true)}>
@@ -92,7 +90,7 @@ function TypesSection() {
       onRetry={reload}
       isEmpty={list.length === 0}
       emptyTitle="No registration types"
-      emptyDescription="Add at least one type if you want tiered registration. Otherwise attendees register without choosing a type."
+      emptyDescription="Add at least one type if you want attendees to choose one. Otherwise attendees register without choosing a type."
       emptyAction={
         editable ? (
           <Button size="sm" onClick={() => setCreating(true)}>
@@ -223,7 +221,7 @@ function TypeDialog({
               rows={2}
               value={form.description}
               onChange={(e) => setForm({ ...form, description: e.target.value })}
-              placeholder="What this tier includes"
+              placeholder="What this type includes"
             />
           </Field>
           <div className="grid grid-cols-2 gap-4">

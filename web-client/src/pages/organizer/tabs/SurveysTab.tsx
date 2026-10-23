@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { Plus, Trash2, MessageSquareText, BarChart3, Star } from 'lucide-react';
 import { toast } from 'sonner';
-import { organizerApi, errorMessage } from '../../../lib/api';
+import { organizerApi } from '../../../lib/api';
 import { useApi } from '../../../hooks/useApi';
-import type { QuestionType, Survey, SurveyQuestionRequest } from '../../../lib/types';
-import { formatDateTime, isKeyOf, questionTypeLabel } from '../../../lib/format';
-import { useEventContext } from '../EventManageLayout';
+import { useSave } from '../../../hooks/useSave';
+import type { Survey, SurveyQuestionRequest } from '../../../lib/types';
+import { QUESTION_TYPES, formatDateTime, isKeyOf, questionTypeLabel } from '../../../lib/format';
+import { useEventContext } from '../eventContext';
 import { PageLoading } from '../../../components/layout/Page';
 import { Alert, AlertAction, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -26,14 +27,13 @@ import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle }
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Spinner } from '@/components/ui/spinner';
 
-const QUESTION_TYPES: QuestionType[] = ['TEXT', 'LONG_TEXT', 'YES_NO', 'RATING_1_TO_5'];
 const RATING_MAX = 5;
 
 export function SurveysTab() {
   const { event } = useEventContext();
   const { data, initialLoading, error, reload } = useApi((s) => organizerApi.surveys(event.id, s), [event.id]);
   const [creating, setCreating] = useState(false);
-  const [responsesFor, setResponsesFor] = useState<Survey | null>(null);
+  const [submissionsFor, setSubmissionsFor] = useState<Survey | null>(null);
 
   const surveys = data ?? [];
 
@@ -81,9 +81,9 @@ export function SurveysTab() {
                 <ItemDescription>{s.questions.length} question(s)</ItemDescription>
               </ItemContent>
               <ItemActions>
-                <Button size="sm" variant="outline" onClick={() => setResponsesFor(s)}>
+                <Button size="sm" variant="outline" onClick={() => setSubmissionsFor(s)}>
                   <BarChart3 />
-                  View responses
+                  View submissions
                 </Button>
               </ItemActions>
             </Item>
@@ -94,8 +94,8 @@ export function SurveysTab() {
       {creating ? (
         <CreateSurveyDialog eventId={event.id} onClose={() => setCreating(false)} onSaved={reload} />
       ) : null}
-      {responsesFor ? (
-        <ResponsesDialog eventId={event.id} survey={responsesFor} onClose={() => setResponsesFor(null)} />
+      {submissionsFor ? (
+        <SubmissionsDialog eventId={event.id} survey={submissionsFor} onClose={() => setSubmissionsFor(null)} />
       ) : null}
     </div>
   );
@@ -114,7 +114,6 @@ function CreateSurveyDialog({
   const [questions, setQuestions] = useState<SurveyQuestionRequest[]>([
     { questionText: '', questionType: 'RATING_1_TO_5', required: true, sortOrder: 0 },
   ]);
-  const [busy, setBusy] = useState(false);
 
   const addQuestion = () =>
     setQuestions((q) => [...q, { questionText: '', questionType: 'TEXT', required: false, sortOrder: q.length }]);
@@ -123,23 +122,21 @@ function CreateSurveyDialog({
   const update = (i: number, patch: Partial<SurveyQuestionRequest>) =>
     setQuestions((q) => q.map((x, idx) => (idx === i ? { ...x, ...patch } : x)));
 
+  const cleaned = questions
+    .filter((q) => q.questionText.trim())
+    .map((q, i) => ({ ...q, questionText: q.questionText.trim(), sortOrder: i }));
+  const { busy, run } = useSave(
+    () => organizerApi.createSurvey(eventId, { title: title.trim(), questions: cleaned }),
+    'Survey created.',
+    'Could not create survey.',
+  );
+
   const save = async () => {
     if (!title.trim()) return toast.error('Survey title is required.');
-    const cleaned = questions.filter((q) => q.questionText.trim());
     if (cleaned.length === 0) return toast.error('Add at least one question.');
-    setBusy(true);
-    try {
-      await organizerApi.createSurvey(eventId, {
-        title: title.trim(),
-        questions: cleaned.map((q, i) => ({ ...q, questionText: q.questionText.trim(), sortOrder: i })),
-      });
-      toast.success('Survey created.');
+    if (await run()) {
       onSaved();
       onClose();
-    } catch (err) {
-      toast.error(errorMessage(err, 'Could not create survey.'));
-    } finally {
-      setBusy(false);
     }
   };
 
@@ -148,7 +145,7 @@ function CreateSurveyDialog({
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>Create survey</DialogTitle>
-          <DialogDescription>Build a post-event feedback form.</DialogDescription>
+          <DialogDescription>Ask attendees questions after the event.</DialogDescription>
         </DialogHeader>
 
         <FieldGroup>
@@ -225,7 +222,7 @@ function CreateSurveyDialog({
   );
 }
 
-function ResponsesDialog({
+function SubmissionsDialog({
   eventId,
   survey,
   onClose,
@@ -235,7 +232,7 @@ function ResponsesDialog({
   onClose: () => void;
 }) {
   const { data, initialLoading, error, reload } = useApi(
-    (s) => organizerApi.surveyResponses(eventId, survey.id, s),
+    (s) => organizerApi.surveySubmissions(eventId, survey.id, s),
     [eventId, survey.id],
   );
   const questionById = (id: string) => survey.questions.find((q) => q.id === id);
@@ -246,7 +243,7 @@ function ResponsesDialog({
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>{survey.title}</DialogTitle>
-          <DialogDescription>{submissions.length} response(s)</DialogDescription>
+          <DialogDescription>{submissions.length} submission(s)</DialogDescription>
         </DialogHeader>
         {initialLoading ? (
           <PageLoading />
@@ -261,8 +258,8 @@ function ResponsesDialog({
           <Empty>
             <EmptyHeader>
               <EmptyMedia variant="icon"><MessageSquareText /></EmptyMedia>
-              <EmptyTitle>No responses yet</EmptyTitle>
-              <EmptyDescription>Responses will appear here once attendees submit the survey.</EmptyDescription>
+              <EmptyTitle>No submissions yet</EmptyTitle>
+              <EmptyDescription>Submissions will appear here once attendees submit the survey.</EmptyDescription>
             </EmptyHeader>
           </Empty>
         ) : (

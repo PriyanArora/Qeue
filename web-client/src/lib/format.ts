@@ -7,7 +7,7 @@ import type {
   RegistrationStatus,
 } from './types';
 
-/** Registration closes when the event starts; registration-service enforces it, this only shows it. */
+/** True once `startsAt` has passed. Registration closes then; registration-service enforces it, this only shows it. */
 export function hasStarted(startsAt: string): boolean {
   return new Date(startsAt).getTime() <= Date.now();
 }
@@ -59,11 +59,6 @@ export function initials(name: string): string {
   return (first.charAt(0) + last.charAt(0)).toUpperCase();
 }
 
-export function isPast(iso: string): boolean {
-  const d = new Date(iso);
-  return !Number.isNaN(d.getTime()) && d.getTime() < Date.now();
-}
-
 /** ISO instant -> datetime-local input value, as wall-clock time in the event's timezone. */
 export function toZonedInputValue(iso: string | undefined, timezone: string): string {
   if (!iso || Number.isNaN(new Date(iso).getTime())) return '';
@@ -84,11 +79,15 @@ export function isKeyOf<K extends string>(labels: Record<K, unknown>, value: str
   return Object.hasOwn(labels, value);
 }
 
+export const EVENT_FORMATS: EventFormat[] = ['IN_PERSON', 'ONLINE', 'HYBRID'];
+
 export const eventFormatLabel: Record<EventFormat, string> = {
   IN_PERSON: 'In person',
   ONLINE: 'Online',
   HYBRID: 'Hybrid',
 };
+
+export const QUESTION_TYPES: QuestionType[] = ['TEXT', 'LONG_TEXT', 'YES_NO', 'RATING_1_TO_5'];
 
 export const questionTypeLabel: Record<QuestionType, string> = {
   TEXT: 'Short text',

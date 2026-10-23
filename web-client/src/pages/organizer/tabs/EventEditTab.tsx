@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { organizerApi, ApiError } from '../../../lib/api';
 import type { EventRequest } from '../../../lib/types';
-import { useEventContext } from '../EventManageLayout';
+import { useEventContext } from '../eventContext';
 import { EventForm } from '../../../components/organizer/EventForm';
 
 export function EventEditTab() {

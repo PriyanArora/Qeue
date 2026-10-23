@@ -40,7 +40,7 @@ import {
   parseWholeNumber,
   toZonedInputValue,
 } from '../../../lib/format';
-import { useEventContext } from '../EventManageLayout';
+import { useEventContext } from '../eventContext';
 import { ConfirmDialog } from '../../../components/organizer/ConfirmDialog';
 import { ResourceSection } from '../../../components/organizer/ResourceSection';
 

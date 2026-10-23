@@ -6,7 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Item, ItemActions, ItemContent, ItemGroup, ItemMedia, ItemSeparator, ItemTitle } from '@/components/ui/item';
 import { organizerApi } from '../../../lib/api';
 import { useApi } from '../../../hooks/useApi';
-import { useEventContext } from '../EventManageLayout';
+import { useEventContext } from '../eventContext';
 import { eventFormatLabel, formatDateTime } from '../../../lib/format';
 
 export function OverviewTab() {
@@ -26,11 +26,11 @@ export function OverviewTab() {
   ] as const;
 
   const checklist = [
-    { label: 'Registration types', count: types?.length ?? 0, to: 'registration' },
-    { label: 'Registration questions', count: questions?.length ?? 0, to: 'registration' },
-    { label: 'Speakers', count: speakers?.length ?? 0, to: 'agenda' },
-    { label: 'Agenda sessions', count: sessions?.length ?? 0, to: 'agenda' },
-    { label: 'Surveys', count: surveys?.length ?? 0, to: 'surveys' },
+    { label: 'Registration types', count: types?.length, to: 'registration' },
+    { label: 'Registration questions', count: questions?.length, to: 'registration' },
+    { label: 'Speakers', count: speakers?.length, to: 'agenda' },
+    { label: 'Agenda sessions', count: sessions?.length, to: 'agenda' },
+    { label: 'Surveys', count: surveys?.length, to: 'surveys' },
   ];
 
   return (
@@ -65,7 +65,7 @@ export function OverviewTab() {
                       <ItemTitle>{c.label}</ItemTitle>
                     </ItemContent>
                     <ItemActions>
-                      <Badge variant={c.count > 0 ? 'default' : 'outline'}>{c.count}</Badge>
+                      <Badge variant={c.count ? 'default' : 'outline'}>{c.count ?? '-'}</Badge>
                       <ChevronRight className="size-4 text-muted-foreground" />
                     </ItemActions>
                   </Item>

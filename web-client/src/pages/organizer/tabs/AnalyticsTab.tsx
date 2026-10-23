@@ -1,6 +1,6 @@
 import { organizerApi } from '../../../lib/api';
 import { useApi } from '../../../hooks/useApi';
-import { useEventContext } from '../EventManageLayout';
+import { useEventContext } from '../eventContext';
 import { PageLoading } from '../../../components/layout/Page';
 import { Alert, AlertAction, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';

@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { ApiError, authApi, getToken, setToken } from './api';
+import { authApi, getToken, setToken } from './api';
 import type { AuthResponse, Role, User } from './types';
 
 function toUser({ userId, email, displayName, role }: AuthResponse): User {
@@ -45,11 +45,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .me(controller.signal)
       .then(setUser)
       .catch((err: unknown) => {
-        // Ignore aborts (StrictMode double-mount / unmount) so a cancelled
-        // request never clears a still-valid token. Only drop the token when
-        // the server actively rejects it as unauthorized.
+        // Ignore aborts (StrictMode double-mount / unmount). A 401 already cleared the token in api.ts.
         if (controller.signal.aborted || (err as Error)?.name === 'AbortError') return;
-        if (err instanceof ApiError && err.status === 401) setToken(null);
         setUser(null);
       })
       .finally(() => {

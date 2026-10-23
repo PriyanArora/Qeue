@@ -16,10 +16,9 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Spinner } from '@/components/ui/spinner';
 import { Textarea } from '@/components/ui/textarea';
-import type { EventDetail, EventFormat, EventRequest } from '../../lib/types';
-import { eventFormatLabel, fromZonedInputValue, isKeyOf, toZonedInputValue } from '../../lib/format';
+import type { EventDetail, EventRequest } from '../../lib/types';
+import { EVENT_FORMATS, eventFormatLabel, fromZonedInputValue, isKeyOf, toZonedInputValue } from '../../lib/format';
 
-const FORMATS: EventFormat[] = ['IN_PERSON', 'ONLINE', 'HYBRID'];
 const TIMEZONES = Intl.supportedValuesOf('timeZone');
 
 function guessTz(): string {
@@ -158,7 +157,7 @@ export function EventForm({
                   value={form.eventFormat}
                   onChange={(e) => isKeyOf(eventFormatLabel, e.target.value) && set('eventFormat', e.target.value)}
                 >
-                  {FORMATS.map((f) => (
+                  {EVENT_FORMATS.map((f) => (
                     <NativeSelectOption key={f} value={f}>
                       {eventFormatLabel[f]}
                     </NativeSelectOption>

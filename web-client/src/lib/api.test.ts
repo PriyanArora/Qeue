@@ -33,3 +33,15 @@ describe('CSV export', () => {
     window.removeEventListener('qeue:unauthorized', onUnauthorized);
   });
 });
+
+describe('route params', () => {
+  it('are percent-encoded so an id cannot change the path', async () => {
+    const fetchMock = vi.fn(async () => new Response('[]', { headers: { 'Content-Type': 'application/json' } }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await organizerApi.speakers('a/../b?x=1');
+
+    const [path] = fetchMock.mock.calls[0] as unknown as [string];
+    expect(path).toBe('/api/organizer/events/a%2F..%2Fb%3Fx%3D1/speakers');
+  });
+});

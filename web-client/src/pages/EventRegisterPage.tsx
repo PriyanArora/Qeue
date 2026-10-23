@@ -28,9 +28,17 @@ import { Spinner } from '@/components/ui/spinner';
 export function EventRegisterPage() {
   const { eventId = '' } = useParams();
 
-  const { data: event, initialLoading, error, reload } = useApi((s) => eventsApi.get(eventId, s), [eventId]);
-  const { data: types } = useApi((s) => eventsApi.types(eventId, s), [eventId]);
-  const { data: questions } = useApi((s) => eventsApi.questions(eventId, s), [eventId]);
+  const eventLoad = useApi((s) => eventsApi.get(eventId, s), [eventId]);
+  const typesLoad = useApi((s) => eventsApi.types(eventId, s), [eventId]);
+  const questionsLoad = useApi((s) => eventsApi.questions(eventId, s), [eventId]);
+  const { data: event } = eventLoad;
+  const { data: types } = typesLoad;
+  const { data: questions } = questionsLoad;
+  // Submitting before the types load would send a null type, so wait for all three.
+  const loads = [eventLoad, typesLoad, questionsLoad];
+  const initialLoading = loads.some((l) => l.initialLoading);
+  const error = loads.find((l) => l.error)?.error ?? null;
+  const reload = () => loads.forEach((l) => l.error && l.reload());
 
   const activeTypes = useMemo(
     () => (types ?? []).filter((t) => t.active).sort((a, b) => a.sortOrder - b.sortOrder),
@@ -50,7 +58,7 @@ export function EventRegisterPage() {
   const [registrationKey] = useState(idempotencyKey);
 
   if (initialLoading) return <PageLoading label="Loading registration…" />;
-  if (error || !event) {
+  if (error || !event || !types || !questions) {
     return (
       <Container>
         <Alert variant="destructive">

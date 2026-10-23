@@ -9,7 +9,7 @@ import type {
   RegistrationStatus,
 } from '../../../lib/types';
 import { checkInMeta, formatDateTime, registrationStatusMeta } from '../../../lib/format';
-import { useEventContext } from '../EventManageLayout';
+import { useEventContext } from '../eventContext';
 import { PageLoading } from '../../../components/layout/Page';
 import { Alert, AlertAction, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';

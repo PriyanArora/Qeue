@@ -1,6 +1,7 @@
 import { fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
+import { toast } from 'sonner';
 import { event, mockApi, organizer, renderApp, type Routes } from '../../../test/app';
 
 const detailsPath = `/organizer/events/${event.id}/details`;
@@ -43,5 +44,26 @@ describe('organizer event details', () => {
     expect(await screen.findByText('Title is too long.')).toBeInTheDocument();
     expect(screen.getByText('Capacity is below sold seats.')).toBeInTheDocument();
     expect(screen.getByLabelText('Event title')).toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('keeps the tabs on screen and only warns when the refetch after a save fails', async () => {
+    const warn = vi.spyOn(toast, 'error').mockImplementation(() => '');
+    let loads = 0;
+    mockApi({
+      'GET /api/auth/me': () => ({ body: organizer }),
+      [`GET /api/organizer/events/${event.id}`]: () => {
+        loads += 1;
+        return loads === 1 ? { body: event } : { status: 503, body: { status: 503, detail: 'Event service is down.' } };
+      },
+      [`PUT /api/organizer/events/${event.id}`]: () => ({ body: event }),
+    });
+    const user = userEvent.setup();
+    renderApp(detailsPath, organizer);
+
+    await user.click(await screen.findByRole('button', { name: 'Save changes' }));
+
+    await vi.waitFor(() => expect(warn).toHaveBeenCalledWith('Event service is down.'));
+    expect(screen.getByRole('tab', { name: /Agenda/ })).toBeInTheDocument();
+    expect(screen.queryByText('Could not load this event')).not.toBeInTheDocument();
   });
 });

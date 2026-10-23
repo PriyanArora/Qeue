@@ -3,7 +3,7 @@ import { AlertCircle, CalendarX2, Search } from 'lucide-react';
 import { eventsApi } from '../lib/api';
 import { useApi } from '../hooks/useApi';
 import type { EventFormat } from '../lib/types';
-import { eventFormatLabel, isKeyOf } from '../lib/format';
+import { EVENT_FORMATS, eventFormatLabel, isKeyOf } from '../lib/format';
 import { Container, PageHeader } from '../components/layout/Page';
 import { EventCard, EventCardSkeleton } from '../components/events/EventCard';
 import { Alert, AlertAction, AlertTitle } from '@/components/ui/alert';
@@ -12,7 +12,6 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 
-const FORMATS: EventFormat[] = ['IN_PERSON', 'ONLINE', 'HYBRID'];
 
 export function BrowseEventsPage() {
   const { data, initialLoading, error, reload } = useApi((signal) => eventsApi.listPublished(signal), []);
@@ -67,7 +66,7 @@ export function BrowseEventsPage() {
           className="sm:w-44"
         >
           <NativeSelectOption value="ALL">All formats</NativeSelectOption>
-          {FORMATS.map((f) => (
+          {EVENT_FORMATS.map((f) => (
             <NativeSelectOption key={f} value={f}>
               {eventFormatLabel[f]}
             </NativeSelectOption>

@@ -1,5 +1,5 @@
-import { Suspense, useState } from 'react';
-import { Link, NavLink, Outlet, useMatch, useOutletContext, useParams } from 'react-router-dom';
+import { Suspense, useEffect, useState } from 'react';
+import { Link, NavLink, Outlet, useMatch, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import {
   AlertCircle,
@@ -21,19 +21,9 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { organizerApi, errorMessage } from '../../lib/api';
 import { useApi } from '../../hooks/useApi';
-import type { EventDetail } from '../../lib/types';
 import { eventFormatLabel, eventStatusMeta, formatDate, formatTime } from '../../lib/format';
 import { Container, Breadcrumbs, PageLoading } from '../../components/layout/Page';
 import { ConfirmDialog } from '../../components/organizer/ConfirmDialog';
-
-interface EventContext {
-  event: EventDetail;
-  reload: () => void;
-}
-
-export function useEventContext() {
-  return useOutletContext<EventContext>();
-}
 
 const TABS = [
   { to: '.', label: 'Overview', icon: LayoutDashboard },
@@ -56,8 +46,14 @@ export function EventManageLayout() {
   const [publishOpen, setPublishOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
 
+  // A failed background refetch keeps the page on screen and only warns.
+  const loaded = event !== null;
+  useEffect(() => {
+    if (error && loaded) toast.error(error);
+  }, [error, loaded]);
+
   if (initialLoading) return <PageLoading label="Loading event…" />;
-  if (error || !event)
+  if (!event)
     return (
       <Container>
         <Alert variant="destructive">
@@ -156,7 +152,7 @@ export function EventManageLayout() {
 
       <Container>
         <Suspense fallback={<PageLoading />}>
-          <Outlet context={{ event, reload } satisfies EventContext} />
+          <Outlet context={{ event, reload }} />
         </Suspense>
       </Container>
 

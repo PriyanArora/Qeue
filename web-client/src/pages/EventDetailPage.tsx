@@ -49,7 +49,7 @@ export function EventDetailPage() {
   const registrationClosed = cancelled || hasStarted(event.startsAt);
   const activeTypes = (types ?? []).filter((t) => t.active).sort((a, b) => a.sortOrder - b.sortOrder);
   const publishedSpeakers = speakers ?? [];
-  const publishedSessions = (sessions ?? []).filter((s) => s.status !== 'DRAFT');
+  const publishedSessions = sessions ?? [];
   const registerPath = `/events/${eventId}/register`;
 
   const onRegister = () => {

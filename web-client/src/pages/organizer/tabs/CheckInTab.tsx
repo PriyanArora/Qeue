@@ -3,7 +3,7 @@ import { ScanLine, CheckCircle2, XCircle, AlertTriangle } from 'lucide-react';
 import { organizerApi, errorMessage } from '../../../lib/api';
 import type { CheckInResponse } from '../../../lib/types';
 import { formatTime } from '../../../lib/format';
-import { useEventContext } from '../EventManageLayout';
+import { useEventContext } from '../eventContext';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';

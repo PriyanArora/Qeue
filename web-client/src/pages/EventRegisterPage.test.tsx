@@ -102,4 +102,29 @@ describe('event registration', () => {
     expect(screen.getByText(/already started/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Confirm registration' })).not.toBeInTheDocument();
   });
+
+  it('shows an error with Retry instead of the form when the types fail to load, then recovers', async () => {
+    let typeCalls = 0;
+    mockApi({
+      'GET /api/auth/me': () => ({ body: attendee }),
+      [`GET /api/events/${event.id}`]: () => ({ body: event }),
+      [`GET /api/events/${event.id}/registration-types`]: () => {
+        typeCalls += 1;
+        return typeCalls === 1
+          ? { status: 503, body: { status: 503, detail: 'Types are down.' } }
+          : { body: [generalType] };
+      },
+      [`GET /api/events/${event.id}/registration-questions`]: () => ({ body: [] }),
+    });
+    const user = userEvent.setup();
+    renderApp(`/events/${event.id}/register`, attendee);
+
+    expect(await screen.findByText('Types are down.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Confirm registration' })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Retry' }));
+
+    expect(await screen.findByRole('radio')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Confirm registration' })).toBeInTheDocument();
+  });
 });

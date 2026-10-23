@@ -27,7 +27,7 @@ const FEATURES = [
   { icon: Ticket, title: 'Tickets', desc: 'Every confirmed attendee gets a ticket with a securely hashed code.' },
   { icon: ScanLine, title: 'Check-in', desc: 'Key in ticket codes at the door and track who actually showed up.' },
   { icon: BarChart3, title: 'Analytics', desc: 'Capacity, confirmations, cancellations, check-ins, no-shows and type breakdowns.' },
-  { icon: MessageSquareText, title: 'Surveys', desc: 'Publish post-event surveys and collect attendee responses.' },
+  { icon: MessageSquareText, title: 'Surveys', desc: 'Publish post-event surveys and collect attendee submissions.' },
   { icon: Mic, title: 'Speakers and agenda', desc: 'Add speakers and build a multi-session agenda mapped to rooms.' },
   { icon: Bell, title: 'Notifications', desc: 'Templated emails fire on registration and check-in events.' },
 ];
