@@ -15,18 +15,14 @@ import org.springframework.amqp.core.Message;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
-import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.mail.MailSendException;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
-import org.testcontainers.rabbitmq.RabbitMQContainer;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -50,18 +46,9 @@ import static org.mockito.Mockito.verify;
         // Same 5 attempts as production, without waiting 15 s for the backoff.
         "spring.rabbitmq.listener.simple.retry.initial-interval=100ms"
 })
-@Import({TestcontainersConfiguration.class, NotificationRetryIntegrationTests.RabbitConfiguration.class})
+@Import({TestcontainersConfiguration.class, RabbitTestcontainersConfiguration.class})
 @ExtendWith(OutputCaptureExtension.class)
 class NotificationRetryIntegrationTests {
-
-    @TestConfiguration(proxyBeanMethods = false)
-    static class RabbitConfiguration {
-        @Bean
-        @ServiceConnection
-        RabbitMQContainer rabbit() {
-            return new RabbitMQContainer("rabbitmq:4.4-management-alpine");
-        }
-    }
 
     @MockitoBean
     private JavaMailSender mailSender;
@@ -92,7 +79,7 @@ class NotificationRetryIntegrationTests {
 
         assertThat(confirmedLog(registrationId).getStatus()).isEqualTo(NotificationStatus.SENT);
         assertThat(notificationLogRepository.findAll())
-                .filteredOn(log -> log.getRegistrationId().equals(registrationId))
+                .filteredOn(notification -> notification.getRegistrationId().equals(registrationId))
                 .hasSize(1);
         verify(mailSender, times(2)).send(any(SimpleMailMessage.class));
     }

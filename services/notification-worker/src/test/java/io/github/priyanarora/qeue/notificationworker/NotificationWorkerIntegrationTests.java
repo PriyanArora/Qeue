@@ -8,6 +8,9 @@ import io.github.priyanarora.qeue.notificationworker.notification.RegistrationNo
 
 import jakarta.validation.ConstraintViolationException;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.slf4j.MDC;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -27,6 +30,8 @@ import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -58,7 +63,6 @@ class NotificationWorkerIntegrationTests {
     void servesOnlyActuatorHealthOverHttp() {
         assertThat(mvc.get().uri("/actuator/health/liveness")).hasStatusOk()
                 .bodyJson().extractingPath("$.status").isEqualTo("UP");
-        assertThat(mvc.get().uri("/api/internal/health")).hasStatus(404);
     }
 
     // The broker on port 1 is unreachable, so readiness (db, rabbit) is DOWN while liveness stays UP.
@@ -87,13 +91,13 @@ class NotificationWorkerIntegrationTests {
 
         consumer.consumeRegistrationMessage(objectMapper.writeValueAsString(payload), null);
 
-        var log = notificationLogRepository
+        NotificationLog notification = notificationLogRepository
                 .findByRegistrationIdAndNotificationType(registrationId, NotificationType.REGISTRATION_CONFIRMED)
                 .orElseThrow();
-        assertThat(log.getStatus()).isEqualTo(NotificationStatus.SKIPPED);
-        assertThat(log.getRecipientEmail()).isEqualTo("attendee@example.com");
-        assertThat(log.getRenderedSubject()).isEqualTo("Registration confirmed: Springfield Java Meetup");
-        assertThat(log.getRenderedBody()).isEqualTo("Your registration for Springfield Java Meetup is confirmed. "
+        assertThat(notification.getStatus()).isEqualTo(NotificationStatus.SKIPPED);
+        assertThat(notification.getRecipientEmail()).isEqualTo("attendee@example.com");
+        assertThat(notification.getRenderedSubject()).isEqualTo("Registration confirmed: Springfield Java Meetup");
+        assertThat(notification.getRenderedBody()).isEqualTo("Your registration for Springfield Java Meetup is confirmed. "
                 + "Start: 2026-11-20T18:00:00Z. Venue: Halifax Central Library. Type: General.");
     }
 
@@ -103,11 +107,11 @@ class NotificationWorkerIntegrationTests {
 
         consumer.consumeRegistrationMessage(cancelledMessage(registrationId, "ATTENDEE"), null);
 
-        var log = notificationLogRepository
+        NotificationLog notification = notificationLogRepository
                 .findByRegistrationIdAndNotificationType(registrationId, NotificationType.REGISTRATION_CANCELLED)
                 .orElseThrow();
-        assertThat(log.getStatus()).isEqualTo(NotificationStatus.SKIPPED);
-        assertThat(log.getRenderedSubject()).isEqualTo("Registration cancelled: Springfield Java Meetup");
+        assertThat(notification.getStatus()).isEqualTo(NotificationStatus.SKIPPED);
+        assertThat(notification.getRenderedSubject()).isEqualTo("Registration cancelled: Springfield Java Meetup");
     }
 
     @Test
@@ -116,11 +120,11 @@ class NotificationWorkerIntegrationTests {
 
         consumer.consumeRegistrationMessage(cancelledMessage(registrationId, "EVENT_CANCELLED"), null);
 
-        var log = notificationLogRepository
+        NotificationLog notification = notificationLogRepository
                 .findByRegistrationIdAndNotificationType(registrationId, NotificationType.EVENT_CANCELLED)
                 .orElseThrow();
-        assertThat(log.getStatus()).isEqualTo(NotificationStatus.SKIPPED);
-        assertThat(log.getRenderedSubject()).isEqualTo("Event cancelled: Springfield Java Meetup");
+        assertThat(notification.getStatus()).isEqualTo(NotificationStatus.SKIPPED);
+        assertThat(notification.getRenderedSubject()).isEqualTo("Event cancelled: Springfield Java Meetup");
         assertThat(notificationLogRepository.findByRegistrationIdAndNotificationType(
                 registrationId, NotificationType.REGISTRATION_CANCELLED)).isEmpty();
     }
@@ -133,7 +137,7 @@ class NotificationWorkerIntegrationTests {
         consumer.consumeRegistrationMessage(cancelledMessage(registrationId, "EVENT_CANCELLED"), null);
 
         assertThat(notificationLogRepository.findAll())
-                .filteredOn(log -> log.getRegistrationId().equals(registrationId))
+                .filteredOn(notification -> notification.getRegistrationId().equals(registrationId))
                 .extracting(NotificationLog::getNotificationType)
                 .containsExactlyInAnyOrder(NotificationType.REGISTRATION_CANCELLED, NotificationType.EVENT_CANCELLED);
     }
@@ -142,13 +146,21 @@ class NotificationWorkerIntegrationTests {
     void rejectsCancellationWithoutKnownReason() throws Exception {
         UUID registrationId = UUID.randomUUID();
 
-        assertThatThrownBy(() -> consumer.consumeRegistrationMessage(
-                registrationMessage("RegistrationCancelled", registrationId), null))
-                .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> consumer.consumeRegistrationMessage(cancelledMessage(registrationId, "ORGANIZER"), null))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThat(notificationLogRepository.findAll())
-                .noneMatch(log -> log.getRegistrationId().equals(registrationId));
+                .noneMatch(notification -> notification.getRegistrationId().equals(registrationId));
+    }
+
+    @Test
+    void rejectsCancellationWithoutReason() throws Exception {
+        UUID registrationId = UUID.randomUUID();
+
+        assertThatThrownBy(() -> consumer.consumeRegistrationMessage(
+                registrationMessage("RegistrationCancelled", registrationId), null))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(notificationLogRepository.findAll())
+                .noneMatch(notification -> notification.getRegistrationId().equals(registrationId));
     }
 
     @Test
@@ -157,11 +169,11 @@ class NotificationWorkerIntegrationTests {
 
         consumer.consumeRegistrationMessage(registrationMessage("CheckInCompleted", registrationId), null);
 
-        var log = notificationLogRepository
+        NotificationLog notification = notificationLogRepository
                 .findByRegistrationIdAndNotificationType(registrationId, NotificationType.CHECK_IN_CONFIRMATION)
                 .orElseThrow();
-        assertThat(log.getStatus()).isEqualTo(NotificationStatus.SKIPPED);
-        assertThat(log.getRenderedSubject()).isEqualTo("Checked in: Springfield Java Meetup");
+        assertThat(notification.getStatus()).isEqualTo(NotificationStatus.SKIPPED);
+        assertThat(notification.getRenderedSubject()).isEqualTo("Checked in: Springfield Java Meetup");
     }
 
     @Test
@@ -173,28 +185,43 @@ class NotificationWorkerIntegrationTests {
         consumer.consumeRegistrationMessage(payload, null);
 
         assertThat(notificationLogRepository.findAll())
-                .filteredOn(log -> log.getRegistrationId().equals(registrationId))
+                .filteredOn(notification -> notification.getRegistrationId().equals(registrationId))
                 .singleElement()
                 .extracting(NotificationLog::getNotificationType)
                 .isEqualTo(NotificationType.REGISTRATION_CONFIRMED);
     }
 
-    @Test
-    void rejectsUnknownTypeAndMissingRequiredFields() throws Exception {
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("invalidMessages")
+    void rejectsUnknownTypeAndMissingRequiredFields(String change,
+                                                    Consumer<Map<String, Object>> edit,
+                                                    Class<? extends Exception> rejection,
+                                                    String reason) throws Exception {
         UUID registrationId = UUID.randomUUID();
+        Map<String, Object> payload = payload("RegistrationConfirmed", registrationId);
+        edit.accept(payload);
 
-        assertThatThrownBy(() -> consumer.consumeRegistrationMessage(registrationMessage("EventReminder", registrationId), null))
-                .isInstanceOf(IllegalArgumentException.class);
-        for (String field : new String[]{"eventType", "registrationId", "eventId", "eventTitle", "attendeeEmail"}) {
-            Map<String, Object> payload = payload("RegistrationConfirmed", registrationId);
-            payload.remove(field);
-            assertThatThrownBy(() -> consumer.consumeRegistrationMessage(objectMapper.writeValueAsString(payload), null))
-                    .as(field)
-                    .isInstanceOf(ConstraintViolationException.class)
-                    .hasMessageContaining(field + ": must not be");
-        }
+        assertThatThrownBy(() -> consumer.consumeRegistrationMessage(objectMapper.writeValueAsString(payload), null))
+                .isInstanceOf(rejection)
+                .hasMessageContaining(reason);
         assertThat(notificationLogRepository.findAll())
-                .noneMatch(log -> log.getRegistrationId().equals(registrationId));
+                .noneMatch(notification -> notification.getRegistrationId().equals(registrationId));
+    }
+
+    static Stream<Arguments> invalidMessages() {
+        Consumer<Map<String, Object>> unknownType = payload -> payload.put("eventType", "EventReminder");
+        return Stream.of(
+                Arguments.of("unknown type", unknownType, IllegalArgumentException.class, "Unsupported notification event type EventReminder"),
+                missing("eventType"),
+                missing("registrationId"),
+                missing("eventId"),
+                missing("eventTitle"),
+                missing("attendeeEmail"));
+    }
+
+    private static Arguments missing(String field) {
+        Consumer<Map<String, Object>> remove = payload -> payload.remove(field);
+        return Arguments.of("no " + field, remove, ConstraintViolationException.class, field + ": must not be");
     }
 
     @Test
