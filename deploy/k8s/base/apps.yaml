@@ -6,11 +6,11 @@ spec:
   replicas: 1
   selector:
     matchLabels:
-      app: identity-service
+      app.kubernetes.io/name: identity-service
   template:
     metadata:
       labels:
-        app: identity-service
+        app.kubernetes.io/name: identity-service
     spec:
       containers:
         - name: identity-service
@@ -63,7 +63,7 @@ metadata:
   name: identity-service
 spec:
   selector:
-    app: identity-service
+    app.kubernetes.io/name: identity-service
   ports:
     - port: 4001
       targetPort: 4001
@@ -76,11 +76,11 @@ spec:
   replicas: 1
   selector:
     matchLabels:
-      app: event-service
+      app.kubernetes.io/name: event-service
   template:
     metadata:
       labels:
-        app: event-service
+        app.kubernetes.io/name: event-service
     spec:
       containers:
         - name: event-service
@@ -133,7 +133,7 @@ metadata:
   name: event-service
 spec:
   selector:
-    app: event-service
+    app.kubernetes.io/name: event-service
   ports:
     - port: 4000
       targetPort: 4000
@@ -146,11 +146,11 @@ spec:
   replicas: 1
   selector:
     matchLabels:
-      app: registration-service
+      app.kubernetes.io/name: registration-service
   template:
     metadata:
       labels:
-        app: registration-service
+        app.kubernetes.io/name: registration-service
     spec:
       containers:
         - name: registration-service
@@ -208,7 +208,7 @@ metadata:
   name: registration-service
 spec:
   selector:
-    app: registration-service
+    app.kubernetes.io/name: registration-service
   ports:
     - name: http
       port: 4002
@@ -222,11 +222,11 @@ spec:
   replicas: 1
   selector:
     matchLabels:
-      app: notification-worker
+      app.kubernetes.io/name: notification-worker
   template:
     metadata:
       labels:
-        app: notification-worker
+        app.kubernetes.io/name: notification-worker
     spec:
       containers:
         - name: notification-worker
@@ -281,11 +281,11 @@ spec:
   replicas: 1
   selector:
     matchLabels:
-      app: gateway-service
+      app.kubernetes.io/name: gateway-service
   template:
     metadata:
       labels:
-        app: gateway-service
+        app.kubernetes.io/name: gateway-service
     spec:
       containers:
         - name: gateway-service
@@ -328,7 +328,7 @@ metadata:
   name: gateway-service
 spec:
   selector:
-    app: gateway-service
+    app.kubernetes.io/name: gateway-service
   ports:
     - port: 8080
       targetPort: 8080
@@ -341,11 +341,11 @@ spec:
   replicas: 1
   selector:
     matchLabels:
-      app: web-client
+      app.kubernetes.io/name: web-client
   template:
     metadata:
       labels:
-        app: web-client
+        app.kubernetes.io/name: web-client
     spec:
       containers:
         - name: web-client
@@ -379,7 +379,7 @@ metadata:
   name: web-client
 spec:
   selector:
-    app: web-client
+    app.kubernetes.io/name: web-client
   ports:
     - port: 8080
       targetPort: 8080

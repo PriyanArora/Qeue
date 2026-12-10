@@ -6,11 +6,11 @@ spec:
   replicas: 1
   selector:
     matchLabels:
-      app: mailpit
+      app.kubernetes.io/name: mailpit
   template:
     metadata:
       labels:
-        app: mailpit
+        app.kubernetes.io/name: mailpit
     spec:
       containers:
         - name: mailpit
@@ -42,7 +42,7 @@ metadata:
   name: mailpit
 spec:
   selector:
-    app: mailpit
+    app.kubernetes.io/name: mailpit
   ports:
     - name: smtp
       port: 1025

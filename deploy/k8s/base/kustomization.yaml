@@ -6,6 +6,11 @@ resources:
   - rabbitmq.yaml
   - mailpit.yaml
   - apps.yaml
+  - network-policy.yaml
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: qeue
+    includeSelectors: false
 configMapGenerator:
   - name: postgres-init
     files:

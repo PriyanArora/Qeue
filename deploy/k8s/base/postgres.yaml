@@ -6,11 +6,11 @@ spec:
   replicas: 1
   selector:
     matchLabels:
-      app: postgres
+      app.kubernetes.io/name: postgres
   template:
     metadata:
       labels:
-        app: postgres
+        app.kubernetes.io/name: postgres
     spec:
       containers:
         - name: postgres
@@ -129,7 +129,7 @@ metadata:
   name: postgres
 spec:
   selector:
-    app: postgres
+    app.kubernetes.io/name: postgres
   ports:
     - name: postgres
       port: 5432
