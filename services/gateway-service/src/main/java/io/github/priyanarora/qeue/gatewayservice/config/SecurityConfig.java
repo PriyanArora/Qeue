@@ -1,4 +1,4 @@
-package com.pm.gatewayservice.config;
+package io.github.priyanarora.qeue.gatewayservice.config;
 
 import jakarta.servlet.DispatcherType;
 import org.springframework.beans.factory.annotation.Qualifier;

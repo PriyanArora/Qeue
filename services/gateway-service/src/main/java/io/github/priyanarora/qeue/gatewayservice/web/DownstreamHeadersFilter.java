@@ -1,4 +1,4 @@
-package com.pm.gatewayservice.web;
+package io.github.priyanarora.qeue.gatewayservice.web;
 
 import org.slf4j.MDC;
 import org.springframework.cloud.gateway.server.mvc.filter.HttpHeadersFilter;

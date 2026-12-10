@@ -1,4 +1,4 @@
-package com.pm.gatewayservice;
+package io.github.priyanarora.qeue.gatewayservice;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;

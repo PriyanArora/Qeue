@@ -1,4 +1,4 @@
-package com.pm.gatewayservice;
+package io.github.priyanarora.qeue.gatewayservice;
 
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;

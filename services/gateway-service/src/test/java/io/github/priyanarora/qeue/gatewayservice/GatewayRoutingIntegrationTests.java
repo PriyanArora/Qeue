@@ -1,4 +1,4 @@
-package com.pm.gatewayservice;
+package io.github.priyanarora.qeue.gatewayservice;
 
 import com.sun.net.httpserver.Headers;
 import com.sun.net.httpserver.HttpServer;

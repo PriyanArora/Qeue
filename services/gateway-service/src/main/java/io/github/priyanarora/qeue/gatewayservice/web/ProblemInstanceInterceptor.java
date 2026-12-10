@@ -1,4 +1,4 @@
-package com.pm.gatewayservice.web;
+package io.github.priyanarora.qeue.gatewayservice.web;
 
 import org.springframework.http.HttpRequest;
 import org.springframework.http.ProblemDetail;

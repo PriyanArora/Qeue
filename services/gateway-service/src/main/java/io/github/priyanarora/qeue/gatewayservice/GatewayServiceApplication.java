@@ -1,6 +1,7 @@
-package com.pm.gatewayservice;
+package io.github.priyanarora.qeue.gatewayservice;
 
-import com.pm.gatewayservice.config.GatewayJwtProperties;
+import io.github.priyanarora.qeue.gatewayservice.config.GatewayJwtProperties;
+
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
