@@ -11,17 +11,18 @@ import org.springframework.context.annotation.Import;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtAudienceValidator;
+import org.springframework.security.oauth2.jwt.JwtIssuerValidator;
 import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultMatcher;
 import tools.jackson.databind.ObjectMapper;
 
-import javax.crypto.spec.SecretKeySpec;
-import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.UUID;
 
@@ -39,14 +40,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest(properties = {
-        "identity.jwt.secret=" + IdentityControllerIntegrationTests.SECRET,
         "identity.jwt.issuer=qeue-identity",
         "identity.jwt.expiration-minutes=60"
 })
 @Import(TestcontainersConfiguration.class)
 @AutoConfigureMockMvc
 class IdentityControllerIntegrationTests {
-    static final String SECRET = "test-identity-secret-minimum-32-characters";
     // The gateway checks the bearer token on /me and forwards X-User-Id.
     private static final ResultMatcher MATCHES_CONTRACT = openApi().isValid(OpenApiInteractionValidator
             .createForSpecificationUrl("../../contracts/openapi/identity-api.yaml")
@@ -64,6 +63,12 @@ class IdentityControllerIntegrationTests {
 
     @MockitoSpyBean
     private PasswordEncoder passwordEncoder;
+
+    // Goes through the base64: mapping in application.properties, as Compose and k8s set it
+    @DynamicPropertySource
+    static void signingKey(DynamicPropertyRegistry registry) {
+        registry.add("IDENTITY_JWT_PRIVATE_KEY", TestKeys::base64PrivatePem);
+    }
 
     @Test
     void registersUserAndReturnsToken() throws Exception {
@@ -188,7 +193,7 @@ class IdentityControllerIntegrationTests {
     }
 
     @Test
-    void issuesTokenThatNimbusDecoderVerifiesWithGatewayClaims() throws Exception {
+    void issuesRs256TokenWithAudienceThatThePublicKeyVerifies_AUTH17() throws Exception {
         String email = randomEmail("token");
         String registerResponse = mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -197,14 +202,16 @@ class IdentityControllerIntegrationTests {
                 .andReturn().getResponse().getContentAsString();
         var body = objectMapper.readTree(registerResponse);
 
-        // Same decoder setup the gateway uses (AUTH-4).
-        NimbusJwtDecoder decoder = NimbusJwtDecoder
-                .withSecretKey(new SecretKeySpec(SECRET.getBytes(StandardCharsets.UTF_8), "HmacSHA256"))
-                .macAlgorithm(MacAlgorithm.HS256)
-                .build();
-        decoder.setJwtValidator(JwtValidators.createDefaultWithIssuer("qeue-identity"));
+        // Same checks the gateway runs: public key, RS256, issuer and audience
+        NimbusJwtDecoder decoder = NimbusJwtDecoder.withPublicKey(TestKeys.publicKey()).build();
+        decoder.setJwtValidator(JwtValidators.createDefaultWithValidators(
+                new JwtIssuerValidator("qeue-identity"),
+                new JwtAudienceValidator("qeue-gateway")));
         Jwt jwt = decoder.decode(body.get("accessToken").asText());
 
+        assertThat(jwt.getHeaders()).containsEntry("alg", "RS256");
+        assertThat(jwt.getClaimAsString("iss")).isEqualTo("qeue-identity");
+        assertThat(jwt.getAudience()).containsExactly("qeue-gateway");
         assertThat(jwt.getSubject()).isEqualTo(body.get("userId").asText());
         assertThat(jwt.getClaimAsString("email")).isEqualTo(email);
         assertThat(jwt.getClaimAsString("name")).isEqualTo("Token User");

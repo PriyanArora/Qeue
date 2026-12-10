@@ -1,19 +1,20 @@
 package com.pm.identityservice.config;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
-
-import java.nio.charset.StandardCharsets;
+import org.springframework.core.io.Resource;
 
 @ConfigurationProperties(prefix = "identity.jwt")
 public record JwtProperties(
-        String secret,
+        Resource privateKeyLocation,
         String issuer,
+        String audience,
         long expirationMinutes
 ) {
-    // HS256 needs a key of at least 256 bits (AUTH-3).
+    public static final long MIN_EXPIRATION_MINUTES = 1;
+
     public JwtProperties {
-        if (secret == null || secret.getBytes(StandardCharsets.UTF_8).length < 32) {
-            throw new IllegalArgumentException("IDENTITY_JWT_SECRET must be at least 32 bytes");
+        if (expirationMinutes < MIN_EXPIRATION_MINUTES) {
+            throw new IllegalArgumentException("IDENTITY_JWT_EXPIRATION_MINUTES must be at least 1");
         }
     }
 }

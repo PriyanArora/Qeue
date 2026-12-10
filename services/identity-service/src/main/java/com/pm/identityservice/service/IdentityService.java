@@ -4,22 +4,17 @@ import com.pm.identityservice.dto.AuthResponseDTO;
 import com.pm.identityservice.dto.LoginRequestDTO;
 import com.pm.identityservice.dto.RegisterRequestDTO;
 import com.pm.identityservice.dto.UserResponseDTO;
-import com.pm.identityservice.config.JwtProperties;
 import com.pm.identityservice.model.User;
 import com.pm.identityservice.repository.UserRepository;
+import com.pm.identityservice.token.TokenIssuer;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
-import org.springframework.security.oauth2.jwt.JwsHeader;
-import org.springframework.security.oauth2.jwt.JwtClaimsSet;
-import org.springframework.security.oauth2.jwt.JwtEncoder;
-import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
@@ -28,18 +23,15 @@ import java.util.UUID;
 public class IdentityService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
-    private final JwtEncoder jwtEncoder;
-    private final JwtProperties jwtProperties;
+    private final TokenIssuer tokenIssuer;
     private final String dummyPasswordHash;
 
     public IdentityService(UserRepository userRepository,
                            PasswordEncoder passwordEncoder,
-                           JwtEncoder jwtEncoder,
-                           JwtProperties jwtProperties) {
+                           TokenIssuer tokenIssuer) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
-        this.jwtEncoder = jwtEncoder;
-        this.jwtProperties = jwtProperties;
+        this.tokenIssuer = tokenIssuer;
         this.dummyPasswordHash = passwordEncoder.encode("dummy-password-for-unknown-emails");
     }
 
@@ -80,28 +72,15 @@ public class IdentityService {
     }
 
     private AuthResponseDTO toAuthResponse(User user) {
-        Instant issuedAt = Instant.now();
-        Instant expiresAt = issuedAt.plus(jwtProperties.expirationMinutes(), ChronoUnit.MINUTES);
-        // The gateway reads exactly these claims (AUTH-1).
-        JwtClaimsSet claims = JwtClaimsSet.builder()
-                .issuer(jwtProperties.issuer())
-                .subject(user.getId().toString())
-                .claim("email", user.getEmail())
-                .claim("name", user.getDisplayName())
-                .claim("role", user.getRole().name())
-                .issuedAt(issuedAt)
-                .expiresAt(expiresAt)
-                .build();
-        JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();
-        String accessToken = jwtEncoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();
+        Jwt token = tokenIssuer.issue(user);
         return new AuthResponseDTO(
                 user.getId(),
                 user.getEmail(),
                 user.getDisplayName(),
                 user.getRole(),
                 "Bearer",
-                accessToken,
-                expiresAt
+                token.getTokenValue(),
+                token.getExpiresAt()
         );
     }
 
