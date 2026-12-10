@@ -6,6 +6,7 @@ import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.client.ResourceAccessException;
@@ -13,11 +14,22 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 
 @RestControllerAdvice
 public class GatewayExceptionHandler extends ResponseEntityExceptionHandler {
+    // A request without credentials gets no error code in its challenge
     @ExceptionHandler(AuthenticationException.class)
     public ResponseEntity<ProblemDetail> unauthorized() {
-        // RFC 9110 requires a challenge on every 401.
+        return unauthorized("Bearer");
+    }
+
+    // A bad or expired bearer token names its error code, never Nimbus's description
+    @ExceptionHandler(OAuth2AuthenticationException.class)
+    public ResponseEntity<ProblemDetail> invalidToken(OAuth2AuthenticationException ex) {
+        return unauthorized("Bearer error=\"" + ex.getError().getErrorCode() + "\"");
+    }
+
+    // RFC 9110 requires a challenge on every 401
+    private static ResponseEntity<ProblemDetail> unauthorized(String challenge) {
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                .header(HttpHeaders.WWW_AUTHENTICATE, "Bearer")
+                .header(HttpHeaders.WWW_AUTHENTICATE, challenge)
                 .body(ProblemDetail.forStatusAndDetail(HttpStatus.UNAUTHORIZED, "Missing, invalid or expired token"));
     }
 

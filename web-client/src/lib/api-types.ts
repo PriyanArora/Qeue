@@ -78,7 +78,7 @@ export interface components {
             role: "ORGANIZER" | "ATTENDEE";
             /** @example Bearer */
             tokenType: string;
-            /** @description HS256 JWT with claims iss, sub (userId), email, name (displayName), role, iat, exp. */
+            /** @description RS256 JWT with claims iss, aud, sub (userId), email, name (displayName), role, iat, exp. */
             accessToken: string;
             /** Format: date-time */
             expiresAt: string;
@@ -117,6 +117,8 @@ export interface components {
         /** @description Authentication failed. */
         Unauthorized: {
             headers: {
+                /** @description The gateway's challenge: `Bearer` when no token was sent, `Bearer error="invalid_token"` for a bad or expired token. */
+                "WWW-Authenticate"?: string;
                 [name: string]: unknown;
             };
             content: {
@@ -844,6 +846,7 @@ export interface components {
         /** @description Missing, invalid or expired bearer token (the gateway answers). */
         Unauthorized: {
             headers: {
+                /** @description The gateway's challenge: `Bearer` when no token was sent, `Bearer error="invalid_token"` for a bad or expired token. */
                 "WWW-Authenticate"?: string;
                 [name: string]: unknown;
             };
@@ -1861,6 +1864,7 @@ export interface components {
         /** @description Missing, invalid or expired bearer token (the gateway answers). */
         Unauthorized: {
             headers: {
+                /** @description The gateway's challenge: `Bearer` when no token was sent, `Bearer error="invalid_token"` for a bad or expired token. */
                 "WWW-Authenticate"?: string;
                 [name: string]: unknown;
             };

@@ -238,6 +238,30 @@ class GatewayRoutingIntegrationTests {
         assertThat(received).isEmpty();
     }
 
+    static Stream<Arguments> invalidTokens() {
+        Instant later = Instant.now().plusSeconds(3600);
+        return Stream.of(
+                Arguments.of("malformed", "invalid-token"),
+                Arguments.of("expired", sign(TestKeys.PAIR, claims(ISSUER, "ORGANIZER", NAME, Instant.now().minusSeconds(3600)))),
+                Arguments.of("wrong audience", sign(TestKeys.PAIR, claims(ISSUER, "ORGANIZER", NAME, later).audience(List.of("another-api")))));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("invalidTokens")
+    void badTokenChallengeCarriesInvalidTokenError_AUTH19(String reason, String token) throws Exception {
+        mockMvc.perform(post("/api/organizer/events")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string("WWW-Authenticate", "Bearer error=\"invalid_token\""))
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.title").value("Unauthorized"))
+                .andExpect(jsonPath("$.detail").value("Missing, invalid or expired token"))
+                .andExpect(jsonPath("$.instance").value("/api/organizer/events"));
+    }
+
     @Test
     void forwardsVerifiedUserHeadersInsteadOfClientCopies() throws Exception {
         mockMvc.perform(post("/api/organizer/events")
