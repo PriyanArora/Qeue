@@ -14,6 +14,7 @@ import java.util.UUID;
 public record SessionRequestDTO(
         @NotBlank(message = "Title is required")
         @Size(max = 160, message = "Title cannot exceed 160 characters")
+        @SingleLine
         String title,
 
         @NotBlank(message = "Description is required")
@@ -30,6 +31,7 @@ public record SessionRequestDTO(
 
         @NotBlank(message = "Room name is required")
         @Size(max = 120, message = "Room name cannot exceed 120 characters")
+        @SingleLine
         String roomName,
 
         @NotNull(message = "Capacity is required")

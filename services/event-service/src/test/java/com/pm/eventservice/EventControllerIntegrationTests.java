@@ -163,6 +163,18 @@ class EventControllerIntegrationTests {
                 .andExpect(jsonPath("$.fields.title").value("Title is required"));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"\r", "\n", "\t", "\u0000", "\u0085"})
+    void eventTitleRejectsControlCharacters_EVT1(String controlCharacter) throws Exception {
+        mockMvc.perform(post("/api/organizer/events")
+                        .headers(organizerHeaders())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(eventRequest("Line" + controlCharacter + "break", 10)))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.fields.title").value("Must be a single line without control characters"));
+    }
+
     @Test
     void rejectsCapacityLessThanOne() throws Exception {
         mockMvc.perform(post("/api/organizer/events")
@@ -992,6 +1004,46 @@ class EventControllerIntegrationTests {
                         .content(objectMapper.writeValueAsString(body)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fields['" + errorField + "']").exists());
+    }
+
+    @ParameterizedTest(name = "{0} {2}")
+    @MethodSource("singleLineSetupFields")
+    void setupTextRejectsControlCharacters_EVT1(String resource, String field, String errorField, Object value) throws Exception {
+        String created = createDraftEvent("Single line " + resource + " " + UUID.randomUUID(), 20);
+        String eventId = objectMapper.readTree(created).get("id").asText();
+        Map<String, Object> body = new HashMap<>(objectMapper.readValue(
+                setupBody(resource, Instant.parse(objectMapper.readTree(created).get("startsAt").asText())), Map.class));
+        body.put(field, value);
+
+        mockMvc.perform((resource.isEmpty()
+                        ? put("/api/organizer/events/{eventId}", eventId)
+                        : post("/api/organizer/events/{eventId}/" + resource, eventId))
+                        .headers(organizerHeaders())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(body)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fields['" + errorField + "']").exists());
+    }
+
+    static Stream<Arguments> singleLineSetupFields() {
+        String twoLines = "Line\nbreak";
+        Map<String, Object> twoLineQuestion = new HashMap<>(SURVEY_QUESTION);
+        twoLineQuestion.put("questionText", twoLines);
+        return Stream.of(
+                Arguments.of("", "category", "category", twoLines),
+                Arguments.of("", "venueName", "venueName", twoLines),
+                Arguments.of("", "venueCity", "venueCity", twoLines),
+                Arguments.of("", "venueAddress", "venueAddress", twoLines),
+                Arguments.of("registration-types", "name", "name", twoLines),
+                Arguments.of("registration-questions", "questionText", "questionText", twoLines),
+                Arguments.of("speakers", "name", "name", twoLines),
+                Arguments.of("speakers", "title", "title", twoLines),
+                Arguments.of("speakers", "organization", "organization", twoLines),
+                Arguments.of("sessions", "title", "title", twoLines),
+                Arguments.of("sessions", "roomName", "roomName", twoLines),
+                Arguments.of("surveys", "title", "title", twoLines),
+                Arguments.of("surveys", "questions", "questions[0].questionText", List.of(twoLineQuestion))
+        );
     }
 
     static Stream<Arguments> invalidSetupFields() {

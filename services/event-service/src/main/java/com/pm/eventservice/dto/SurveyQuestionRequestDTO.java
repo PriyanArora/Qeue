@@ -9,6 +9,7 @@ import jakarta.validation.constraints.Size;
 public record SurveyQuestionRequestDTO(
         @NotBlank(message = "Question text is required")
         @Size(max = 500, message = "Question text cannot exceed 500 characters")
+        @SingleLine
         String questionText,
 
         @NotNull(message = "Question type is required")

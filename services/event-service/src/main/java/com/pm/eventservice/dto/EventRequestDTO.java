@@ -13,6 +13,7 @@ import java.time.Instant;
 public record EventRequestDTO(
         @NotBlank(message = "Title is required")
         @Size(max = 120, message = "Title cannot exceed 120 characters")
+        @SingleLine
         String title,
 
         @NotBlank(message = "Description is required")
@@ -24,6 +25,7 @@ public record EventRequestDTO(
 
         @NotBlank(message = "Category is required")
         @Size(max = 80, message = "Category cannot exceed 80 characters")
+        @SingleLine
         String category,
 
         @Size(max = 500, message = "Banner image URL cannot exceed 500 characters")
@@ -32,14 +34,17 @@ public record EventRequestDTO(
 
         @NotBlank(message = "Venue name is required")
         @Size(max = 160, message = "Venue name cannot exceed 160 characters")
+        @SingleLine
         String venueName,
 
         @NotBlank(message = "Venue city is required")
         @Size(max = 120, message = "Venue city cannot exceed 120 characters")
+        @SingleLine
         String venueCity,
 
         @NotBlank(message = "Venue address is required")
         @Size(max = 240, message = "Venue address cannot exceed 240 characters")
+        @SingleLine
         String venueAddress,
 
         @NotBlank(message = "Timezone is required")
