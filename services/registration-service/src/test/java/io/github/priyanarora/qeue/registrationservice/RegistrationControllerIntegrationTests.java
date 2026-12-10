@@ -1,6 +1,7 @@
 package io.github.priyanarora.qeue.registrationservice;
 
-import io.github.priyanarora.qeue.registrationservice.analytics.RegistrationTypeBreakdownDTO;
+import io.github.priyanarora.qeue.registrationservice.analytics.AnalyticsRepository;
+import io.github.priyanarora.qeue.registrationservice.analytics.TypeCount;
 import io.github.priyanarora.qeue.registrationservice.inventory.EventInventory;
 import io.github.priyanarora.qeue.registrationservice.inventory.EventInventoryConsumer;
 import io.github.priyanarora.qeue.registrationservice.inventory.EventInventoryMessage;
@@ -127,6 +128,9 @@ class RegistrationControllerIntegrationTests {
 
     @Autowired
     private RegistrationRepository registrationRepository;
+
+    @Autowired
+    private AnalyticsRepository analyticsRepository;
 
     @Autowired
     private RegistrationOutboxRepository outboxRepository;
@@ -1384,8 +1388,8 @@ class RegistrationControllerIntegrationTests {
         UUID leaver = registrationService.register(eventId, leaverId, "cascade-leaver@example.com", "Cascade Leaver",
                 new RegistrationRequestDTO("cascade-leaver", typeId, List.of())).registrationId();
         registrationService.cancel(leaver, leaverId);
-        assertThat(registrationRepository.countConfirmedByType(eventId))
-                .containsExactly(new io.github.priyanarora.qeue.registrationservice.analytics.RegistrationTypeBreakdownDTO("General", 2));
+        assertThat(analyticsRepository.countConfirmedByType(eventId))
+                .containsExactly(new TypeCount("General", 2));
         String cancelled = eventMessage("EventCancelled", eventId, "Cascade Lab", 5);
 
         eventInventoryConsumer.consumeEventMessage(cancelled, null);

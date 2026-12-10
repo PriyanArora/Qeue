@@ -29,31 +29,10 @@ class RegistrationResponses {
                 .findByRegistrationIdIn(registrations.stream().map(Registration::getId).toList())
                 .stream()
                 .collect(Collectors.groupingBy(RegistrationAnswer::getRegistrationId,
-                        Collectors.mapping(answer -> new RegistrationAnswerDTO(answer.getQuestionId(), answer.getAnswerText()),
-                                Collectors.toList())));
+                        Collectors.mapping(RegistrationMapper::toAnswer, Collectors.toList())));
         return registrations.stream()
-                .map(registration -> toResponse(registration, inventoryByEventId.apply(registration.getEventId()),
+                .map(registration -> RegistrationMapper.toResponse(registration, inventoryByEventId.apply(registration.getEventId()),
                         answers.getOrDefault(registration.getId(), List.of())))
                 .toList();
-    }
-
-    private RegistrationResponseDTO toResponse(Registration registration, EventInventory inventory, List<RegistrationAnswerDTO> answers) {
-        return new RegistrationResponseDTO(
-                registration.getId(),
-                registration.getEventId(),
-                inventory.getTitle(),
-                inventory.getStartsAt(),
-                registration.getAttendeeId(),
-                registration.getAttendeeEmail(),
-                registration.getAttendeeDisplayNameSnapshot(),
-                registration.getRegistrationTypeId(),
-                registration.getRegistrationTypeNameSnapshot(),
-                registration.getStatus(),
-                registration.getCheckInStatus(),
-                registration.getCreatedAt(),
-                registration.getCancelledAt(),
-                registration.getCheckedInAt(),
-                answers
-        );
     }
 }

@@ -1,6 +1,6 @@
 package io.github.priyanarora.qeue.registrationservice.analytics;
 
-public record RegistrationTypeBreakdownDTO(
+record RegistrationTypeBreakdownDTO(
         String registrationTypeName,
         long confirmedCount
 ) {

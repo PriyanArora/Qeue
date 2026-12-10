@@ -1,7 +1,5 @@
 package io.github.priyanarora.qeue.registrationservice.registration;
 
-import io.github.priyanarora.qeue.registrationservice.analytics.RegistrationTypeBreakdownDTO;
-
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -35,21 +33,6 @@ public interface RegistrationRepository extends JpaRepository<Registration, UUID
                                         @Param("status") RegistrationStatus status,
                                         @Param("registrationTypeId") UUID registrationTypeId,
                                         Sort sort);
-
-    long countByEventIdAndStatus(UUID eventId, RegistrationStatus status);
-
-    long countByEventIdAndCheckInStatus(UUID eventId, CheckInStatus checkInStatus);
-
-    @Query("""
-            select new io.github.priyanarora.qeue.registrationservice.analytics.RegistrationTypeBreakdownDTO(registration.registrationTypeNameSnapshot, count(registration))
-            from Registration registration
-            where registration.eventId = :eventId
-              and registration.status = io.github.priyanarora.qeue.registrationservice.registration.RegistrationStatus.CONFIRMED
-              and registration.registrationTypeNameSnapshot is not null
-            group by registration.registrationTypeNameSnapshot
-            order by registration.registrationTypeNameSnapshot
-            """)
-    List<RegistrationTypeBreakdownDTO> countConfirmedByType(@Param("eventId") UUID eventId);
 
     Optional<Registration> findByEventIdAndTicketCodeHash(UUID eventId, String ticketCodeHash);
 

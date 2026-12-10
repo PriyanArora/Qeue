@@ -5,7 +5,7 @@ import jakarta.validation.constraints.Size;
 
 import java.util.UUID;
 
-public record RegistrationAnswerDTO(
+record RegistrationAnswerDTO(
         @NotNull(message = "Question id is required")
         UUID questionId,
 

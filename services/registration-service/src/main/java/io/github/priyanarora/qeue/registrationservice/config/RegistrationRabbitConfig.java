@@ -6,13 +6,11 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import jakarta.validation.ValidationException;
 import tools.jackson.core.JacksonException;
-import org.springframework.scheduling.annotation.EnableScheduling;
 
 import java.util.List;
 
 /** RabbitMQ names are fixed by the AsyncAPI contract, so they are constants, not settings. */
 @Configuration
-@EnableScheduling
 public class RegistrationRabbitConfig {
     public static final String EXCHANGE = "qeue.events";
     public static final String EVENT_PUBLISHED_ROUTING_KEY = "event.published.v1";

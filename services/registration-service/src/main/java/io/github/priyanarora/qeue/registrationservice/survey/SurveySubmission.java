@@ -9,7 +9,7 @@ import java.util.UUID;
 @Table(name = "survey_submissions",
         uniqueConstraints = @UniqueConstraint(name = "uk_survey_submission_attendee",
                 columnNames = {"survey_id", "attendee_id"}))
-public class SurveySubmission {
+class SurveySubmission {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;

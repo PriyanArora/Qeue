@@ -6,6 +6,6 @@ import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 
-public interface RegistrationAnswerRepository extends JpaRepository<RegistrationAnswer, UUID> {
+interface RegistrationAnswerRepository extends JpaRepository<RegistrationAnswer, UUID> {
     List<RegistrationAnswer> findByRegistrationIdIn(Collection<UUID> registrationIds);
 }

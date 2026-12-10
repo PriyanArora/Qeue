@@ -27,7 +27,7 @@ import static org.springframework.http.HttpStatus.NOT_FOUND;
 
 /** Confirmed attendees answer the event's active survey; the organizer reads the answers. */
 @Service
-public class SurveySubmissionService {
+class SurveySubmissionService {
     private final RegistrationRepository registrationRepository;
     private final SurveyQuestionInventoryRepository surveyQuestionInventoryRepository;
     private final SurveySubmissionRepository surveySubmissionRepository;
@@ -110,17 +110,9 @@ public class SurveySubmissionService {
                 .findBySubmissionIdIn(submissions.stream().map(SurveySubmission::getId).toList())
                 .stream()
                 .collect(Collectors.groupingBy(SurveyAnswer::getSubmissionId,
-                        Collectors.mapping(answer -> new SurveyAnswerDTO(answer.getQuestionId(), answer.getAnswerText(), answer.getRatingValue()),
-                                Collectors.toList())));
+                        Collectors.mapping(SurveyMapper::toAnswer, Collectors.toList())));
         return submissions.stream()
-                .map(submission -> new SurveySubmissionResponseDTO(
-                        submission.getId(),
-                        submission.getSurveyId(),
-                        submission.getEventId(),
-                        submission.getAttendeeId(),
-                        submission.getSubmittedAt(),
-                        answers.getOrDefault(submission.getId(), List.of())
-                ))
+                .map(submission -> SurveyMapper.toResponse(submission, answers.getOrDefault(submission.getId(), List.of())))
                 .toList();
     }
 }

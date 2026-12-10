@@ -19,7 +19,7 @@ import static org.springframework.http.HttpStatus.UNAUTHORIZED;
 
 /** Builds a {@link CurrentUser} from the headers the gateway sets; any missing or malformed header gives 401. */
 @Component
-public class CurrentUserResolver implements HandlerMethodArgumentResolver, WebMvcConfigurer {
+class CurrentUserResolver implements HandlerMethodArgumentResolver, WebMvcConfigurer {
 
     @Override
     public void addArgumentResolvers(List<HandlerMethodArgumentResolver> resolvers) {

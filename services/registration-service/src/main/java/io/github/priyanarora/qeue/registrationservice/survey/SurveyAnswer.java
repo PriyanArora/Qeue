@@ -6,7 +6,7 @@ import java.util.UUID;
 
 @Entity
 @Table(name = "survey_answers")
-public class SurveyAnswer {
+class SurveyAnswer {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;

@@ -16,7 +16,7 @@ import java.util.List;
 
 /** Applies event-service messages to the local inventory, under the same lock order as register and cancel (CAP-2). */
 @Service
-public class InventoryProjectionService {
+class InventoryProjectionService {
     private static final Logger log = LoggerFactory.getLogger(InventoryProjectionService.class);
 
     private final EventInventoryRepository inventoryRepository;

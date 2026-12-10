@@ -6,6 +6,6 @@ import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 
-public interface SurveyAnswerRepository extends JpaRepository<SurveyAnswer, UUID> {
+interface SurveyAnswerRepository extends JpaRepository<SurveyAnswer, UUID> {
     List<SurveyAnswer> findBySubmissionIdIn(Collection<UUID> submissionIds);
 }

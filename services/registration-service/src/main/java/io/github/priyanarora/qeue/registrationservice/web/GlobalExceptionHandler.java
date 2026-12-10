@@ -24,7 +24,7 @@ import static org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE;
 
 /** Every error is a ProblemDetail (ERR-1); Spring maps its own exceptions and ResponseStatusException. */
 @RestControllerAdvice
-public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
+class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     private static final Logger LOGGER = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     @Override

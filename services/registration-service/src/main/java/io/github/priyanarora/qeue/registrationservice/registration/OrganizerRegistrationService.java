@@ -1,6 +1,5 @@
 package io.github.priyanarora.qeue.registrationservice.registration;
 
-import io.github.priyanarora.qeue.registrationservice.analytics.EventAnalyticsResponseDTO;
 import io.github.priyanarora.qeue.registrationservice.inventory.EventInventory;
 import io.github.priyanarora.qeue.registrationservice.inventory.InventoryAccess;
 
@@ -16,9 +15,9 @@ import java.util.stream.Collectors;
 
 import static org.springframework.http.HttpStatus.NOT_FOUND;
 
-/** An organizer reads, exports and counts the registrations of their own event. */
+/** An organizer reads and exports the registrations of their own event. */
 @Service
-public class OrganizerRegistrationService {
+class OrganizerRegistrationService {
     private final RegistrationRepository registrationRepository;
     private final InventoryAccess inventoryAccess;
     private final RegistrationResponses responses;
@@ -81,23 +80,6 @@ public class OrganizerRegistrationService {
             csv.append('\n');
         }
         return csv.toString();
-    }
-
-    @Transactional(readOnly = true)
-    public EventAnalyticsResponseDTO analytics(UUID organizerId, UUID eventId) {
-        EventInventory inventory = inventoryAccess.findOwned(organizerId, eventId);
-        long confirmed = registrationRepository.countByEventIdAndStatus(eventId, RegistrationStatus.CONFIRMED);
-        long cancelled = registrationRepository.countByEventIdAndStatus(eventId, RegistrationStatus.CANCELLED);
-        long checkIns = registrationRepository.countByEventIdAndCheckInStatus(eventId, CheckInStatus.CHECKED_IN);
-        return new EventAnalyticsResponseDTO(
-                inventory.getCapacity(),
-                confirmed,
-                cancelled,
-                Math.max(0, inventory.getCapacity() - confirmed),
-                checkIns,
-                Math.max(0, confirmed - checkIns),
-                registrationRepository.countConfirmedByType(eventId)
-        );
     }
 
     private String csv(Object value) {

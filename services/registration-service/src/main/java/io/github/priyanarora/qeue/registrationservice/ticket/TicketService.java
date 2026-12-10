@@ -48,12 +48,7 @@ public class TicketService {
         if (registration.getStatus() != RegistrationStatus.CONFIRMED) {
             throw new ResponseStatusException(CONFLICT, "Only confirmed registrations have tickets");
         }
-        return new TicketResponseDTO(
-                registration.getId(),
-                registration.getEventId(),
-                ticketCodes.codeFor(registration.getId()),
-                registration.getCreatedAt()
-        );
+        return TicketMapper.toTicket(registration, ticketCodes.codeFor(registration.getId()));
     }
 
     @Transactional
@@ -71,11 +66,6 @@ public class TicketService {
         if (firstCheckIn) {
             outbox.add(registration, inventory, "CheckInCompleted", RegistrationRabbitConfig.CHECK_IN_COMPLETED_ROUTING_KEY, null);
         }
-        return new CheckInResponseDTO(
-                registration.getId(),
-                registration.getAttendeeEmail(),
-                registration.getCheckedInAt(),
-                firstCheckIn
-        );
+        return TicketMapper.toCheckIn(registration, firstCheckIn);
     }
 }
