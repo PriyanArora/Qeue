@@ -71,7 +71,7 @@ All active runtime code lives under `services/` and `web-client/`.
 | `services/notification-worker` | `4003` | RabbitMQ notification consumer, email rendering, notification logs, and optional SMTP delivery (Mailpit locally). |
 | `web-client` | Compose `3000`, Vite `5173` | React and Vite browser UI for public browsing, auth, organizer workflows, attendee registration, tickets, check-in, analytics, and surveys. |
 
-Backend services publish no ports; the gateway, Postgres, RabbitMQ and Mailpit bind to `127.0.0.1` ([infra/README.md](infra/README.md)).
+Backend services publish no ports; the web client, gateway, Postgres, RabbitMQ and Mailpit bind to `127.0.0.1` ([infra/README.md](infra/README.md)).
 
 ## How It Works
 

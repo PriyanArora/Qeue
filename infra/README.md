@@ -12,7 +12,7 @@ docker compose --env-file .env -f infra/docker-compose.yml down            # sto
 docker compose --env-file .env -f infra/docker-compose.yml down -v         # stop and wipe database and broker volumes
 ```
 
-The web client (`3000`) is the only port open to the network. The gateway, Postgres, RabbitMQ and Mailpit bind to `127.0.0.1`; the backend services publish no ports.
+The web client, gateway, Postgres, RabbitMQ and Mailpit bind to `127.0.0.1`; the backend services publish no ports.
 
 `deploy/k8s/base/01-create-databases.sh` creates the four service databases and users on the first start. Changing their passwords in `.env` needs `down -v`.
 
