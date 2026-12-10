@@ -3,7 +3,7 @@ package io.github.priyanarora.qeue.eventservice.event;
 import java.time.Instant;
 import java.util.UUID;
 
-public record EventSummaryResponseDTO(
+record EventSummaryResponseDTO(
         UUID id,
         String title,
         EventFormat eventFormat,

@@ -11,7 +11,7 @@ import java.util.List;
 
 /** Sets every error body's instance to the request path, which Spring stopped doing in Framework 7.1. */
 @Component
-public class ProblemInstanceInterceptor implements ErrorResponse.Interceptor, WebMvcConfigurer {
+class ProblemInstanceInterceptor implements ErrorResponse.Interceptor, WebMvcConfigurer {
 
     @Override
     public void addErrorResponseInterceptors(List<ErrorResponse.Interceptor> interceptors) {

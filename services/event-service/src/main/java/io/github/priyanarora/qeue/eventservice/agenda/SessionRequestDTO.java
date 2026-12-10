@@ -14,7 +14,7 @@ import java.util.List;
 import java.util.UUID;
 
 @EndsAfterStart
-public record SessionRequestDTO(
+record SessionRequestDTO(
         @NotBlank(message = "Title is required")
         @Size(max = 160, message = "Title cannot exceed 160 characters")
         @SingleLine

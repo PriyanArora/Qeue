@@ -4,7 +4,7 @@ import io.github.priyanarora.qeue.eventservice.event.QuestionType;
 
 import java.util.UUID;
 
-public record SurveyQuestionResponseDTO(
+record SurveyQuestionResponseDTO(
         UUID id,
         UUID surveyId,
         String questionText,

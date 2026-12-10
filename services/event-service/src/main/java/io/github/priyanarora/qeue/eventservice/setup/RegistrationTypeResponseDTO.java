@@ -2,7 +2,7 @@ package io.github.priyanarora.qeue.eventservice.setup;
 
 import java.util.UUID;
 
-public record RegistrationTypeResponseDTO(
+record RegistrationTypeResponseDTO(
         UUID id,
         UUID eventId,
         String name,

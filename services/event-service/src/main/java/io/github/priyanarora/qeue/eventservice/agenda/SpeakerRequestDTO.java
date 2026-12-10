@@ -6,7 +6,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 
-public record SpeakerRequestDTO(
+record SpeakerRequestDTO(
         @NotBlank(message = "Name is required")
         @Size(max = 160, message = "Name cannot exceed 160 characters")
         @SingleLine

@@ -9,7 +9,7 @@ import java.util.UUID;
 
 @Entity
 @Table(name = "speakers")
-public class Speaker {
+class Speaker {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;

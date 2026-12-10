@@ -5,6 +5,7 @@ import io.github.priyanarora.qeue.eventservice.setup.RegistrationQuestionReposit
 import io.github.priyanarora.qeue.eventservice.setup.RegistrationTypeRepository;
 import io.github.priyanarora.qeue.eventservice.survey.Survey;
 import io.github.priyanarora.qeue.eventservice.survey.SurveyQuestionRepository;
+import io.github.priyanarora.qeue.eventservice.survey.SurveyRepository;
 import io.github.priyanarora.qeue.eventservice.web.RequestIdFilter;
 
 import org.slf4j.MDC;
@@ -16,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import static io.github.priyanarora.qeue.eventservice.config.EventRabbitConfig.EVENT_PUBLISHED_ROUTING_KEY;
 import static io.github.priyanarora.qeue.eventservice.config.EventRabbitConfig.SURVEY_PUBLISHED_ROUTING_KEY;
 
 /** The one writer of outbox rows; runs inside the caller's transaction so state and message commit together. */
@@ -24,19 +26,29 @@ public class EventOutbox {
     private final EventOutboxRepository outboxRepository;
     private final RegistrationTypeRepository typeRepository;
     private final RegistrationQuestionRepository questionRepository;
+    private final SurveyRepository surveyRepository;
     private final SurveyQuestionRepository surveyQuestionRepository;
     private final ObjectMapper objectMapper;
 
     EventOutbox(EventOutboxRepository outboxRepository,
                 RegistrationTypeRepository typeRepository,
                 RegistrationQuestionRepository questionRepository,
+                SurveyRepository surveyRepository,
                 SurveyQuestionRepository surveyQuestionRepository,
                 ObjectMapper objectMapper) {
         this.outboxRepository = outboxRepository;
         this.typeRepository = typeRepository;
         this.questionRepository = questionRepository;
+        this.surveyRepository = surveyRepository;
         this.surveyQuestionRepository = surveyQuestionRepository;
         this.objectMapper = objectMapper;
+    }
+
+    public void eventPublished(Event event) {
+        eventMessage(event, "EventPublished", EVENT_PUBLISHED_ROUTING_KEY);
+        // Written after EventPublished so registration-service never sees a survey for an unknown event.
+        surveyRepository.findFirstByEventIdOrderByCreatedAtDesc(event.getId())
+                .ifPresent(this::surveyPublished);
     }
 
     public void eventMessage(Event event, String eventType, String routingKey) {

@@ -13,7 +13,7 @@ import jakarta.validation.constraints.Size;
 import java.time.Instant;
 
 @EndsAfterStart
-public record EventRequestDTO(
+record EventRequestDTO(
         @NotBlank(message = "Title is required")
         @Size(max = 120, message = "Title cannot exceed 120 characters")
         @SingleLine

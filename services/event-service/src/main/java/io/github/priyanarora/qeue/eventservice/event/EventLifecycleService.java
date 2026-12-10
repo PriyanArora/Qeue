@@ -1,7 +1,6 @@
 package io.github.priyanarora.qeue.eventservice.event;
 
 import io.github.priyanarora.qeue.eventservice.outbox.EventOutbox;
-import io.github.priyanarora.qeue.eventservice.survey.SurveyRepository;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -13,23 +12,19 @@ import java.util.List;
 import java.util.UUID;
 
 import static io.github.priyanarora.qeue.eventservice.config.EventRabbitConfig.EVENT_CANCELLED_ROUTING_KEY;
-import static io.github.priyanarora.qeue.eventservice.config.EventRabbitConfig.EVENT_PUBLISHED_ROUTING_KEY;
 import static org.springframework.http.HttpStatus.CONFLICT;
 
 /** Event drafts, publish and cancel, plus the public and organizer event reads. */
 @Service
 public class EventLifecycleService {
     private final EventRepository eventRepository;
-    private final SurveyRepository surveyRepository;
     private final EventAccess access;
     private final EventOutbox outbox;
 
     EventLifecycleService(EventRepository eventRepository,
-                          SurveyRepository surveyRepository,
                           EventAccess access,
                           EventOutbox outbox) {
         this.eventRepository = eventRepository;
-        this.surveyRepository = surveyRepository;
         this.access = access;
         this.outbox = outbox;
     }
@@ -89,10 +84,7 @@ public class EventLifecycleService {
             throw new ResponseStatusException(CONFLICT, "Events that have already started cannot be published");
         }
         event.setStatus(EventStatus.PUBLISHED);
-        outbox.eventMessage(event, "EventPublished", EVENT_PUBLISHED_ROUTING_KEY);
-        // Written after EventPublished so registration-service never sees a survey for an unknown event (CAP-18).
-        surveyRepository.findFirstByEventIdOrderByCreatedAtDesc(eventId)
-                .ifPresent(outbox::surveyPublished);
+        outbox.eventPublished(event);
         return flushedDetail(event);
     }
 

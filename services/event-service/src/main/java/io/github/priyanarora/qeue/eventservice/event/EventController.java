@@ -1,18 +1,5 @@
 package io.github.priyanarora.qeue.eventservice.event;
 
-import io.github.priyanarora.qeue.eventservice.agenda.EventAgendaService;
-import io.github.priyanarora.qeue.eventservice.agenda.SessionRequestDTO;
-import io.github.priyanarora.qeue.eventservice.agenda.SessionResponseDTO;
-import io.github.priyanarora.qeue.eventservice.agenda.SpeakerRequestDTO;
-import io.github.priyanarora.qeue.eventservice.agenda.SpeakerResponseDTO;
-import io.github.priyanarora.qeue.eventservice.setup.EventSetupService;
-import io.github.priyanarora.qeue.eventservice.setup.RegistrationQuestionRequestDTO;
-import io.github.priyanarora.qeue.eventservice.setup.RegistrationQuestionResponseDTO;
-import io.github.priyanarora.qeue.eventservice.setup.RegistrationTypeRequestDTO;
-import io.github.priyanarora.qeue.eventservice.setup.RegistrationTypeResponseDTO;
-import io.github.priyanarora.qeue.eventservice.survey.SurveyRequestDTO;
-import io.github.priyanarora.qeue.eventservice.survey.SurveyResponseDTO;
-import io.github.priyanarora.qeue.eventservice.survey.SurveyService;
 import io.github.priyanarora.qeue.eventservice.web.CurrentUser;
 
 import jakarta.validation.Valid;
@@ -25,20 +12,11 @@ import java.util.UUID;
 
 @RestController
 @RequestMapping("/api")
-public class EventController {
+class EventController {
     private final EventLifecycleService events;
-    private final EventSetupService setup;
-    private final EventAgendaService agenda;
-    private final SurveyService surveys;
 
-    public EventController(EventLifecycleService events,
-                           EventSetupService setup,
-                           EventAgendaService agenda,
-                           SurveyService surveys) {
+    EventController(EventLifecycleService events) {
         this.events = events;
-        this.setup = setup;
-        this.agenda = agenda;
-        this.surveys = surveys;
     }
 
     @GetMapping("/events")
@@ -49,31 +27,6 @@ public class EventController {
     @GetMapping("/events/{eventId}")
     public EventDetailResponseDTO getPublishedEvent(@PathVariable UUID eventId) {
         return events.getPublishedEvent(eventId);
-    }
-
-    @GetMapping("/events/{eventId}/registration-questions")
-    public List<RegistrationQuestionResponseDTO> listPublicQuestions(@PathVariable UUID eventId) {
-        return setup.listPublicQuestions(eventId);
-    }
-
-    @GetMapping("/events/{eventId}/registration-types")
-    public List<RegistrationTypeResponseDTO> listPublicTypes(@PathVariable UUID eventId) {
-        return setup.listPublicTypes(eventId);
-    }
-
-    @GetMapping("/events/{eventId}/speakers")
-    public List<SpeakerResponseDTO> listPublicSpeakers(@PathVariable UUID eventId) {
-        return agenda.listPublicSpeakers(eventId);
-    }
-
-    @GetMapping("/events/{eventId}/sessions")
-    public List<SessionResponseDTO> listPublicSessions(@PathVariable UUID eventId) {
-        return agenda.listPublicSessions(eventId);
-    }
-
-    @GetMapping("/events/{eventId}/surveys/active")
-    public SurveyResponseDTO getActiveSurvey(@PathVariable UUID eventId) {
-        return surveys.getActiveSurvey(eventId);
     }
 
     @GetMapping("/organizer/events")
@@ -111,118 +64,5 @@ public class EventController {
     public EventDetailResponseDTO cancel(CurrentUser user,
                                          @PathVariable UUID eventId) {
         return events.cancel(user.requireOrganizerId(), eventId);
-    }
-
-    @GetMapping("/organizer/events/{eventId}/registration-questions")
-    public List<RegistrationQuestionResponseDTO> listOrganizerQuestions(CurrentUser user,
-                                                                        @PathVariable UUID eventId) {
-        return setup.listOrganizerQuestions(user.requireOrganizerId(), eventId);
-    }
-
-    @PostMapping("/organizer/events/{eventId}/registration-questions")
-    public ResponseEntity<RegistrationQuestionResponseDTO> createQuestion(CurrentUser user,
-                                                                          @PathVariable UUID eventId,
-                                                                          @Valid @RequestBody RegistrationQuestionRequestDTO request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(setup.createQuestion(user.requireOrganizerId(), eventId, request));
-    }
-
-    @PutMapping("/organizer/events/{eventId}/registration-questions/{questionId}")
-    public RegistrationQuestionResponseDTO updateQuestion(CurrentUser user,
-                                                          @PathVariable UUID eventId,
-                                                          @PathVariable UUID questionId,
-                                                          @Valid @RequestBody RegistrationQuestionRequestDTO request) {
-        return setup.updateQuestion(user.requireOrganizerId(), eventId, questionId, request);
-    }
-
-    @GetMapping("/organizer/events/{eventId}/registration-types")
-    public List<RegistrationTypeResponseDTO> listOrganizerTypes(CurrentUser user,
-                                                                @PathVariable UUID eventId) {
-        return setup.listOrganizerTypes(user.requireOrganizerId(), eventId);
-    }
-
-    @PostMapping("/organizer/events/{eventId}/registration-types")
-    public ResponseEntity<RegistrationTypeResponseDTO> createType(CurrentUser user,
-                                                                  @PathVariable UUID eventId,
-                                                                  @Valid @RequestBody RegistrationTypeRequestDTO request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(setup.createType(user.requireOrganizerId(), eventId, request));
-    }
-
-    @PutMapping("/organizer/events/{eventId}/registration-types/{typeId}")
-    public RegistrationTypeResponseDTO updateType(CurrentUser user,
-                                                  @PathVariable UUID eventId,
-                                                  @PathVariable UUID typeId,
-                                                  @Valid @RequestBody RegistrationTypeRequestDTO request) {
-        return setup.updateType(user.requireOrganizerId(), eventId, typeId, request);
-    }
-
-    @GetMapping("/organizer/events/{eventId}/speakers")
-    public List<SpeakerResponseDTO> listOrganizerSpeakers(CurrentUser user,
-                                                          @PathVariable UUID eventId) {
-        return agenda.listOrganizerSpeakers(user.requireOrganizerId(), eventId);
-    }
-
-    @PostMapping("/organizer/events/{eventId}/speakers")
-    public ResponseEntity<SpeakerResponseDTO> createSpeaker(CurrentUser user,
-                                                            @PathVariable UUID eventId,
-                                                            @Valid @RequestBody SpeakerRequestDTO request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(agenda.createSpeaker(user.requireOrganizerId(), eventId, request));
-    }
-
-    @PutMapping("/organizer/events/{eventId}/speakers/{speakerId}")
-    public SpeakerResponseDTO updateSpeaker(CurrentUser user,
-                                            @PathVariable UUID eventId,
-                                            @PathVariable UUID speakerId,
-                                            @Valid @RequestBody SpeakerRequestDTO request) {
-        return agenda.updateSpeaker(user.requireOrganizerId(), eventId, speakerId, request);
-    }
-
-    @DeleteMapping("/organizer/events/{eventId}/speakers/{speakerId}")
-    public ResponseEntity<Void> deleteSpeaker(CurrentUser user,
-                                              @PathVariable UUID eventId,
-                                              @PathVariable UUID speakerId) {
-        agenda.deleteSpeaker(user.requireOrganizerId(), eventId, speakerId);
-        return ResponseEntity.noContent().build();
-    }
-
-    @GetMapping("/organizer/events/{eventId}/sessions")
-    public List<SessionResponseDTO> listOrganizerSessions(CurrentUser user,
-                                                          @PathVariable UUID eventId) {
-        return agenda.listOrganizerSessions(user.requireOrganizerId(), eventId);
-    }
-
-    @PostMapping("/organizer/events/{eventId}/sessions")
-    public ResponseEntity<SessionResponseDTO> createSession(CurrentUser user,
-                                                            @PathVariable UUID eventId,
-                                                            @Valid @RequestBody SessionRequestDTO request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(agenda.createSession(user.requireOrganizerId(), eventId, request));
-    }
-
-    @PutMapping("/organizer/events/{eventId}/sessions/{sessionId}")
-    public SessionResponseDTO updateSession(CurrentUser user,
-                                            @PathVariable UUID eventId,
-                                            @PathVariable UUID sessionId,
-                                            @Valid @RequestBody SessionRequestDTO request) {
-        return agenda.updateSession(user.requireOrganizerId(), eventId, sessionId, request);
-    }
-
-    @DeleteMapping("/organizer/events/{eventId}/sessions/{sessionId}")
-    public ResponseEntity<Void> deleteSession(CurrentUser user,
-                                              @PathVariable UUID eventId,
-                                              @PathVariable UUID sessionId) {
-        agenda.deleteSession(user.requireOrganizerId(), eventId, sessionId);
-        return ResponseEntity.noContent().build();
-    }
-
-    @GetMapping("/organizer/events/{eventId}/surveys")
-    public List<SurveyResponseDTO> listOrganizerSurveys(CurrentUser user,
-                                                        @PathVariable UUID eventId) {
-        return surveys.listOrganizerSurveys(user.requireOrganizerId(), eventId);
-    }
-
-    @PostMapping("/organizer/events/{eventId}/surveys")
-    public ResponseEntity<SurveyResponseDTO> createSurvey(CurrentUser user,
-                                                          @PathVariable UUID eventId,
-                                                          @Valid @RequestBody SurveyRequestDTO request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(surveys.createSurvey(user.requireOrganizerId(), eventId, request));
     }
 }

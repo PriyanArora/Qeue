@@ -2,7 +2,6 @@ package io.github.priyanarora.qeue.eventservice.survey;
 
 import io.github.priyanarora.qeue.eventservice.event.Event;
 import io.github.priyanarora.qeue.eventservice.event.EventAccess;
-import io.github.priyanarora.qeue.eventservice.event.EventMapper;
 import io.github.priyanarora.qeue.eventservice.event.EventStatus;
 import io.github.priyanarora.qeue.eventservice.outbox.EventOutbox;
 
@@ -19,7 +18,7 @@ import static org.springframework.http.HttpStatus.NOT_FOUND;
 
 /** Post-event surveys: organizers create them, attendees read the active one. */
 @Service
-public class SurveyService {
+class SurveyService {
     private final SurveyRepository surveyRepository;
     private final SurveyQuestionRepository surveyQuestionRepository;
     private final EventAccess access;
@@ -81,9 +80,9 @@ public class SurveyService {
                 .findBySurveyIdInOrderBySortOrderAsc(surveys.stream().map(Survey::getId).toList())
                 .stream()
                 .collect(Collectors.groupingBy(SurveyQuestion::getSurveyId,
-                        Collectors.mapping(EventMapper::toSurveyQuestion, Collectors.toList())));
+                        Collectors.mapping(SurveyMapper::toSurveyQuestion, Collectors.toList())));
         return surveys.stream()
-                .map(survey -> EventMapper.toSurvey(survey, questionsBySurvey.getOrDefault(survey.getId(), List.of())))
+                .map(survey -> SurveyMapper.toSurvey(survey, questionsBySurvey.getOrDefault(survey.getId(), List.of())))
                 .toList();
     }
 }

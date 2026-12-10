@@ -6,7 +6,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-public interface SpeakerRepository extends JpaRepository<Speaker, UUID> {
+interface SpeakerRepository extends JpaRepository<Speaker, UUID> {
     List<Speaker> findByEventIdOrderByNameAsc(UUID eventId);
 
     Optional<Speaker> findByIdAndEventId(UUID id, UUID eventId);

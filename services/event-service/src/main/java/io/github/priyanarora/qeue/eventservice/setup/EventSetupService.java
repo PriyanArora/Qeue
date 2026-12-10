@@ -1,7 +1,6 @@
 package io.github.priyanarora.qeue.eventservice.setup;
 
 import io.github.priyanarora.qeue.eventservice.event.EventAccess;
-import io.github.priyanarora.qeue.eventservice.event.EventMapper;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,13 +29,13 @@ public class EventSetupService {
     @Transactional(readOnly = true)
     public List<RegistrationQuestionResponseDTO> listOrganizerQuestions(UUID organizerId, UUID eventId) {
         access.findOwnedEvent(organizerId, eventId);
-        return questionRepository.findByEventIdOrderBySortOrderAsc(eventId).stream().map(EventMapper::toQuestion).toList();
+        return questionRepository.findByEventIdOrderBySortOrderAsc(eventId).stream().map(SetupMapper::toQuestion).toList();
     }
 
     @Transactional(readOnly = true)
     public List<RegistrationQuestionResponseDTO> listPublicQuestions(UUID eventId) {
         access.requirePublishedEvent(eventId);
-        return questionRepository.findByEventIdAndActiveTrueOrderBySortOrderAsc(eventId).stream().map(EventMapper::toQuestion).toList();
+        return questionRepository.findByEventIdAndActiveTrueOrderBySortOrderAsc(eventId).stream().map(SetupMapper::toQuestion).toList();
     }
 
     @Transactional
@@ -45,7 +44,7 @@ public class EventSetupService {
         RegistrationQuestion question = new RegistrationQuestion();
         question.setEventId(eventId);
         applyQuestionRequest(question, request);
-        return EventMapper.toQuestion(questionRepository.save(question));
+        return SetupMapper.toQuestion(questionRepository.save(question));
     }
 
     @Transactional
@@ -53,19 +52,19 @@ public class EventSetupService {
         access.findEditableOwnedEvent(organizerId, eventId);
         RegistrationQuestion question = findQuestion(eventId, questionId);
         applyQuestionRequest(question, request);
-        return EventMapper.toQuestion(question);
+        return SetupMapper.toQuestion(question);
     }
 
     @Transactional(readOnly = true)
     public List<RegistrationTypeResponseDTO> listOrganizerTypes(UUID organizerId, UUID eventId) {
         access.findOwnedEvent(organizerId, eventId);
-        return typeRepository.findByEventIdOrderBySortOrderAsc(eventId).stream().map(EventMapper::toType).toList();
+        return typeRepository.findByEventIdOrderBySortOrderAsc(eventId).stream().map(SetupMapper::toType).toList();
     }
 
     @Transactional(readOnly = true)
     public List<RegistrationTypeResponseDTO> listPublicTypes(UUID eventId) {
         access.requirePublishedEvent(eventId);
-        return typeRepository.findByEventIdAndActiveTrueOrderBySortOrderAsc(eventId).stream().map(EventMapper::toType).toList();
+        return typeRepository.findByEventIdAndActiveTrueOrderBySortOrderAsc(eventId).stream().map(SetupMapper::toType).toList();
     }
 
     @Transactional
@@ -74,7 +73,7 @@ public class EventSetupService {
         RegistrationType type = new RegistrationType();
         type.setEventId(eventId);
         applyTypeRequest(type, request);
-        return EventMapper.toType(typeRepository.save(type));
+        return SetupMapper.toType(typeRepository.save(type));
     }
 
     @Transactional
@@ -82,7 +81,7 @@ public class EventSetupService {
         access.findEditableOwnedEvent(organizerId, eventId);
         RegistrationType type = findType(eventId, typeId);
         applyTypeRequest(type, request);
-        return EventMapper.toType(type);
+        return SetupMapper.toType(type);
     }
 
     private RegistrationQuestion findQuestion(UUID eventId, UUID questionId) {

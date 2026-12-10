@@ -2,7 +2,7 @@ package io.github.priyanarora.qeue.eventservice.agenda;
 
 import java.util.UUID;
 
-public record SpeakerResponseDTO(
+record SpeakerResponseDTO(
         UUID id,
         UUID eventId,
         String name,

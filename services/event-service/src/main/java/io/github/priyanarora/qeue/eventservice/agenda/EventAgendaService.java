@@ -2,7 +2,6 @@ package io.github.priyanarora.qeue.eventservice.agenda;
 
 import io.github.priyanarora.qeue.eventservice.event.Event;
 import io.github.priyanarora.qeue.eventservice.event.EventAccess;
-import io.github.priyanarora.qeue.eventservice.event.EventMapper;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,7 +21,7 @@ import static org.springframework.http.HttpStatus.NOT_FOUND;
 
 /** Speakers and sessions (the agenda); editable until the event is cancelled. */
 @Service
-public class EventAgendaService {
+class EventAgendaService {
     private final SpeakerRepository speakerRepository;
     private final EventSessionRepository sessionRepository;
     private final SessionSpeakerRepository sessionSpeakerRepository;
@@ -41,13 +40,13 @@ public class EventAgendaService {
     @Transactional(readOnly = true)
     public List<SpeakerResponseDTO> listOrganizerSpeakers(UUID organizerId, UUID eventId) {
         access.findOwnedEvent(organizerId, eventId);
-        return speakerRepository.findByEventIdOrderByNameAsc(eventId).stream().map(EventMapper::toSpeaker).toList();
+        return speakerRepository.findByEventIdOrderByNameAsc(eventId).stream().map(AgendaMapper::toSpeaker).toList();
     }
 
     @Transactional(readOnly = true)
     public List<SpeakerResponseDTO> listPublicSpeakers(UUID eventId) {
         access.requirePublishedEvent(eventId);
-        return speakerRepository.findByEventIdOrderByNameAsc(eventId).stream().map(EventMapper::toSpeaker).toList();
+        return speakerRepository.findByEventIdOrderByNameAsc(eventId).stream().map(AgendaMapper::toSpeaker).toList();
     }
 
     @Transactional
@@ -56,7 +55,7 @@ public class EventAgendaService {
         Speaker speaker = new Speaker();
         speaker.setEventId(eventId);
         applySpeakerRequest(speaker, request);
-        return EventMapper.toSpeaker(speakerRepository.save(speaker));
+        return AgendaMapper.toSpeaker(speakerRepository.save(speaker));
     }
 
     @Transactional
@@ -64,7 +63,7 @@ public class EventAgendaService {
         access.findWritableOwnedEvent(organizerId, eventId);
         Speaker speaker = findSpeaker(eventId, speakerId);
         applySpeakerRequest(speaker, request);
-        return EventMapper.toSpeaker(speaker);
+        return AgendaMapper.toSpeaker(speaker);
     }
 
     @Transactional
@@ -186,9 +185,9 @@ public class EventAgendaService {
         Map<UUID, List<SpeakerResponseDTO>> speakersBySession = links.stream()
                 .filter(link -> speakers.containsKey(link.getSpeakerId()))
                 .collect(Collectors.groupingBy(SessionSpeaker::getSessionId,
-                        Collectors.mapping(link -> EventMapper.toSpeaker(speakers.get(link.getSpeakerId())), Collectors.toList())));
+                        Collectors.mapping(link -> AgendaMapper.toSpeaker(speakers.get(link.getSpeakerId())), Collectors.toList())));
         return sessions.stream()
-                .map(session -> EventMapper.toSession(session, speakersBySession.getOrDefault(session.getId(), List.of())))
+                .map(session -> AgendaMapper.toSession(session, speakersBySession.getOrDefault(session.getId(), List.of())))
                 .toList();
     }
 }
