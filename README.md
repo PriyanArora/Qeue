@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="image.png" alt="Qeue logo" width="320" />
+<img src=".github/assets/logo.png" alt="Qeue logo" width="320" />
 
 **Event management, built as small microservices.**
 
