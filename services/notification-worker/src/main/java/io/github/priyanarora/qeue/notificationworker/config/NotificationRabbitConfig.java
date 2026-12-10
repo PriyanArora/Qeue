@@ -2,7 +2,6 @@ package io.github.priyanarora.qeue.notificationworker.config;
 
 import org.springframework.amqp.core.*;
 import org.springframework.boot.rabbitmq.autoconfigure.RabbitListenerRetrySettingsCustomizer;
-import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import jakarta.validation.ValidationException;
@@ -12,7 +11,6 @@ import java.util.List;
 
 // Names are part of the message contract (contracts/asyncapi), so they are constants, not config.
 @Configuration
-@EnableConfigurationProperties(NotificationProperties.class)
 public class NotificationRabbitConfig {
     public static final String EXCHANGE = "qeue.events";
     public static final String REGISTRATION_CONFIRMED_ROUTING_KEY = "registration.confirmed.v1";

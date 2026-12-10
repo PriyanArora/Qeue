@@ -12,7 +12,7 @@ import org.springframework.stereotype.Service;
 import java.util.regex.Pattern;
 
 @Service
-public class NotificationDeliveryService {
+class NotificationDeliveryService {
     private static final Logger log = LoggerFactory.getLogger(NotificationDeliveryService.class);
 
     private final NotificationProperties properties;
