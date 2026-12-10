@@ -1,0 +1,511 @@
+package io.github.priyanarora.qeue.registrationservice.registration;
+
+import io.github.priyanarora.qeue.registrationservice.RegistrationIntegrationTest;
+import io.github.priyanarora.qeue.registrationservice.inventory.EventInventory;
+import io.github.priyanarora.qeue.registrationservice.inventory.EventStatus;
+import io.github.priyanarora.qeue.registrationservice.inventory.RegistrationTypeInventory;
+import io.github.priyanarora.qeue.registrationservice.outbox.OutboxStatus;
+import io.github.priyanarora.qeue.registrationservice.outbox.RegistrationOutboxMessage;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.assertj.MvcTestResult;
+
+import java.time.Instant;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+
+class RegistrationIntegrationTests extends RegistrationIntegrationTest {
+    @Test
+    void listsCurrentAttendeeRegistrations() throws Exception {
+        assertThat(mvc.perform(get("/api/me/registrations")
+                        .headers(attendeeHeaders(UUID.randomUUID(), "list@example.com"))))
+                .hasStatusOk()
+                .matches(MATCHES_CONTRACT)
+                .bodyJson()
+                .hasPathSatisfying("$", value -> assertThat(value).asArray().isNotNull());
+    }
+
+    @Test
+    void rejectsRegistrationRouteWithoutAttendeeRole() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        HttpHeaders headers = new HttpHeaders();
+        headers.add("X-User-Id", UUID.randomUUID().toString());
+        headers.add("X-User-Email", "organizer@example.com");
+        headers.add("X-User-Name", "Organizer");
+        headers.add("X-User-Role", "ORGANIZER");
+
+        assertThat(mvc.perform(post("/api/events/{eventId}/registrations", eventId)
+                        .headers(headers)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(registrationRequest("wrong-role-" + eventId))))
+                .hasStatus(HttpStatus.FORBIDDEN)
+                .matches(MATCHES_CONTRACT)
+                .bodyJson()
+                .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo("Attendee role is required"));
+    }
+
+    @Test
+    void enforcesUniqueActiveRegistrationRule() {
+        UUID eventId = UUID.randomUUID();
+        UUID attendeeId = UUID.randomUUID();
+        inventoryRepository.saveAndFlush(inventory(eventId, UUID.randomUUID(), 10, 0, EventStatus.PUBLISHED));
+        registrationRepository.saveAndFlush(registration(eventId, attendeeId, "one"));
+
+        assertThatThrownBy(() -> registrationRepository.saveAndFlush(registration(eventId, attendeeId, "two")))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void registersWhenCapacityAvailableAndWritesOutbox() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        inventoryRepository.saveAndFlush(inventory(eventId, UUID.randomUUID(), 2, 0, EventStatus.PUBLISHED));
+
+        String response = assertThat(mvc.perform(post("/api/events/{eventId}/registrations", eventId)
+                        .headers(attendeeHeaders(ATTENDEE_ID, ATTENDEE_EMAIL))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(registrationRequest("available-" + eventId))))
+                .hasStatus(HttpStatus.CREATED)
+                .matches(MATCHES_CONTRACT)
+                .satisfies(result -> assertThat(result).bodyJson()
+                        .hasPathSatisfying("$.eventId", value -> assertThat(value).isEqualTo(eventId.toString()))
+                        .hasPathSatisfying("$.status", value -> assertThat(value).isEqualTo("CONFIRMED")))
+                .actual().getResponse().getContentAsString();
+        UUID registrationId = UUID.fromString(objectMapper.readTree(response).get("registrationId").asText());
+
+        assertThat(registrationRepository.findById(registrationId).orElseThrow().getAttendeeDisplayNameSnapshot())
+                .isEqualTo(ATTENDEE_NAME);
+        EventInventory updated = inventoryRepository.findById(eventId).orElseThrow();
+        assertThat(updated.getConfirmedCount()).isEqualTo(1);
+
+        assertThat(outboxMessage(registrationId, "RegistrationConfirmed")
+                .orElseThrow().getStatus()).isEqualTo(OutboxStatus.PENDING);
+    }
+
+    @Test
+    void rejectsSoldOutEvent() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        inventoryRepository.saveAndFlush(inventory(eventId, UUID.randomUUID(), 1, 1, EventStatus.PUBLISHED));
+
+        assertThat(mvc.perform(post("/api/events/{eventId}/registrations", eventId)
+                        .headers(attendeeHeaders(UUID.randomUUID(), "soldout@example.com"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(registrationRequest("soldout-" + eventId))))
+                .hasStatus(HttpStatus.CONFLICT)
+                .bodyJson()
+                .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo("Event is sold out"));
+    }
+
+    @Test
+    void rejectsCancelledEvent() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        inventoryRepository.saveAndFlush(inventory(eventId, UUID.randomUUID(), 10, 0, EventStatus.CANCELLED));
+
+        assertThat(mvc.perform(post("/api/events/{eventId}/registrations", eventId)
+                        .headers(attendeeHeaders(UUID.randomUUID(), "cancelled@example.com"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(registrationRequest("cancelled-" + eventId))))
+                .hasStatus(HttpStatus.CONFLICT)
+                .bodyJson()
+                .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo("Event is not available for registration"));
+    }
+
+    @Test
+    void rejectsDuplicateRegistrationForDifferentIdempotencyKey() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        UUID attendeeId = UUID.randomUUID();
+        inventoryRepository.saveAndFlush(inventory(eventId, UUID.randomUUID(), 10, 0, EventStatus.PUBLISHED));
+
+        assertThat(mvc.perform(post("/api/events/{eventId}/registrations", eventId)
+                        .headers(attendeeHeaders(attendeeId, "duplicate@example.com"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(registrationRequest("duplicate-one"))))
+                .hasStatus(HttpStatus.CREATED);
+
+        assertThat(mvc.perform(post("/api/events/{eventId}/registrations", eventId)
+                        .headers(attendeeHeaders(attendeeId, "duplicate@example.com"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(registrationRequest("duplicate-two"))))
+                .hasStatus(HttpStatus.CONFLICT)
+                .bodyJson()
+                .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo("Attendee is already registered for this event"));
+    }
+
+    @Test
+    void returnsSameRegistrationForRepeatedIdempotencyKey() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        UUID attendeeId = UUID.randomUUID();
+        inventoryRepository.saveAndFlush(inventory(eventId, UUID.randomUUID(), 10, 0, EventStatus.PUBLISHED));
+
+        String firstResponse = assertThat(mvc.perform(post("/api/events/{eventId}/registrations", eventId)
+                        .headers(attendeeHeaders(attendeeId, "idempotent@example.com"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(registrationRequest("same-key"))))
+                .hasStatus(HttpStatus.CREATED)
+                .actual().getResponse().getContentAsString();
+
+        String secondResponse = assertThat(mvc.perform(post("/api/events/{eventId}/registrations", eventId)
+                        .headers(attendeeHeaders(attendeeId, "idempotent@example.com"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(registrationRequest("same-key"))))
+                .hasStatus(HttpStatus.CREATED)
+                .actual().getResponse().getContentAsString();
+
+        assertThat(objectMapper.readTree(secondResponse).get("registrationId").asText())
+                .isEqualTo(objectMapper.readTree(firstResponse).get("registrationId").asText());
+    }
+
+    @Test
+    void concurrentRegistrationsDoNotExceedCapacity() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        inventoryRepository.saveAndFlush(inventory(eventId, UUID.randomUUID(), 1, 0, EventStatus.PUBLISHED));
+
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var first = executor.submit(() -> tryRegister(eventId, UUID.randomUUID(), "concurrent-one@example.com", "concurrent-one", null));
+            var second = executor.submit(() -> tryRegister(eventId, UUID.randomUUID(), "concurrent-two@example.com", "concurrent-two", null));
+
+            executor.shutdown();
+            assertThat(executor.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
+            assertThat(List.of(first.get(), second.get())).containsExactlyInAnyOrder(true, false);
+            assertThat(inventoryRepository.findById(eventId).orElseThrow().getConfirmedCount()).isEqualTo(1);
+        }
+    }
+
+    @Test
+    void cancelsOwnedRegistrationAndWritesOutbox() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        UUID attendeeId = UUID.randomUUID();
+        inventoryRepository.saveAndFlush(inventory(eventId, UUID.randomUUID(), 3, 0, EventStatus.PUBLISHED));
+
+        String registerResponse = assertThat(mvc.perform(post("/api/events/{eventId}/registrations", eventId)
+                        .headers(attendeeHeaders(attendeeId, "cancel-own@example.com"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(registrationRequest("cancel-own"))))
+                .hasStatus(HttpStatus.CREATED)
+                .matches(MATCHES_CONTRACT)
+                .actual().getResponse().getContentAsString();
+        UUID registrationId = UUID.fromString(objectMapper.readTree(registerResponse).get("registrationId").asText());
+
+        assertThat(mvc.perform(delete("/api/registrations/{registrationId}", registrationId)
+                        .headers(attendeeHeaders(attendeeId, "cancel-own@example.com"))))
+                .hasStatusOk()
+                .matches(MATCHES_CONTRACT)
+                .bodyJson()
+                .hasPathSatisfying("$.status", value -> assertThat(value).isEqualTo("CANCELLED"));
+
+        assertThat(inventoryRepository.findById(eventId).orElseThrow().getConfirmedCount()).isEqualTo(0);
+        RegistrationOutboxMessage cancelled = outboxMessage(registrationId, "RegistrationCancelled").orElseThrow();
+        assertThat(cancelled.getStatus()).isEqualTo(OutboxStatus.PENDING);
+        assertThat(objectMapper.readTree(cancelled.getPayloadJson()).get("reason").asText()).isEqualTo("ATTENDEE");
+    }
+
+    @Test
+    void allowsNewRegistrationAfterCancellationAndCanCancelAgain() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        UUID attendeeId = UUID.randomUUID();
+        inventoryRepository.saveAndFlush(inventory(eventId, UUID.randomUUID(), 3, 0, EventStatus.PUBLISHED));
+
+        UUID firstRegistrationId = registerAndReadId(eventId, attendeeId, "repeat-cancel@example.com", "repeat-first");
+
+        assertThat(mvc.perform(delete("/api/registrations/{registrationId}", firstRegistrationId)
+                        .headers(attendeeHeaders(attendeeId, "repeat-cancel@example.com"))))
+                .hasStatusOk()
+                .bodyJson()
+                .hasPathSatisfying("$.status", value -> assertThat(value).isEqualTo("CANCELLED"));
+
+        UUID secondRegistrationId = registerAndReadId(eventId, attendeeId, "repeat-cancel@example.com", "repeat-second");
+
+        assertThat(mvc.perform(delete("/api/registrations/{registrationId}", secondRegistrationId)
+                        .headers(attendeeHeaders(attendeeId, "repeat-cancel@example.com"))))
+                .hasStatusOk()
+                .bodyJson()
+                .hasPathSatisfying("$.status", value -> assertThat(value).isEqualTo("CANCELLED"));
+
+        assertThat(inventoryRepository.findById(eventId).orElseThrow().getConfirmedCount()).isEqualTo(0);
+    }
+
+    @Test
+    void rejectsCancellingAnotherAttendeesRegistration() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        UUID ownerId = UUID.randomUUID();
+        inventoryRepository.saveAndFlush(inventory(eventId, UUID.randomUUID(), 3, 0, EventStatus.PUBLISHED));
+
+        String registerResponse = assertThat(mvc.perform(post("/api/events/{eventId}/registrations", eventId)
+                        .headers(attendeeHeaders(ownerId, "owner@example.com"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(registrationRequest("owner-key"))))
+                .hasStatus(HttpStatus.CREATED)
+                .actual().getResponse().getContentAsString();
+        UUID registrationId = UUID.fromString(objectMapper.readTree(registerResponse).get("registrationId").asText());
+
+        assertThat(mvc.perform(delete("/api/registrations/{registrationId}", registrationId)
+                        .headers(attendeeHeaders(UUID.randomUUID(), "other@example.com"))))
+                .hasStatus(HttpStatus.FORBIDDEN)
+                .bodyJson()
+                .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo("Cannot cancel another attendee's registration"));
+    }
+
+    /** The registration types a type check can pick from. */
+    private record TypeChoices(UUID otherEvents, UUID inactive) {
+    }
+
+    static Stream<Arguments> unavailableTypes() {
+        Function<TypeChoices, UUID> otherEvents = TypeChoices::otherEvents;
+        Function<TypeChoices, UUID> inactive = TypeChoices::inactive;
+        Function<TypeChoices, UUID> missing = choices -> null;
+        return Stream.of(
+                Arguments.of("OTHER_EVENT", otherEvents, 409, "Registration type is not available"),
+                Arguments.of("INACTIVE", inactive, 409, "Registration type is not available"),
+                Arguments.of("MISSING", missing, 400, "Registration type is required"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("unavailableTypes")
+    void registrationNeedsAnActiveTypeOfThisEvent(String typeCase,
+                                                  Function<TypeChoices, UUID> pick,
+                                                  int expectedStatus,
+                                                  String expectedDetail) throws Exception {
+        UUID eventId = UUID.randomUUID();
+        inventoryRepository.saveAndFlush(inventory(eventId, UUID.randomUUID(), 5, 0, EventStatus.PUBLISHED));
+        typeInventoryRepository.saveAndFlush(typeInventory(eventId, UUID.randomUUID(), "Standard", 5));
+        RegistrationTypeInventory inactive = typeInventory(eventId, UUID.randomUUID(), "Retired", 5);
+        inactive.setActive(false);
+        typeInventoryRepository.saveAndFlush(inactive);
+        UUID otherEventId = UUID.randomUUID();
+        inventoryRepository.saveAndFlush(inventory(otherEventId, UUID.randomUUID(), 5, 0, EventStatus.PUBLISHED));
+        RegistrationTypeInventory otherEvents = typeInventoryRepository.saveAndFlush(typeInventory(otherEventId, UUID.randomUUID(), "Elsewhere", 5));
+        Map<String, Object> body = new HashMap<>(Map.of("idempotencyKey", "type-" + eventId));
+        body.put("registrationTypeId", pick.apply(new TypeChoices(otherEvents.getRegistrationTypeId(), inactive.getRegistrationTypeId())));
+
+        assertThat(mvc.perform(post("/api/events/{eventId}/registrations", eventId)
+                        .headers(attendeeHeaders(UUID.randomUUID(), "typed@example.com"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(body))))
+                .hasStatus(expectedStatus)
+                .bodyJson()
+                .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo(expectedDetail));
+
+        assertThat(inventoryRepository.findById(eventId).orElseThrow().getConfirmedCount()).isZero();
+    }
+
+    @Test
+    void registrationTypeCapacityIsEnforcedUnderConcurrentRegistrations() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        UUID typeId = UUID.randomUUID();
+        inventoryRepository.saveAndFlush(inventory(eventId, UUID.randomUUID(), 2, 0, EventStatus.PUBLISHED));
+        typeInventoryRepository.saveAndFlush(typeInventory(eventId, typeId, "Student", 1));
+
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var first = executor.submit(() -> tryRegister(eventId, UUID.randomUUID(), "type-one@example.com", "type-one", typeId));
+            var second = executor.submit(() -> tryRegister(eventId, UUID.randomUUID(), "type-two@example.com", "type-two", typeId));
+
+            executor.shutdown();
+            assertThat(executor.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
+            assertThat(List.of(first.get(), second.get())).containsExactlyInAnyOrder(true, false);
+            assertThat(inventoryRepository.findById(eventId).orElseThrow().getConfirmedCount()).isEqualTo(1);
+            assertThat(typeInventoryRepository.findById(typeId).orElseThrow().getConfirmedCount()).isEqualTo(1);
+        }
+    }
+
+    @Test
+    void concurrentCancelsOfOneRegistrationFreeOneSeat() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        UUID attendeeId = UUID.randomUUID();
+        inventoryRepository.saveAndFlush(inventory(eventId, UUID.randomUUID(), 5, 0, EventStatus.PUBLISHED));
+        registerAndReadId(eventId, UUID.randomUUID(), "stays@example.com", "double-cancel-other");
+        UUID registrationId = registerAndReadId(eventId, attendeeId, "double-cancel@example.com", "double-cancel");
+
+        List<RegistrationStatus> results = lockRaces().runWhileLocked(
+                () -> lockEvent(eventId),
+                2,
+                () -> registrationService.cancel(registrationId, attendeeId).status()
+        );
+
+        assertThat(results).containsExactly(RegistrationStatus.CANCELLED, RegistrationStatus.CANCELLED);
+        assertThat(inventoryRepository.findById(eventId).orElseThrow().getConfirmedCount()).isEqualTo(1);
+        assertThat(outboxRows(registrationId, "RegistrationCancelled")).isEqualTo(1);
+    }
+
+    @Test
+    void rejectsIdempotencyKeyReusedOnAnotherEvent() throws Exception {
+        UUID firstEventId = UUID.randomUUID();
+        UUID secondEventId = UUID.randomUUID();
+        UUID attendeeId = UUID.randomUUID();
+        inventoryRepository.saveAndFlush(inventory(firstEventId, UUID.randomUUID(), 5, 0, EventStatus.PUBLISHED));
+        inventoryRepository.saveAndFlush(inventory(secondEventId, UUID.randomUUID(), 5, 0, EventStatus.PUBLISHED));
+        registerAndReadId(firstEventId, attendeeId, "reused-key@example.com", "reused-key");
+
+        assertThat(mvc.perform(post("/api/events/{eventId}/registrations", secondEventId)
+                        .headers(attendeeHeaders(attendeeId, "reused-key@example.com"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(registrationRequest("reused-key"))))
+                .hasStatus(HttpStatus.CONFLICT)
+                .bodyJson()
+                .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo("Idempotency key was already used for another event"));
+    }
+
+    @Test
+    void rejectsTooManyAnswersOutOfRangeRatingAndMissingSurveyAnswers() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        inventoryRepository.saveAndFlush(inventory(eventId, UUID.randomUUID(), 5, 0, EventStatus.PUBLISHED));
+        List<Map<String, Object>> fiftyOneAnswers = IntStream.range(0, 51)
+                .mapToObj(i -> Map.<String, Object>of("questionId", UUID.randomUUID(), "answerText", "a"))
+                .toList();
+
+        assertThat(mvc.perform(post("/api/events/{eventId}/registrations", eventId)
+                        .headers(attendeeHeaders(UUID.randomUUID(), "many-answers@example.com"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("idempotencyKey", "many-answers", "answers", fiftyOneAnswers)))))
+                .hasStatus(HttpStatus.BAD_REQUEST)
+                .bodyJson()
+                .hasPathSatisfying("$.fields.answers", value -> assertThat(value).isEqualTo("At most 50 answers are allowed"));
+
+        assertThat(mvc.perform(post("/api/events/{eventId}/surveys/{surveyId}/responses", eventId, UUID.randomUUID())
+                        .headers(attendeeHeaders(UUID.randomUUID(), "many-survey-answers@example.com"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("answers", fiftyOneAnswers)))))
+                .hasStatus(HttpStatus.BAD_REQUEST)
+                .bodyJson()
+                .hasPathSatisfying("$.fields.answers", value -> assertThat(value).isEqualTo("At most 50 answers are allowed"));
+
+        assertThat(mvc.perform(post("/api/events/{eventId}/surveys/{surveyId}/responses", eventId, UUID.randomUUID())
+                        .headers(attendeeHeaders(UUID.randomUUID(), "rating@example.com"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("answers", List.of(Map.of("questionId", UUID.randomUUID(), "ratingValue", 6)))))))
+                .hasStatus(HttpStatus.BAD_REQUEST)
+                .bodyJson()
+                .hasPathSatisfying("$.fields['answers[0].ratingValue']", value -> assertThat(value).isEqualTo("Rating must be between 1 and 5"));
+
+        assertThat(mvc.perform(post("/api/events/{eventId}/surveys/{surveyId}/responses", eventId, UUID.randomUUID())
+                        .headers(attendeeHeaders(UUID.randomUUID(), "no-answers@example.com"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}")))
+                .hasStatus(HttpStatus.BAD_REQUEST)
+                .bodyJson()
+                .hasPathSatisfying("$.fields.answers", value -> assertThat(value).isEqualTo("Answers are required"));
+    }
+
+    @Test
+    void nullAnswerElementsAreBadRequestsNotServerErrors() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        UUID surveyId = UUID.randomUUID();
+        List<Map<String, Object>> nullAnswer = Collections.singletonList(null);
+
+        assertThat(mvc.perform(post("/api/events/{eventId}/registrations", eventId)
+                        .headers(attendeeHeaders(UUID.randomUUID(), "answers@example.com"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("idempotencyKey", UUID.randomUUID().toString(), "answers", nullAnswer)))))
+                .hasStatus(HttpStatus.BAD_REQUEST)
+                .bodyJson()
+                .hasPathSatisfying("$.fields['answers[0]']", value -> assertThat(value).isEqualTo("Answer cannot be null"));
+
+        assertThat(mvc.perform(post("/api/events/{eventId}/surveys/{surveyId}/responses", eventId, surveyId)
+                        .headers(attendeeHeaders(UUID.randomUUID(), "survey-answers@example.com"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("answers", nullAnswer)))))
+                .hasStatus(HttpStatus.BAD_REQUEST)
+                .bodyJson()
+                .hasPathSatisfying("$.fields['answers[0]']", value -> assertThat(value).isEqualTo("Answer cannot be null"));
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "   "})
+    void blankOptionalAnswerRoundTripsAsNull_CAP22(String answerText) throws Exception {
+        UUID eventId = UUID.randomUUID();
+        UUID organizerId = UUID.randomUUID();
+        UUID attendeeId = UUID.randomUUID();
+        UUID questionId = UUID.randomUUID();
+        eventInventoryConsumer.consumeEventMessage(eventMessage("EventPublished", eventId, "Blank Answer Lab", 10, Map.of(
+                "organizerId", organizerId,
+                "registrationQuestions", List.of(Map.of("questionId", questionId, "required", false)))), null);
+        Map<String, Object> answer = new HashMap<>();
+        answer.put("questionId", questionId);
+        answer.put("answerText", answerText);
+
+        assertThat(mvc.perform(post("/api/events/{eventId}/registrations", eventId)
+                        .headers(attendeeHeaders(attendeeId, "blank-answer@example.com"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "idempotencyKey", UUID.randomUUID().toString(), "answers", List.of(answer))))))
+                .hasStatus(HttpStatus.CREATED);
+
+        assertThat(mvc.perform(get("/api/me/registrations")
+                        .headers(attendeeHeaders(attendeeId, "blank-answer@example.com"))))
+                .hasStatusOk()
+                .matches(MATCHES_CONTRACT)
+                .bodyJson()
+                .hasPathSatisfying("$[0].answers[0].answerText", value -> assertThat(value).isNull());
+        assertThat(jdbcTemplate.queryForList("select answer_text from registration_answers where question_id = ?", String.class, questionId))
+                .containsExactly((String) null);
+        String csv = assertThat(mvc.perform(get("/api/organizer/events/{eventId}/registrations/export.csv", eventId)
+                        .headers(organizerHeaders(organizerId))))
+                .hasStatusOk()
+                .actual().getResponse().getContentAsString();
+        assertThat(csv).contains(questionId + "=").doesNotContain(questionId + "=null");
+    }
+
+    @Test
+    void answersMustBeTheEventsQuestionsAndCoverEveryRequiredOne() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        UUID requiredId = UUID.randomUUID();
+        UUID optionalId = UUID.randomUUID();
+        UUID otherEventQuestionId = UUID.randomUUID();
+        eventInventoryConsumer.consumeEventMessage(eventMessage("EventPublished", eventId, "Questions Lab", 10, Map.of(
+                "registrationQuestions", List.of(Map.of("questionId", requiredId, "required", true), Map.of("questionId", optionalId, "required", false)))), null);
+        eventInventoryConsumer.consumeEventMessage(eventMessage("EventPublished", UUID.randomUUID(), "Other Lab", 10, Map.of(
+                "registrationQuestions", List.of(Map.of("questionId", otherEventQuestionId, "required", false)))), null);
+
+        assertBadRequest(registerWithAnswers(eventId, List.of(Map.of("questionId", optionalId, "answerText", "Tea"))),
+                "Every required question needs an answer");
+        assertBadRequest(registerWithAnswers(eventId, List.of(Map.of("questionId", requiredId, "answerText", "  "))),
+                "Every required question needs an answer");
+        assertBadRequest(registerWithAnswers(eventId, List.of(
+                Map.of("questionId", requiredId, "answerText", "Vegan"),
+                Map.of("questionId", otherEventQuestionId, "answerText", "x"))), "Question does not belong to this event");
+        assertThat(registerWithAnswers(eventId, List.of(Map.of("questionId", requiredId, "answerText", "Vegan")))).hasStatus(HttpStatus.CREATED);
+        assertThat(inventoryRepository.findById(eventId).orElseThrow().getConfirmedCount()).isEqualTo(1);
+    }
+
+    @Test
+    void registrationClosesOnceTheEventHasStarted() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        EventInventory inventory = inventory(eventId, UUID.randomUUID(), 5, 0, EventStatus.PUBLISHED);
+        inventory.setStartsAt(Instant.now().minusSeconds(60));
+        inventoryRepository.saveAndFlush(inventory);
+
+        assertThat(mvc.perform(post("/api/events/{eventId}/registrations", eventId)
+                        .headers(attendeeHeaders(UUID.randomUUID(), "late@example.com"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(registrationRequest("late-" + eventId))))
+                .hasStatus(HttpStatus.CONFLICT)
+                .bodyJson()
+                .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo("Registration is closed"));
+        assertThat(inventoryRepository.findById(eventId).orElseThrow().getConfirmedCount()).isZero();
+    }
+
+    private MvcTestResult registerWithAnswers(UUID eventId, List<Map<String, Object>> answers) {
+        return register(eventId, UUID.randomUUID(), "answers@example.com", UUID.randomUUID().toString(), answers);
+    }
+}

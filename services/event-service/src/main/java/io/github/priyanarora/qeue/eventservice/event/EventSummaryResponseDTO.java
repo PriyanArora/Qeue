@@ -1,0 +1,21 @@
+package io.github.priyanarora.qeue.eventservice.event;
+
+import java.time.Instant;
+import java.util.UUID;
+
+record EventSummaryResponseDTO(
+        UUID id,
+        String title,
+        EventFormat eventFormat,
+        String category,
+        String bannerImageUrl,
+        String venueName,
+        String venueCity,
+        String venueAddress,
+        String timezone,
+        Instant startsAt,
+        Instant endsAt,
+        Integer capacity,
+        EventStatus status
+) {
+}

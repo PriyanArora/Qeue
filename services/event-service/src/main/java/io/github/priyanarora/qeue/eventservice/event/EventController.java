@@ -1,0 +1,68 @@
+package io.github.priyanarora.qeue.eventservice.event;
+
+import io.github.priyanarora.qeue.eventservice.web.CurrentUser;
+
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+import java.util.UUID;
+
+@RestController
+@RequestMapping("/api")
+class EventController {
+    private final EventLifecycleService events;
+
+    EventController(EventLifecycleService events) {
+        this.events = events;
+    }
+
+    @GetMapping("/events")
+    public List<EventSummaryResponseDTO> listPublishedEvents() {
+        return events.listPublishedEvents();
+    }
+
+    @GetMapping("/events/{eventId}")
+    public EventDetailResponseDTO getPublishedEvent(@PathVariable UUID eventId) {
+        return events.getPublishedEvent(eventId);
+    }
+
+    @GetMapping("/organizer/events")
+    public List<EventSummaryResponseDTO> listOrganizerEvents(CurrentUser user) {
+        return events.listOrganizerEvents(user.requireOrganizerId());
+    }
+
+    @GetMapping("/organizer/events/{eventId}")
+    public EventDetailResponseDTO getOrganizerEvent(CurrentUser user,
+                                                    @PathVariable UUID eventId) {
+        return events.getOrganizerEvent(user.requireOrganizerId(), eventId);
+    }
+
+    @PostMapping("/organizer/events")
+    public ResponseEntity<EventDetailResponseDTO> createDraft(CurrentUser user,
+                                                              @Valid @RequestBody EventRequestDTO request) {
+        EventDetailResponseDTO response = events.createDraft(user.requireOrganizerId(), request);
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
+    @PutMapping("/organizer/events/{eventId}")
+    public EventDetailResponseDTO updateDraft(CurrentUser user,
+                                              @PathVariable UUID eventId,
+                                              @Valid @RequestBody EventRequestDTO request) {
+        return events.updateDraft(user.requireOrganizerId(), eventId, request);
+    }
+
+    @PostMapping("/organizer/events/{eventId}/publish")
+    public EventDetailResponseDTO publish(CurrentUser user,
+                                          @PathVariable UUID eventId) {
+        return events.publish(user.requireOrganizerId(), eventId);
+    }
+
+    @PostMapping("/organizer/events/{eventId}/cancel")
+    public EventDetailResponseDTO cancel(CurrentUser user,
+                                         @PathVariable UUID eventId) {
+        return events.cancel(user.requireOrganizerId(), eventId);
+    }
+}

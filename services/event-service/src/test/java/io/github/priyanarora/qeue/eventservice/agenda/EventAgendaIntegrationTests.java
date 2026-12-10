@@ -1,0 +1,190 @@
+package io.github.priyanarora.qeue.eventservice.agenda;
+
+import io.github.priyanarora.qeue.eventservice.EventIntegrationTest;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+
+class EventAgendaIntegrationTests extends EventIntegrationTest {
+    @Test
+    void sessionEndBeforeStartIsReportedUnderEndsAt_ERR11() throws Exception {
+        DraftEvent eventResponse = createDraftEvent("Session Order " + UUID.randomUUID(), 20);
+        UUID eventId = eventResponse.id();
+        Instant eventStart = eventResponse.startsAt();
+
+        assertThat(mvc.perform(post("/api/organizer/events/{eventId}/sessions", eventId)
+                        .headers(organizerHeaders())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "title", "Backwards Session",
+                                "description", "Ends before it starts",
+                                "startsAt", eventStart.plusSeconds(1800),
+                                "endsAt", eventStart.plusSeconds(600),
+                                "roomName", "Main room",
+                                "capacity", 20,
+                                "status", "PUBLISHED",
+                                "speakerIds", List.of()
+                        )))))
+                .hasStatus(HttpStatus.BAD_REQUEST)
+                .hasContentType(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .hasPathSatisfying("$.fields.endsAt", value -> assertThat(value).isEqualTo("End time must be after start time"));
+    }
+
+    @Test
+    void rejectsSessionOutsideEventTimeRange() throws Exception {
+        DraftEvent eventResponse = createDraftEvent("Session Validation " + UUID.randomUUID(), 20);
+        UUID eventId = eventResponse.id();
+        Instant eventEnd = eventResponse.endsAt();
+
+        assertThat(mvc.perform(post("/api/organizer/events/{eventId}/sessions", eventId)
+                        .headers(organizerHeaders())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "title", "Late Session",
+                                "description", "Outside event",
+                                "startsAt", eventEnd.plusSeconds(600),
+                                "endsAt", eventEnd.plusSeconds(1800),
+                                "roomName", "Main room",
+                                "capacity", 20,
+                                "status", "PUBLISHED",
+                                "speakerIds", List.of()
+                        )))))
+                .hasStatus(HttpStatus.BAD_REQUEST)
+                .bodyJson()
+                .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo("Session must be inside event time range"));
+    }
+
+    @Test
+    void sessionCannotUseAnotherEventsSpeaker() throws Exception {
+        DraftEvent created = createDraftEvent("Own Speakers " + UUID.randomUUID(), 20);
+        UUID eventId = created.id();
+        UUID otherEventId = createDraftEvent("Other Speakers " + UUID.randomUUID(), 20).id();
+        String foreignSpeakerId = createSpeaker(otherEventId, "Foreign Speaker");
+
+        assertThat(mvc.perform(post("/api/organizer/events/{eventId}/sessions", eventId)
+                        .headers(organizerHeaders())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(sessionRequest("Borrowed Speaker", created.startsAt(), foreignSpeakerId))))
+                .hasStatus(HttpStatus.BAD_REQUEST)
+                .bodyJson()
+                .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo("Every session speaker must belong to the event"));
+
+        assertThat(mvc.perform(get("/api/organizer/events/{eventId}/sessions", eventId)
+                        .headers(organizerHeaders())))
+                .bodyJson()
+                .hasPathSatisfying("$.length()", value -> assertThat(value).isEqualTo(0));
+    }
+
+    @Test
+    void updatingSessionThatKeepsItsSpeakerSucceeds() throws Exception {
+        DraftEvent eventResponse = createDraftEvent("Session Update " + UUID.randomUUID(), 20);
+        UUID eventId = eventResponse.id();
+        Instant eventStart = eventResponse.startsAt();
+        String speakerId = createSpeaker(eventId, "Grace Hopper");
+        String sessionId = createSession(eventId, eventStart, speakerId);
+
+        assertThat(mvc.perform(put("/api/organizer/events/{eventId}/sessions/{sessionId}", eventId, sessionId)
+                        .headers(organizerHeaders())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(sessionRequest("Renamed Session", eventStart, speakerId))))
+                .hasStatusOk()
+                .matches(MATCHES_CONTRACT)
+                .bodyJson()
+                .hasPathSatisfying("$.title", value -> assertThat(value).isEqualTo("Renamed Session"))
+                .hasPathSatisfying("$.speakers.length()", value -> assertThat(value).isEqualTo(1))
+                .hasPathSatisfying("$.speakers[0].name", value -> assertThat(value).isEqualTo("Grace Hopper"));
+    }
+
+    @Test
+    void deletingSpeakerAssignedToSessionRemovesItFromTheSession() throws Exception {
+        DraftEvent eventResponse = createDraftEvent("Speaker Delete " + UUID.randomUUID(), 20);
+        UUID eventId = eventResponse.id();
+        Instant eventStart = eventResponse.startsAt();
+        String speakerId = createSpeaker(eventId, "Alan Turing");
+        createSession(eventId, eventStart, speakerId);
+
+        assertThat(mvc.perform(delete("/api/organizer/events/{eventId}/speakers/{speakerId}", eventId, speakerId)
+                        .headers(organizerHeaders())))
+                .hasStatus(HttpStatus.NO_CONTENT)
+                .matches(MATCHES_CONTRACT);
+
+        assertThat(mvc.perform(get("/api/organizer/events/{eventId}/sessions", eventId)
+                        .headers(organizerHeaders())))
+                .hasStatusOk()
+                .matches(MATCHES_CONTRACT)
+                .bodyJson()
+                .hasPathSatisfying("$[0].speakers.length()", value -> assertThat(value).isEqualTo(0));
+    }
+
+    @Test
+    void unknownSpeakerDetailNamesWhatIsMissing() throws Exception {
+        UUID eventId = createDraftEvent("Missing Speaker " + UUID.randomUUID(), 20).id();
+
+        assertThat(mvc.perform(delete("/api/organizer/events/{eventId}/speakers/{speakerId}", eventId, UUID.randomUUID())
+                        .headers(organizerHeaders())))
+                .hasStatus(HttpStatus.NOT_FOUND)
+                .bodyJson()
+                .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo("Speaker not found"));
+    }
+
+    @ParameterizedTest(name = "{0} {1}")
+    @CsvSource({
+            "POST,   /speakers,      speakers",
+            "PUT,    /speakers/{id}, speakers",
+            "DELETE, /speakers/{id}, speakers",
+            "POST,   /sessions,      sessions",
+            "PUT,    /sessions/{id}, sessions",
+            "DELETE, /sessions/{id}, sessions",
+            "POST,   /surveys,       surveys"
+    })
+    void cancelledEventRejectsAgendaAndSurveyWrites(HttpMethod method, String subPath, String resource) throws Exception {
+        DraftEvent created = createDraftEvent("Cancelled Setup " + UUID.randomUUID(), 20);
+        UUID eventId = created.id();
+        assertThat(mvc.perform(post("/api/organizer/events/{eventId}/cancel", eventId)
+                        .headers(organizerHeaders())))
+                .hasStatusOk();
+
+        assertThat(mvc.perform(request(method, "/api/organizer/events/{eventId}" + subPath, eventId, UUID.randomUUID())
+                        .headers(organizerHeaders())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(setupBody(resource, created.startsAt()))))
+                .hasStatus(HttpStatus.CONFLICT)
+                .bodyJson()
+                .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo("Cancelled events cannot be changed"));
+
+        assertThat(mvc.perform(get("/api/organizer/events/{eventId}/" + resource, eventId)
+                        .headers(organizerHeaders())))
+                .bodyJson()
+                .hasPathSatisfying("$.length()", value -> assertThat(value).isEqualTo(0));
+    }
+
+    @Test
+    void sessionWriteWaitsForAnInFlightCancelAndIsThenRejected() throws Exception {
+        DraftEvent created = createDraftEvent("Racing Cancel " + UUID.randomUUID(), 20);
+        String lateSession = sessionRequest("Too Late", created.startsAt());
+
+        List<Integer> statuses = lockRaces().runWhileLocked(
+                () -> eventService.cancel(ORGANIZER_ID, created.id()),
+                1,
+                () -> mvc.perform(post("/api/organizer/events/{eventId}/sessions", created.id())
+                                .headers(organizerHeaders())
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(lateSession))
+                        .getResponse().getStatus());
+
+        assertThat(statuses).containsExactly(409);
+    }
+}

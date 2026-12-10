@@ -1,0 +1,31 @@
+package io.github.priyanarora.qeue.identityservice;
+
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.health.actuate.endpoint.HealthEndpointGroups;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+
+class HealthIntegrationTests extends IdentityIntegrationTest {
+    @Autowired
+    private HealthEndpointGroups healthGroups;
+
+    @Test
+    void readinessChecksTheDatabaseButLivenessDoesNot() {
+        assertThat(healthGroups.get("readiness").isMember("db")).isTrue();
+        assertThat(healthGroups.get("liveness").isMember("db")).isFalse();
+    }
+
+    @Test
+    void exposesReadinessAndLivenessProbes() throws Exception {
+        assertThat(mvc.perform(get("/actuator/health/readiness")))
+                .hasStatusOk()
+                .bodyJson()
+                .hasPathSatisfying("$.status", value -> assertThat(value).isEqualTo("UP"));
+        assertThat(mvc.perform(get("/actuator/health/liveness")))
+                .hasStatusOk()
+                .bodyJson()
+                .hasPathSatisfying("$.status", value -> assertThat(value).isEqualTo("UP"));
+    }
+}

@@ -11,7 +11,7 @@
         <version>4.2.0</version>
         <relativePath/>
     </parent>
-    <groupId>com.pm</groupId>
+    <groupId>io.github.priyanarora.qeue</groupId>
     <artifactId>qeue</artifactId>
     <version>0.0.1-SNAPSHOT</version>
     <packaging>pom</packaging>

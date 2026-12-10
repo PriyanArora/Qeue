@@ -1,0 +1,395 @@
+package io.github.priyanarora.qeue.eventservice.event;
+
+import io.github.priyanarora.qeue.eventservice.EventIntegrationTest;
+import io.github.priyanarora.qeue.eventservice.outbox.OutboxStatus;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.assertj.MvcTestResult;
+
+import java.time.Instant;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+
+class EventLifecycleIntegrationTests extends EventIntegrationTest {
+    @Test
+    void createsValidDraftEvent() throws Exception {
+        assertThat(mvc.perform(post("/api/organizer/events")
+                        .headers(organizerHeaders())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(eventRequest("Valid Draft Event", 50))))
+                .hasStatus(HttpStatus.CREATED)
+                .matches(MATCHES_CONTRACT)
+                .bodyJson()
+                .hasPathSatisfying("$.title", value -> assertThat(value).isEqualTo("Valid Draft Event"))
+                .hasPathSatisfying("$.status", value -> assertThat(value).isEqualTo("DRAFT"))
+                .doesNotHavePath("$.organizerId");
+    }
+
+    @Test
+    void publicEventResponsesHaveNoOrganizerId_AUTH20() throws Exception {
+        UUID eventId = createDraftEvent("No Organizer Id " + UUID.randomUUID(), 20).id();
+        publish(eventId);
+
+        assertThat(mvc.perform(get("/api/events")))
+                .hasStatusOk()
+                .bodyJson()
+                .hasPathSatisfying("$[*].id", value -> assertThat(value).isNotEmpty())
+                .hasPathSatisfying("$[*].organizerId", value -> assertThat(value).asArray().isEmpty());
+
+        assertThat(mvc.perform(get("/api/events/{eventId}", eventId)))
+                .hasStatusOk()
+                .bodyJson()
+                .hasPathSatisfying("$.id", value -> assertThat(value).isEqualTo(eventId.toString()))
+                .doesNotHavePath("$.organizerId");
+    }
+
+    @Test
+    void rejectsBlankTitle() throws Exception {
+        assertThat(mvc.perform(post("/api/organizer/events")
+                        .headers(organizerHeaders())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(eventRequest("", 50))))
+                .hasStatus(HttpStatus.BAD_REQUEST)
+                .hasContentType(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo("Validation failed"))
+                .hasPathSatisfying("$.fields.title", value -> assertThat(value).isEqualTo("Title is required"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"\r", "\n", "\t", "\u0000", "\u0085"})
+    void eventTitleRejectsControlCharacters_EVT1(String controlCharacter) throws Exception {
+        assertThat(mvc.perform(post("/api/organizer/events")
+                        .headers(organizerHeaders())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(eventRequest("Line" + controlCharacter + "break", 10))))
+                .hasStatus(HttpStatus.BAD_REQUEST)
+                .hasContentType(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .hasPathSatisfying("$.fields.title", value -> assertThat(value).isEqualTo("Must be a single line without control characters"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"+02:00", "UTC+2", "GMT+2", "europe/london"})
+    void rejectsFixedOffsetTimezone_EVT2(String timezone) throws Exception {
+        Map<String, Object> body = new HashMap<>(objectMapper.readValue(eventRequest("Offset Event", 10), Map.class));
+        body.put("timezone", timezone);
+
+        assertThat(mvc.perform(post("/api/organizer/events")
+                        .headers(organizerHeaders())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(body))))
+                .hasStatus(HttpStatus.BAD_REQUEST)
+                .hasContentType(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .hasPathSatisfying("$.fields.timezone", value -> assertThat(value).isEqualTo("Timezone must be an IANA time zone id"));
+    }
+
+    @Test
+    void rejectsCapacityLessThanOne() throws Exception {
+        assertThat(mvc.perform(post("/api/organizer/events")
+                        .headers(organizerHeaders())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(eventRequest("Tiny Event", 0))))
+                .hasStatus(HttpStatus.BAD_REQUEST)
+                .bodyJson()
+                .hasPathSatisfying("$.fields.capacity", value -> assertThat(value).isEqualTo("Capacity must be at least 1"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {-86400, 0})
+    void endBeforeStartIsReportedUnderEndsAt_ERR11(long endOffsetSeconds) throws Exception {
+        Instant startsAt = Instant.now().plusSeconds(172800);
+        Instant endsAt = startsAt.plusSeconds(endOffsetSeconds);
+
+        assertThat(mvc.perform(post("/api/organizer/events")
+                        .headers(organizerHeaders())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.ofEntries(
+                                Map.entry("title", "Invalid Time Event"),
+                                Map.entry("description", "This event has an invalid time range."),
+                                Map.entry("eventFormat", "IN_PERSON"),
+                                Map.entry("category", "Testing"),
+                                Map.entry("bannerImageUrl", ""),
+                                Map.entry("venueName", "Test Hall"),
+                                Map.entry("venueCity", "Springfield"),
+                                Map.entry("venueAddress", "1 Test Way"),
+                                Map.entry("timezone", "UTC"),
+                                Map.entry("startsAt", startsAt),
+                                Map.entry("endsAt", endsAt),
+                                Map.entry("capacity", 10)
+                        )))))
+                .hasStatus(HttpStatus.BAD_REQUEST)
+                .bodyJson()
+                .hasPathSatisfying("$.fields.endsAt", value -> assertThat(value).isEqualTo("End time must be after start time"));
+    }
+
+    @Test
+    void organizerCanReadOwnDraftEvent() throws Exception {
+        String title = "Organizer Draft Detail " + UUID.randomUUID();
+        String response = assertThat(mvc.perform(post("/api/organizer/events")
+                        .headers(organizerHeaders())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(eventRequest(title, 30))))
+                .hasStatus(HttpStatus.CREATED)
+                .matches(MATCHES_CONTRACT)
+                .actual().getResponse().getContentAsString();
+        String eventId = objectMapper.readTree(response).get("id").asText();
+
+        assertThat(mvc.perform(get("/api/organizer/events/{eventId}", eventId)
+                        .headers(organizerHeaders())))
+                .hasStatusOk()
+                .matches(MATCHES_CONTRACT)
+                .bodyJson()
+                .hasPathSatisfying("$.title", value -> assertThat(value).isEqualTo(title))
+                .hasPathSatisfying("$.status", value -> assertThat(value).isEqualTo("DRAFT"));
+    }
+
+    @Test
+    void publishesListsCancelsAndWritesOutboxMessages() throws Exception {
+        String title = "Publish Flow " + UUID.randomUUID();
+        String response = assertThat(mvc.perform(post("/api/organizer/events")
+                        .headers(organizerHeaders())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(eventRequest(title, 30))))
+                .hasStatus(HttpStatus.CREATED)
+                .matches(MATCHES_CONTRACT)
+                .actual().getResponse().getContentAsString();
+
+        String eventId = objectMapper.readTree(response).get("id").asText();
+
+        assertThat(mvc.perform(post("/api/organizer/events/{eventId}/publish", eventId)
+                        .headers(organizerHeaders())))
+                .hasStatusOk()
+                .matches(MATCHES_CONTRACT)
+                .bodyJson()
+                .hasPathSatisfying("$.status", value -> assertThat(value).isEqualTo("PUBLISHED"));
+
+        assertThat(mvc.perform(get("/api/events")))
+                .hasStatusOk()
+                .matches(MATCHES_CONTRACT)
+                .bodyJson()
+                .hasPathSatisfying("$[*].title", value -> assertThat(value).asArray().contains(title));
+
+        assertThat(outboxMessage(UUID.fromString(eventId), "EventPublished")
+                .orElseThrow().getStatus()).isEqualTo(OutboxStatus.PENDING);
+
+        assertThat(mvc.perform(post("/api/organizer/events/{eventId}/cancel", eventId)
+                        .headers(organizerHeaders())))
+                .hasStatusOk()
+                .matches(MATCHES_CONTRACT)
+                .bodyJson()
+                .hasPathSatisfying("$.status", value -> assertThat(value).isEqualTo("CANCELLED"));
+
+        assertThat(mvc.perform(get("/api/events")))
+                .hasStatusOk()
+                .matches(MATCHES_CONTRACT)
+                .bodyJson()
+                .hasPathSatisfying("$[*].title", value -> assertThat(value).asArray().doesNotContain(title));
+
+        assertThat(outboxMessage(UUID.fromString(eventId), "EventCancelled")
+                .orElseThrow().getStatus()).isEqualTo(OutboxStatus.PENDING);
+    }
+
+    @Test
+    void cancellingDraftWritesNoOutboxRow() throws Exception {
+        UUID eventId = createDraftEvent("Draft Cancel " + UUID.randomUUID(), 30).id();
+
+        assertThat(mvc.perform(post("/api/organizer/events/{eventId}/cancel", eventId)
+                        .headers(organizerHeaders())))
+                .hasStatusOk()
+                .bodyJson()
+                .hasPathSatisfying("$.status", value -> assertThat(value).isEqualTo("CANCELLED"));
+
+        assertThat(outboxMessage(eventId, "EventCancelled")).isEmpty();
+    }
+
+    @ParameterizedTest(name = "{0} {1}")
+    @CsvSource({
+            "PUT,    '',                           ''",
+            "POST,   /publish,                     publish",
+            "POST,   /cancel,                      cancel",
+            "POST,   /registration-questions,      registration-questions",
+            "PUT,    /registration-questions/{id}, registration-questions",
+            "POST,   /registration-types,          registration-types",
+            "PUT,    /registration-types/{id},     registration-types",
+            "POST,   /speakers,                    speakers",
+            "PUT,    /speakers/{id},               speakers",
+            "DELETE, /speakers/{id},               speakers",
+            "POST,   /sessions,                    sessions",
+            "PUT,    /sessions/{id},               sessions",
+            "DELETE, /sessions/{id},               sessions",
+            "POST,   /surveys,                     surveys"
+    })
+    void anotherOrganizerCannotChangeTheEvent(HttpMethod method, String subPath, String resource) throws Exception {
+        String title = "Owned " + UUID.randomUUID();
+        DraftEvent created = createDraftEvent(title, 20);
+        UUID eventId = created.id();
+
+        assertThat(mvc.perform(request(method, "/api/organizer/events/{eventId}" + subPath, eventId, UUID.randomUUID())
+                        .headers(organizerHeaders(UUID.randomUUID()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(setupBody(resource, created.startsAt()))))
+                .hasStatus(HttpStatus.FORBIDDEN)
+                .bodyJson()
+                .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo("Organizer does not own this event"));
+
+        assertThat(mvc.perform(get("/api/organizer/events/{eventId}", eventId)
+                        .headers(organizerHeaders())))
+                .bodyJson()
+                .hasPathSatisfying("$.title", value -> assertThat(value).isEqualTo(title))
+                .hasPathSatisfying("$.status", value -> assertThat(value).isEqualTo("DRAFT"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"publish", "cancel"})
+    void eventCannotBeUpdatedOnceItLeavesDraft(String action) throws Exception {
+        String title = "Left Draft " + UUID.randomUUID();
+        UUID eventId = createDraftEvent(title, 20).id();
+        assertThat(mvc.perform(post("/api/organizer/events/{eventId}/" + action, eventId)
+                        .headers(organizerHeaders())))
+                .hasStatusOk();
+
+        assertThat(mvc.perform(put("/api/organizer/events/{eventId}", eventId)
+                        .headers(organizerHeaders())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(eventRequest("Changed After " + action, 25))))
+                .hasStatus(HttpStatus.CONFLICT)
+                .bodyJson()
+                .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo("Only draft events can be updated"));
+
+        assertThat(mvc.perform(get("/api/organizer/events/{eventId}", eventId)
+                        .headers(organizerHeaders())))
+                .bodyJson()
+                .hasPathSatisfying("$.title", value -> assertThat(value).isEqualTo(title))
+                .hasPathSatisfying("$.capacity", value -> assertThat(value).isEqualTo(20));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"publish, 1", "cancel, 0"})
+    void eventCanOnlyBePublishedFromDraft(String action, int publishedRows) throws Exception {
+        UUID eventId = createDraftEvent("Republish " + UUID.randomUUID(), 20).id();
+        assertThat(mvc.perform(post("/api/organizer/events/{eventId}/" + action, eventId)
+                        .headers(organizerHeaders())))
+                .hasStatusOk();
+        EventStatus statusAfterAction = eventRepository.findById(eventId).orElseThrow().getStatus();
+
+        assertThat(mvc.perform(post("/api/organizer/events/{eventId}/publish", eventId)
+                        .headers(organizerHeaders())))
+                .hasStatus(HttpStatus.CONFLICT)
+                .bodyJson()
+                .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo("Only draft events can be published"));
+
+        assertThat(eventRepository.findById(eventId).orElseThrow().getStatus()).isEqualTo(statusAfterAction);
+        assertThat(outboxRepository.findAll()).filteredOn(row -> row.getAggregateId().equals(eventId)
+                && row.getEventType().equals("EventPublished")).hasSize(publishedRows);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "/registration-questions", "/registration-types", "/speakers", "/sessions", "/surveys/active"})
+    void draftEventIsHiddenFromPublicReads(String subPath) throws Exception {
+        UUID eventId = createDraftEvent("Hidden Draft " + UUID.randomUUID(), 20).id();
+
+        assertThat(mvc.perform(get("/api/events/{eventId}" + subPath, eventId)))
+                .hasStatus(HttpStatus.NOT_FOUND)
+                .bodyJson()
+                .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo("Published event not found with id " + eventId));
+    }
+
+    @Test
+    void updatingDraftSavesChangesAndRefreshesUpdatedAt() throws Exception {
+        DraftEvent created = createDraftEvent("Before Update " + UUID.randomUUID(), 20);
+        UUID eventId = created.id();
+        String createdUpdatedAt = created.updatedAt();
+
+        assertThat(mvc.perform(put("/api/organizer/events/{eventId}", eventId)
+                        .headers(organizerHeaders())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(eventRequest("After Update", 25))))
+                .hasStatusOk()
+                .matches(MATCHES_CONTRACT)
+                .bodyJson()
+                .hasPathSatisfying("$.title", value -> assertThat(value).isEqualTo("After Update"))
+                .hasPathSatisfying("$.capacity", value -> assertThat(value).isEqualTo(25))
+                .hasPathSatisfying("$.createdAt", value -> assertThat(value).isEqualTo(created.createdAt()))
+                .hasPathSatisfying("$.updatedAt", value -> assertThat(value).isNotEqualTo(createdUpdatedAt));
+    }
+
+    @Test
+    void eventThatAlreadyStartedCannotBePublished() throws Exception {
+        UUID eventId = createDraftEvent("Started " + UUID.randomUUID(), 20).id();
+        moveEventTimes(eventId, Instant.now().minusSeconds(60), Instant.now().plusSeconds(3600));
+
+        assertThat(mvc.perform(post("/api/organizer/events/{eventId}/publish", eventId)
+                        .headers(organizerHeaders())))
+                .hasStatus(HttpStatus.CONFLICT)
+                .bodyJson()
+                .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo("Events that have already started cannot be published"));
+
+        assertThat(eventRepository.findById(eventId).orElseThrow().getStatus()).isEqualTo(EventStatus.DRAFT);
+        assertThat(outboxMessage(eventId, "EventPublished")).isEmpty();
+    }
+
+    @Test
+    void publicListHidesEndedEventsButKeepsOnesInProgress() throws Exception {
+        String endedTitle = "Ended " + UUID.randomUUID();
+        String inProgressTitle = "In Progress " + UUID.randomUUID();
+        UUID ended = createDraftEvent(endedTitle, 20).id();
+        UUID inProgress = createDraftEvent(inProgressTitle, 20).id();
+        publish(ended);
+        publish(inProgress);
+
+        moveEventTimes(ended, Instant.now().minusSeconds(7200), Instant.now().minusSeconds(60));
+        moveEventTimes(inProgress, Instant.now().minusSeconds(60), Instant.now().plusSeconds(3600));
+
+        assertThat(mvc.perform(get("/api/events")))
+                .hasStatusOk()
+                .bodyJson()
+                .hasPathSatisfying("$[*].title", value -> assertThat(value).asArray().doesNotContain(endedTitle))
+                .hasPathSatisfying("$[*].title", value -> assertThat(value).asArray().contains(inProgressTitle));
+    }
+
+    @Test
+    void draftUpdateDuringPublishWaitsThenIsRejectedAsNotADraft() throws Exception {
+        UUID eventId = createDraftEvent("Update While Publishing " + UUID.randomUUID(), 20).id();
+        String lateUpdate = eventRequest("Too Late", 25);
+
+        List<MvcTestResult> updates = lockRaces().runWhileLocked(
+                () -> eventService.publish(ORGANIZER_ID, eventId),
+                1,
+                () -> mvc.perform(put("/api/organizer/events/{eventId}", eventId)
+                        .headers(organizerHeaders())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(lateUpdate)));
+
+        assertThat(updates.getFirst())
+                .hasStatus(HttpStatus.CONFLICT)
+                .bodyJson()
+                .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo("Only draft events can be updated"));
+    }
+
+    @Test
+    void cancelDuringPublishWaitsThenCancelsThePublishedEvent() throws Exception {
+        UUID eventId = createDraftEvent("Cancel While Publishing " + UUID.randomUUID(), 20).id();
+
+        List<Integer> statuses = lockRaces().runWhileLocked(
+                () -> eventService.publish(ORGANIZER_ID, eventId),
+                1,
+                () -> mvc.perform(post("/api/organizer/events/{eventId}/cancel", eventId)
+                        .headers(organizerHeaders())).getResponse().getStatus());
+
+        assertThat(statuses).containsExactly(200);
+        assertThat(rowStatus(eventId, "EventCancelled")).isEqualTo(OutboxStatus.PENDING);
+    }
+}

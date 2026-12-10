@@ -1,0 +1,91 @@
+package io.github.priyanarora.qeue.registrationservice.web;
+
+import io.github.priyanarora.qeue.registrationservice.RegistrationIntegrationTest;
+import io.github.priyanarora.qeue.registrationservice.inventory.EventInventory;
+import io.github.priyanarora.qeue.registrationservice.inventory.EventStatus;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+
+import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+
+class WebIntegrationTests extends RegistrationIntegrationTest {
+    @Test
+    void rejectsRequestWithoutUserHeadersAsUnauthorized() throws Exception {
+        assertThat(mvc.perform(get("/api/me/registrations")))
+                .hasStatus(HttpStatus.UNAUTHORIZED)
+                .hasContentType(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .hasPathSatisfying("$.status", value -> assertThat(value).isEqualTo(401))
+                .hasPathSatisfying("$.instance", value -> assertThat(value).isEqualTo("/api/me/registrations"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ADMIN", "organizer"})
+    void unknownRoleHeaderIsUnauthorized_AUTH10(String role) throws Exception {
+        assertThat(mvc.perform(get("/api/me/registrations")
+                        .header("X-User-Id", UUID.randomUUID().toString())
+                        .header("X-User-Email", "caller@example.com")
+                        .header("X-User-Name", "Caller")
+                        .header("X-User-Role", role)))
+                .hasStatus(HttpStatus.UNAUTHORIZED)
+                .hasContentType(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo("Sign-in is required"));
+    }
+
+    @Test
+    void frameworkErrorsAreClientErrorsNotServerErrors() throws Exception {
+        UUID organizerId = UUID.randomUUID();
+        EventInventory inventory = inventoryRepository.saveAndFlush(inventory(UUID.randomUUID(), organizerId, 5, 0, EventStatus.PUBLISHED));
+
+        assertThat(mvc.perform(get("/api/me/registrations/not-a-uuid/ticket")
+                        .headers(attendeeHeaders(UUID.randomUUID(), "bad-id@example.com"))))
+                .hasStatus(HttpStatus.BAD_REQUEST)
+                .hasContentType(MediaType.APPLICATION_PROBLEM_JSON);
+        assertThat(mvc.perform(put("/api/me/registrations")
+                        .headers(attendeeHeaders(UUID.randomUUID(), "bad-verb@example.com"))))
+                .hasStatus(HttpStatus.METHOD_NOT_ALLOWED);
+        assertThat(mvc.perform(get("/api/organizer/events/{eventId}/registrations", inventory.getEventId())
+                        .headers(organizerHeaders(organizerId))
+                        .queryParam("status", "PENDING")))
+                .hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(mvc.perform(get("/api/organizer/events/{eventId}/registrations", inventory.getEventId())
+                        .headers(organizerHeaders(organizerId))
+                        .queryParam("sort", "nameAsc")))
+                .hasStatus(HttpStatus.BAD_REQUEST);
+    }
+
+    @Test
+    void lockWaitPastTimeoutGivesServiceUnavailable() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        inventoryRepository.saveAndFlush(inventory(eventId, UUID.randomUUID(), 5, 0, EventStatus.PUBLISHED));
+
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            int status = transactionTemplate.execute(tx -> {
+                lockEvent(eventId);
+                Future<Integer> attempt = executor.submit(() -> mvc.perform(post("/api/events/{eventId}/registrations", eventId)
+                                .headers(attendeeHeaders(UUID.randomUUID(), "lock-timeout@example.com"))
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(registrationRequest("lock-timeout"))).getResponse().getStatus());
+                try {
+                    return attempt.get(15, TimeUnit.SECONDS);
+                } catch (Exception ex) {
+                    throw new IllegalStateException(ex);
+                }
+            });
+            assertThat(status).isEqualTo(503);
+        }
+        assertThat(inventoryRepository.findById(eventId).orElseThrow().getConfirmedCount()).isZero();
+    }
+}
