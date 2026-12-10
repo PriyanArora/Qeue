@@ -40,6 +40,8 @@ paths:
         "409":
           $ref: "#/components/responses/Conflict"
           description: Event not published, registration closed (the event has started), sold out, already registered, type unavailable or sold out, or idempotency key used on another event.
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         "502":
           $ref: "#/components/responses/BadGateway"
         "503":
@@ -60,6 +62,8 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         "502":
           $ref: "#/components/responses/BadGateway"
         "503":
@@ -229,6 +233,8 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         "502":
           $ref: "#/components/responses/BadGateway"
         "503":
@@ -282,6 +288,8 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         "502":
           $ref: "#/components/responses/BadGateway"
   /api/organizer/events/{eventId}/surveys/{surveyId}/responses:
@@ -355,6 +363,12 @@ components:
           description: 'The gateway''s challenge: `Bearer` when no token was sent, `Bearer error="invalid_token"` for a bad or expired token.'
           schema:
             type: string
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetail"
+    TooManyRequests:
+      description: nginx throttled this client IP.
       content:
         application/problem+json:
           schema:

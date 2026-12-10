@@ -44,6 +44,15 @@ describe('login', () => {
     expect(localStorage.getItem('qeue.token')).toBeNull();
   });
 
+  it('tells the user to wait when sign-in is rate limited (ERR-10)', async () => {
+    mockApi({ 'POST /api/auth/login': () => ({ status: 429 }) });
+
+    await signIn('correct-horse');
+
+    expect(await screen.findByText('Too many attempts. Wait a minute and try again.')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled());
+  });
+
   it('sends an organizer to the dashboard, not a forbidden attendee page they were redirected from', async () => {
     mockApi({
       'POST /api/auth/login': () => ({

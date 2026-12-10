@@ -11,8 +11,12 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.MockMvcBuilderCustomizer;
+import org.springframework.context.annotation.Bean;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
@@ -23,11 +27,14 @@ import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.yaml.snakeyaml.Yaml;
 import tools.jackson.databind.json.JsonMapper;
 
 import javax.crypto.spec.SecretKeySpec;
 import java.io.IOException;
+import java.io.Reader;
 import java.io.UncheckedIOException;
 import java.net.InetSocketAddress;
 import java.net.URI;
@@ -35,14 +42,19 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.security.KeyPair;
 import java.security.interfaces.RSAPrivateKey;
 import java.security.interfaces.RSAPublicKey;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -52,6 +64,7 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -72,6 +85,25 @@ class GatewayRoutingIntegrationTests {
     private static final String NAME = "Zoë 李";
     private static final String EVENT_ID = "11111111-1111-1111-1111-111111111001";
     private static final JsonMapper JSON = new JsonMapper();
+    // Surefire runs from the service folder, so the contracts sit two levels up
+    private static final Path CONTRACTS = Path.of("../../contracts/openapi");
+    private static final List<String> CONTRACT_SERVICES = List.of("identity", "event", "registration");
+    private static final Set<String> HTTP_METHODS = Set.of("get", "post", "put", "patch", "delete");
+    private static final int CONTRACT_OPERATIONS = 43;
+    private static final String PATH_PARAMETER = "\\{[^}]+}";
+    private static final String PATH_ID = "22222222-2222-2222-2222-222222222002";
+    private static final List<String> ROLES_TO_TRY = Arrays.asList(null, "ATTENDEE", "ORGANIZER");
+    private static final String NOT_ADMITTED = "nobody";
+    private static final Set<String> PUBLIC_OPERATIONS = Set.of(
+            "POST /api/auth/register",
+            "POST /api/auth/login",
+            "GET /api/events",
+            "GET /api/events/{eventId}",
+            "GET /api/events/{eventId}/registration-questions",
+            "GET /api/events/{eventId}/registration-types",
+            "GET /api/events/{eventId}/speakers",
+            "GET /api/events/{eventId}/sessions",
+            "GET /api/events/{eventId}/surveys/active");
 
     private static final BlockingQueue<Received> received = new LinkedBlockingQueue<>();
     private static final HttpServer identity = downstream("identity");
@@ -80,6 +112,27 @@ class GatewayRoutingIntegrationTests {
 
     @Autowired
     private MockMvc mockMvc;
+
+    // Reads a bodyless request's empty stream to the end, as Tomcat reports it finished, so the gateway forwards no body
+    @TestConfiguration(proxyBeanMethods = false)
+    static class FinishedEmptyBody {
+        private static final RequestPostProcessor FINISH_EMPTY_BODY = request -> {
+            if (request.getContentAsByteArray() == null) {
+                try {
+                    request.getInputStream().read();
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+            }
+
+            return request;
+        };
+
+        @Bean
+        MockMvcBuilderCustomizer finishedEmptyBody() {
+            return builder -> builder.defaultRequest(get("/").with(FINISH_EMPTY_BODY));
+        }
+    }
 
     @LocalServerPort
     private int port;
@@ -136,6 +189,15 @@ class GatewayRoutingIntegrationTests {
         Received forwarded = nextReceived();
         assertThat(forwarded.service()).isEqualTo(service);
         assertThat(forwarded.uri()).isEqualTo(path);
+    }
+
+    @Test
+    void forwardsBodylessRequestWithoutBody() throws Exception {
+        mockMvc.perform(get("/api/events")).andExpect(status().isOk());
+
+        Headers forwarded = nextReceived().headers();
+        assertThat(forwarded.containsKey("Transfer-Encoding")).isFalse();
+        assertThat(forwarded.containsKey("Content-Length")).isFalse();
     }
 
     @Test
@@ -295,6 +357,97 @@ class GatewayRoutingIntegrationTests {
     }
 
     @Test
+    void gatewayDropsClientForwardedHeaders_AUTH22() throws Exception {
+        mockMvc.perform(get("/api/events")
+                        .header("Forwarded", "for=6.6.6.6;proto=https")
+                        .header("X-Forwarded-For", "6.6.6.6")
+                        .header("X-Forwarded-Proto", "https")
+                        .header("X-Forwarded-Host", "evil.example")
+                        .header("X-Forwarded-Port", "443")
+                        .header("X-Forwarded-Prefix", "/evil"))
+                .andExpect(status().isOk());
+
+        assertThat(nextReceived().headers().keySet())
+                .noneMatch(name -> name.equalsIgnoreCase("forwarded") || name.toLowerCase().startsWith("x-forwarded-"));
+    }
+
+    static Stream<Arguments> contractOperations() throws IOException {
+        List<Arguments> operations = new ArrayList<>();
+
+        for (String service : CONTRACT_SERVICES) {
+            Map<?, ?> paths = (Map<?, ?>) readContract(service).get("paths");
+
+            for (Map.Entry<?, ?> path : paths.entrySet()) {
+                Map<?, ?> methods = (Map<?, ?>) path.getValue();
+
+                for (Object method : methods.keySet()) {
+                    String name = String.valueOf(method);
+
+                    if (HTTP_METHODS.contains(name)) {
+                        operations.add(Arguments.of(service, name.toUpperCase(), path.getKey()));
+                    }
+                }
+            }
+        }
+
+        assertThat(operations).as("operations read from the contracts").hasSize(CONTRACT_OPERATIONS);
+        return operations.stream();
+    }
+
+    @ParameterizedTest(name = "{1} {2}")
+    @MethodSource("contractOperations")
+    void everyContractOperationReachesItsService_AUTH5(String service, String method, String template) throws Exception {
+        String path = template.replaceAll(PATH_PARAMETER, PATH_ID);
+        String admittedAs = NOT_ADMITTED;
+
+        for (String role : ROLES_TO_TRY) {
+            int status = mockMvc.perform(operation(method, path, role)).andReturn().getResponse().getStatus();
+
+            if (status / 100 == 2) {
+                admittedAs = role;
+                break;
+            }
+        }
+
+        assertThat(admittedAs).as("first role admitted to %s %s", method, path).isEqualTo(firstAdmittedRole(method, template));
+        Received reached = nextReceived();
+        assertThat(reached.service()).isEqualTo(service);
+        assertThat(reached.uri()).isEqualTo(path);
+    }
+
+    static Stream<Arguments> unknownOperations() {
+        String id = PATH_ID;
+        List<String> samples = List.of(
+                "GET /api/unknown",
+                "POST /api/auth/logout",
+                "GET /api/auth/register",
+                "DELETE /api/events/" + id,
+                "GET /api/events/" + id + "/unknown",
+                "GET /api/registrations/" + id,
+                "PATCH /api/organizer/events/" + id,
+                "GET /api/organizer/events/" + id + "/unknown",
+                "GET /actuator/env");
+        return samples.stream()
+                .map(sample -> sample.split(" "))
+                .flatMap(sample -> ROLES_TO_TRY.stream().map(role -> Arguments.of(sample[0], sample[1], role)));
+    }
+
+    @ParameterizedTest(name = "{0} {1} as {2}")
+    @MethodSource("unknownOperations")
+    void unknownOperationsAreDeniedAndNeverForwarded_AUTH5(String method, String path, String role) throws Exception {
+        var response = mockMvc.perform(operation(method, path, role))
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
+
+        if (role == null) {
+            response.andExpect(status().isUnauthorized()).andExpect(header().string("WWW-Authenticate", "Bearer"));
+        } else {
+            response.andExpect(status().isForbidden());
+        }
+
+        assertThat(received).isEmpty();
+    }
+
+    @Test
     void forwardsClientRequestId() throws Exception {
         mockMvc.perform(get("/api/events").header("X-Request-ID", "abc-123"))
                 .andExpect(header().string("X-Request-ID", "abc-123"));
@@ -321,6 +474,37 @@ class GatewayRoutingIntegrationTests {
         mockMvc.perform(get("/actuator/health/readiness"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("UP"));
+    }
+
+    private static Map<?, ?> readContract(String service) throws IOException {
+        try (Reader reader = Files.newBufferedReader(CONTRACTS.resolve(service + "-api.yaml"))) {
+            return new Yaml().load(reader);
+        }
+    }
+
+    // Roles are tried lowest first, so the first one admitted is the lowest the access table allows
+    private static String firstAdmittedRole(String method, String template) {
+        if (template.startsWith("/api/organizer/")) {
+            return "ORGANIZER";
+        }
+
+        if (PUBLIC_OPERATIONS.contains(method + " " + template)) {
+            return null;
+        }
+
+        return "ATTENDEE";
+    }
+
+    private static MockHttpServletRequestBuilder operation(String method, String path, String role) {
+        MockHttpServletRequestBuilder builder = request(HttpMethod.valueOf(method), path)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{}");
+
+        if (role != null) {
+            builder.header("Authorization", "Bearer " + validToken(role));
+        }
+
+        return builder;
     }
 
     private static String validToken(String role) {

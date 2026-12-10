@@ -45,14 +45,55 @@ public class SecurityConfig {
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.GET, "/actuator/health/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login").permitAll()
-                        .requestMatchers(
-                                "/api/events/*/registrations",
-                                "/api/events/*/surveys/*/responses",
-                                "/api/registrations/**",
-                                "/api/me/registrations/**").hasRole("ATTENDEE")
-                        .requestMatchers(HttpMethod.GET, "/api/events/**").permitAll()
-                        .requestMatchers("/api/organizer/events/**").hasRole("ORGANIZER")
-                        .anyRequest().authenticated())
+                        .requestMatchers(HttpMethod.GET,
+                                "/api/events",
+                                "/api/events/{eventId}",
+                                "/api/events/{eventId}/registration-questions",
+                                "/api/events/{eventId}/registration-types",
+                                "/api/events/{eventId}/speakers",
+                                "/api/events/{eventId}/sessions",
+                                "/api/events/{eventId}/surveys/active").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/auth/me").authenticated()
+                        .requestMatchers(HttpMethod.POST,
+                                "/api/events/{eventId}/registrations",
+                                "/api/events/{eventId}/surveys/{surveyId}/responses").hasRole("ATTENDEE")
+                        .requestMatchers(HttpMethod.DELETE, "/api/registrations/{registrationId}").hasRole("ATTENDEE")
+                        .requestMatchers(HttpMethod.GET,
+                                "/api/me/registrations",
+                                "/api/me/registrations/{registrationId}/ticket").hasRole("ATTENDEE")
+                        .requestMatchers(HttpMethod.GET,
+                                "/api/organizer/events",
+                                "/api/organizer/events/{eventId}",
+                                "/api/organizer/events/{eventId}/registration-questions",
+                                "/api/organizer/events/{eventId}/registration-types",
+                                "/api/organizer/events/{eventId}/speakers",
+                                "/api/organizer/events/{eventId}/sessions",
+                                "/api/organizer/events/{eventId}/surveys",
+                                "/api/organizer/events/{eventId}/registrations",
+                                "/api/organizer/events/{eventId}/registrations/{registrationId}",
+                                "/api/organizer/events/{eventId}/registrations/export.csv",
+                                "/api/organizer/events/{eventId}/analytics",
+                                "/api/organizer/events/{eventId}/surveys/{surveyId}/responses").hasRole("ORGANIZER")
+                        .requestMatchers(HttpMethod.POST,
+                                "/api/organizer/events",
+                                "/api/organizer/events/{eventId}/publish",
+                                "/api/organizer/events/{eventId}/cancel",
+                                "/api/organizer/events/{eventId}/registration-questions",
+                                "/api/organizer/events/{eventId}/registration-types",
+                                "/api/organizer/events/{eventId}/speakers",
+                                "/api/organizer/events/{eventId}/sessions",
+                                "/api/organizer/events/{eventId}/surveys",
+                                "/api/organizer/events/{eventId}/check-in").hasRole("ORGANIZER")
+                        .requestMatchers(HttpMethod.PUT,
+                                "/api/organizer/events/{eventId}",
+                                "/api/organizer/events/{eventId}/registration-questions/{questionId}",
+                                "/api/organizer/events/{eventId}/registration-types/{typeId}",
+                                "/api/organizer/events/{eventId}/speakers/{speakerId}",
+                                "/api/organizer/events/{eventId}/sessions/{sessionId}").hasRole("ORGANIZER")
+                        .requestMatchers(HttpMethod.DELETE,
+                                "/api/organizer/events/{eventId}/speakers/{speakerId}",
+                                "/api/organizer/events/{eventId}/sessions/{sessionId}").hasRole("ORGANIZER")
+                        .anyRequest().denyAll())
                 .build();
     }
 }

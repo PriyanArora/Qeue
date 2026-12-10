@@ -139,6 +139,8 @@ function defaultMessage(status: number): string {
       return 'Not found.';
     case 409:
       return 'That conflicts with an existing record.';
+    case 429:
+      return 'Too many attempts. Wait a minute and try again.';
     default:
       return `Request failed (${status}).`;
   }
