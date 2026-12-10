@@ -20,6 +20,4 @@ jobs:
         with:
           fetch-depth: 0
       # Dependabot does not read docker:// tags, so bump this one by hand
-      - uses: docker://ghcr.io/gitleaks/gitleaks:v8.30.1
-        with:
-          args: git --redact --verbose
+      - run: docker run --rm -v "$PWD":/repo -w /repo ghcr.io/gitleaks/gitleaks:v8.30.1 git --redact --verbose .
