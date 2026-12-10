@@ -11,8 +11,11 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.MockMvcBuilderCustomizer;
+import org.springframework.context.annotation.Bean;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
@@ -24,6 +27,7 @@ import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.yaml.snakeyaml.Yaml;
 import tools.jackson.databind.json.JsonMapper;
@@ -109,6 +113,27 @@ class GatewayRoutingIntegrationTests {
     @Autowired
     private MockMvc mockMvc;
 
+    // Reads a bodyless request's empty stream to the end, as Tomcat reports it finished, so the gateway forwards no body
+    @TestConfiguration(proxyBeanMethods = false)
+    static class FinishedEmptyBody {
+        private static final RequestPostProcessor FINISH_EMPTY_BODY = request -> {
+            if (request.getContentAsByteArray() == null) {
+                try {
+                    request.getInputStream().read();
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+            }
+
+            return request;
+        };
+
+        @Bean
+        MockMvcBuilderCustomizer finishedEmptyBody() {
+            return builder -> builder.defaultRequest(get("/").with(FINISH_EMPTY_BODY));
+        }
+    }
+
     @LocalServerPort
     private int port;
 
@@ -164,6 +189,15 @@ class GatewayRoutingIntegrationTests {
         Received forwarded = nextReceived();
         assertThat(forwarded.service()).isEqualTo(service);
         assertThat(forwarded.uri()).isEqualTo(path);
+    }
+
+    @Test
+    void forwardsBodylessRequestWithoutBody() throws Exception {
+        mockMvc.perform(get("/api/events")).andExpect(status().isOk());
+
+        Headers forwarded = nextReceived().headers();
+        assertThat(forwarded.containsKey("Transfer-Encoding")).isFalse();
+        assertThat(forwarded.containsKey("Content-Length")).isFalse();
     }
 
     @Test
