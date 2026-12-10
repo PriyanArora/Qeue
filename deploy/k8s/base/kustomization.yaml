@@ -71,18 +71,24 @@ patches:
               runAsNonRoot: true
               seccompProfile:
                 type: RuntimeDefault
+  # Every container drops all capabilities and cannot escalate privileges
+  - target:
+      kind: Deployment
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/securityContext
+        value:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: [ALL]
   # The six app containers also get a read-only root with a writable /tmp
   - target:
       kind: Deployment
       name: ^(identity-service|event-service|registration-service|notification-worker|gateway-service|web-client)$
     patch: |-
       - op: add
-        path: /spec/template/spec/containers/0/securityContext
-        value:
-          allowPrivilegeEscalation: false
-          readOnlyRootFilesystem: true
-          capabilities:
-            drop: [ALL]
+        path: /spec/template/spec/containers/0/securityContext/readOnlyRootFilesystem
+        value: true
       - op: add
         path: /spec/template/spec/containers/0/volumeMounts
         value:
@@ -93,14 +99,3 @@ patches:
         value:
           - name: tmp
             emptyDir: {}
-  # postgres, rabbitmq and mailpit keep a writable root
-  - target:
-      kind: Deployment
-      name: ^(postgres|rabbitmq|mailpit)$
-    patch: |-
-      - op: add
-        path: /spec/template/spec/containers/0/securityContext
-        value:
-          allowPrivilegeEscalation: false
-          capabilities:
-            drop: [ALL]
