@@ -12,6 +12,10 @@ spec:
       labels:
         app.kubernetes.io/name: rabbitmq
     spec:
+      securityContext:
+        runAsUser: 100
+        runAsGroup: 101
+        fsGroup: 101
       containers:
         - name: rabbitmq
           image: rabbitmq:4.4-management-alpine

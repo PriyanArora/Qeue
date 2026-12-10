@@ -54,3 +54,53 @@ configMapGenerator:
       - EVENT_SERVICE_URL=http://event-service:4000
       - REGISTRATION_SERVICE_URL=http://registration-service:4002
       - IDENTITY_JWT_ISSUER=qeue-identity
+patches:
+  # Every pod runs non-root with the default seccomp profile and no service-account token
+  - target:
+      kind: Deployment
+    patch: |-
+      apiVersion: apps/v1
+      kind: Deployment
+      metadata:
+        name: all
+      spec:
+        template:
+          spec:
+            automountServiceAccountToken: false
+            securityContext:
+              runAsNonRoot: true
+              seccompProfile:
+                type: RuntimeDefault
+  # The six app containers also get a read-only root with a writable /tmp
+  - target:
+      kind: Deployment
+      name: ^(identity-service|event-service|registration-service|notification-worker|gateway-service|web-client)$
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/securityContext
+        value:
+          allowPrivilegeEscalation: false
+          readOnlyRootFilesystem: true
+          capabilities:
+            drop: [ALL]
+      - op: add
+        path: /spec/template/spec/containers/0/volumeMounts
+        value:
+          - name: tmp
+            mountPath: /tmp
+      - op: add
+        path: /spec/template/spec/volumes
+        value:
+          - name: tmp
+            emptyDir: {}
+  # postgres, rabbitmq and mailpit keep a writable root
+  - target:
+      kind: Deployment
+      name: ^(postgres|rabbitmq|mailpit)$
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/securityContext
+        value:
+          allowPrivilegeEscalation: false
+          capabilities:
+            drop: [ALL]
