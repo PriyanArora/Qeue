@@ -19,6 +19,8 @@
     <properties>
         <java.version>25</java.version>
         <spring-cloud.version>2026.0.0</spring-cloud.version>
+        <maven-checkstyle-plugin.version>3.6.0</maven-checkstyle-plugin.version>
+        <checkstyle.version>14.5.0</checkstyle.version>
     </properties>
 
     <modules>
@@ -48,6 +50,57 @@
     </dependencyManagement>
 
     <build>
+        <pluginManagement>
+            <plugins>
+                <plugin>
+                    <!-- Checks the house block shape, imports and line length in main and test code. -->
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-checkstyle-plugin</artifactId>
+                    <version>${maven-checkstyle-plugin.version}</version>
+                    <dependencies>
+                        <dependency>
+                            <groupId>com.puppycrawl.tools</groupId>
+                            <artifactId>checkstyle</artifactId>
+                            <version>${checkstyle.version}</version>
+                        </dependency>
+                    </dependencies>
+                    <configuration>
+                        <includeTestSourceDirectory>true</includeTestSourceDirectory>
+                        <includeResources>false</includeResources>
+                        <includeTestResources>false</includeTestResources>
+                        <consoleOutput>true</consoleOutput>
+                        <linkXRef>false</linkXRef>
+                        <checkstyleRules>
+                            <module name="Checker">
+                                <property name="severity" value="error"/>
+                                <property name="fileExtensions" value="java"/>
+                                <module name="LineLength">
+                                    <property name="max" value="120"/>
+                                </module>
+                                <module name="RegexpMultiline">
+                                    <property name="format" value="\{[ \t]*\n[ \t]*\n"/>
+                                    <property name="message" value="No blank line right after an opening brace"/>
+                                </module>
+                                <module name="RegexpMultiline">
+                                    <property name="format"
+                                              value="^(?![ \t]*//)[^\n]*[^{\s][ \t]*\n[ \t]*(?:(?:if|for|while|switch)[ \t]*\(|try[ \t]*[({])"/>
+                                    <property name="message" value="Blank line needed before a block"/>
+                                </module>
+                                <module name="RegexpMultiline">
+                                    <property name="format"
+                                              value="^[ \t]*\}[ \t]*\n[ \t]*(?!(?:case|default|else|catch|finally)\b)[^\s})\]\x22]"/>
+                                    <property name="message" value="Blank line needed after a closing brace"/>
+                                </module>
+                                <module name="TreeWalker">
+                                    <module name="NeedBraces"/>
+                                    <module name="AvoidStarImport"/>
+                                </module>
+                            </module>
+                        </checkstyleRules>
+                    </configuration>
+                </plugin>
+            </plugins>
+        </pluginManagement>
         <plugins>
             <plugin>
                 <groupId>org.springframework.boot</groupId>
