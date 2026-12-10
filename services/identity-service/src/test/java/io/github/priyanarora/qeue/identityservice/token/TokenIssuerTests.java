@@ -4,9 +4,6 @@ import io.github.priyanarora.qeue.identityservice.TestKeys;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Import;
@@ -15,7 +12,6 @@ import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -46,21 +42,22 @@ class TokenIssuerTests {
                         .rootCause().hasMessage("IDENTITY_JWT_PRIVATE_KEY must be an RSA key of at least 2048 bits"));
     }
 
-    @ParameterizedTest
-    @MethodSource("unreadableKeys")
-    void identityRefusesMissingSigningKey_AUTH3(
-            String fileName, String content, Class<? extends Throwable> cause, String message) throws IOException {
-        Path key = content == null ? keys.resolve(fileName) : writeKey(fileName, content);
+    @Test
+    void identityRefusesMissingSigningKey_AUTH3() {
+        Path key = keys.resolve("absent.pem");
 
         runner.withPropertyValues("identity.jwt.private-key-location=file:" + key)
                 .run(context -> assertThat(context).getFailure().rootCause()
-                        .isInstanceOf(cause).hasMessageContaining(message));
+                        .isInstanceOf(FileNotFoundException.class).hasMessageContaining("absent.pem"));
     }
 
-    static Stream<Arguments> unreadableKeys() {
-        return Stream.of(
-                Arguments.of("absent.pem", null, FileNotFoundException.class, "absent.pem"),
-                Arguments.of("empty.pem", "", IllegalArgumentException.class, "PKCS#8"));
+    @Test
+    void identityRefusesEmptySigningKey_AUTH3() throws IOException {
+        Path key = writeKey("empty.pem", "");
+
+        runner.withPropertyValues("identity.jwt.private-key-location=file:" + key)
+                .run(context -> assertThat(context).getFailure().rootCause()
+                        .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("PKCS#8"));
     }
 
     @Test
