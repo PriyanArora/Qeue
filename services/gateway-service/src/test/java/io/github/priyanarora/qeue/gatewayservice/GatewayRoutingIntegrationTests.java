@@ -17,6 +17,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.MockMvcBuilderCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
@@ -26,7 +27,8 @@ import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
-import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.yaml.snakeyaml.Yaml;
@@ -48,12 +50,11 @@ import java.security.KeyPair;
 import java.security.interfaces.RSAPrivateKey;
 import java.security.interfaces.RSAPublicKey;
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
@@ -65,12 +66,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-// RANDOM_PORT: MockMvc skips the servlet ERROR dispatch, which the ERR-5 test needs a real server for.
+// RANDOM_PORT: the mock servlet skips the ERROR dispatch, which the ERR-5 test needs a real server for.
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "gateway.jwt.issuer=" + GatewayRoutingIntegrationTests.ISSUER
 })
@@ -92,7 +89,10 @@ class GatewayRoutingIntegrationTests {
     private static final int CONTRACT_OPERATIONS = 43;
     private static final String PATH_PARAMETER = "\\{[^}]+}";
     private static final String PATH_ID = "22222222-2222-2222-2222-222222222002";
-    private static final List<String> ROLES_TO_TRY = Arrays.asList(null, "ATTENDEE", "ORGANIZER");
+    private static final String ANONYMOUS = "anonymous";
+    private static final List<String> ROLES_TO_TRY = List.of(ANONYMOUS, "ATTENDEE", "ORGANIZER");
+    private static final List<String> SIGNED_IN_ROLES = List.of("ATTENDEE", "ORGANIZER");
+    private static final Map<String, Integer> DOWNSTREAM_STATUS = Map.of("POST", 201);
     private static final String NOT_ADMITTED = "nobody";
     private static final Set<String> PUBLIC_OPERATIONS = Set.of(
             "POST /api/auth/register",
@@ -111,22 +111,25 @@ class GatewayRoutingIntegrationTests {
     private static final HttpServer registration = downstream("registration");
 
     @Autowired
-    private MockMvc mockMvc;
+    private MockMvcTester mvc;
 
     // Reads a bodyless request's empty stream to the end, as Tomcat reports it finished, so the gateway forwards no body
     @TestConfiguration(proxyBeanMethods = false)
     static class FinishedEmptyBody {
         private static final RequestPostProcessor FINISH_EMPTY_BODY = request -> {
-            if (request.getContentAsByteArray() == null) {
-                try {
-                    request.getInputStream().read();
-                } catch (IOException e) {
-                    throw new UncheckedIOException(e);
-                }
-            }
-
+            Optional.of(request)
+                    .filter(bodyless -> bodyless.getContentAsByteArray() == null)
+                    .ifPresent(FinishedEmptyBody::readToEnd);
             return request;
         };
+
+        private static void readToEnd(MockHttpServletRequest request) {
+            try {
+                request.getInputStream().read();
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        }
 
         @Bean
         MockMvcBuilderCustomizer finishedEmptyBody() {
@@ -157,16 +160,17 @@ class GatewayRoutingIntegrationTests {
 
     @Test
     void routesPublicEventListWithoutToken() throws Exception {
-        mockMvc.perform(get("/api/events"))
-                .andExpect(status().isOk())
-                .andExpect(content().json("{\"service\":\"event\"}"));
+        assertThat(mvc.perform(get("/api/events")))
+                .hasStatusOk()
+                .bodyJson()
+                .isLenientlyEqualTo("{\"service\":\"event\"}");
 
         assertThat(nextReceived().uri()).isEqualTo("/api/events");
     }
 
     @ParameterizedTest
     @CsvSource({
-            "POST, /api/auth/login, , identity",
+            "POST, /api/auth/login, anonymous, identity",
             "GET, /api/auth/me, ATTENDEE, identity",
             "POST, /api/events/" + EVENT_ID + "/registrations, ATTENDEE, registration",
             "POST, /api/events/" + EVENT_ID + "/surveys/s1/responses, ATTENDEE, registration",
@@ -175,16 +179,11 @@ class GatewayRoutingIntegrationTests {
             "POST, /api/organizer/events/" + EVENT_ID + "/check-in, ORGANIZER, registration",
             "GET, /api/organizer/events/" + EVENT_ID + "/analytics, ORGANIZER, registration",
             "GET, /api/organizer/events/" + EVENT_ID + "/surveys/s1/responses, ORGANIZER, registration",
-            "GET, /api/events/" + EVENT_ID + "/registration-types, , event",
+            "GET, /api/events/" + EVENT_ID + "/registration-types, anonymous, event",
             "GET, /api/organizer/events/" + EVENT_ID + "/surveys, ORGANIZER, event"
     })
     void routesEachPathToItsService(String method, String path, String role, String service) throws Exception {
-        MockHttpServletRequestBuilder request = method.equals("POST") ? post(path).contentType(MediaType.APPLICATION_JSON).content("{}") : get(path);
-        if (role != null) {
-            request.header("Authorization", "Bearer " + validToken(role));
-        }
-
-        mockMvc.perform(request).andExpect(status().is2xxSuccessful());
+        assertThat(mvc.perform(operation(method, path, role))).hasStatus2xxSuccessful();
 
         Received forwarded = nextReceived();
         assertThat(forwarded.service()).isEqualTo(service);
@@ -193,7 +192,8 @@ class GatewayRoutingIntegrationTests {
 
     @Test
     void forwardsBodylessRequestWithoutBody() throws Exception {
-        mockMvc.perform(get("/api/events")).andExpect(status().isOk());
+        assertThat(mvc.perform(get("/api/events")))
+                .hasStatusOk();
 
         Headers forwarded = nextReceived().headers();
         assertThat(forwarded.containsKey("Transfer-Encoding")).isFalse();
@@ -202,16 +202,17 @@ class GatewayRoutingIntegrationTests {
 
     @Test
     void rejectsOrganizerRouteWithoutTokenAsProblemDetail() throws Exception {
-        mockMvc.perform(post("/api/organizer/events")
+        assertThat(mvc.perform(post("/api/organizer/events")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{}"))
-                .andExpect(status().isUnauthorized())
-                .andExpect(header().string("WWW-Authenticate", "Bearer"))
-                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
-                .andExpect(jsonPath("$.status").value(401))
-                .andExpect(jsonPath("$.title").value("Unauthorized"))
-                .andExpect(jsonPath("$.detail").value("Missing, invalid or expired token"))
-                .andExpect(jsonPath("$.instance").value("/api/organizer/events"));
+                        .content("{}")))
+                .hasStatus(HttpStatus.UNAUTHORIZED)
+                .hasHeader("WWW-Authenticate", "Bearer")
+                .hasContentType(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .hasPathSatisfying("$.status", value -> assertThat(value).isEqualTo(401))
+                .hasPathSatisfying("$.title", value -> assertThat(value).isEqualTo("Unauthorized"))
+                .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo("Missing, invalid or expired token"))
+                .hasPathSatisfying("$.instance", value -> assertThat(value).isEqualTo("/api/organizer/events"));
     }
 
     @Test
@@ -219,29 +220,32 @@ class GatewayRoutingIntegrationTests {
         // Spring Security's firewall rejects the semicolon with sendError(400), which dispatches to /error.
         HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/events;x=1")).build();
 
-        HttpResponse<String> response = HttpClient.newHttpClient().send(request, HttpResponse.BodyHandlers.ofString());
+        try (HttpClient client = HttpClient.newHttpClient()) {
+            HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
 
-        assertThat(response.statusCode()).isEqualTo(400);
+            assertThat(response.statusCode()).isEqualTo(400);
+        }
     }
 
     @Test
     void rejectsOrganizerRouteWithAttendeeToken() throws Exception {
-        mockMvc.perform(post("/api/organizer/events")
+        assertThat(mvc.perform(post("/api/organizer/events")
                         .header("Authorization", "Bearer " + validToken("ATTENDEE"))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{}"))
-                .andExpect(status().isForbidden())
-                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
-                .andExpect(jsonPath("$.detail").value("Insufficient role"));
+                        .content("{}")))
+                .hasStatus(HttpStatus.FORBIDDEN)
+                .hasContentType(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo("Insufficient role"));
     }
 
     @Test
     void rejectsAttendeeRouteWithOrganizerToken() throws Exception {
-        mockMvc.perform(post("/api/events/" + EVENT_ID + "/registrations")
+        assertThat(mvc.perform(post("/api/events/" + EVENT_ID + "/registrations")
                         .header("Authorization", "Bearer " + validToken("ORGANIZER"))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{}"))
-                .andExpect(status().isForbidden());
+                        .content("{}")))
+                .hasStatus(HttpStatus.FORBIDDEN);
     }
 
     static Stream<Arguments> badTokens() {
@@ -258,9 +262,9 @@ class GatewayRoutingIntegrationTests {
     @ParameterizedTest(name = "{0}")
     @MethodSource("badTokens")
     void rejectsBadTokenEvenOnPublicRoute(String reason, String token) throws Exception {
-        mockMvc.perform(get("/api/events").header("Authorization", "Bearer " + token))
-                .andExpect(status().isUnauthorized())
-                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
+        assertThat(mvc.perform(get("/api/events").header("Authorization", "Bearer " + token)))
+                .hasStatus(HttpStatus.UNAUTHORIZED)
+                .hasContentType(MediaType.APPLICATION_PROBLEM_JSON);
 
         assertThat(received).isEmpty();
     }
@@ -276,9 +280,9 @@ class GatewayRoutingIntegrationTests {
     @ParameterizedTest(name = "{0}")
     @MethodSource("nonRs256Tokens")
     void gatewayRejectsHs256AndUnsignedTokens_AUTH4(String reason, String token) throws Exception {
-        mockMvc.perform(get("/api/events").header("Authorization", "Bearer " + token))
-                .andExpect(status().isUnauthorized())
-                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
+        assertThat(mvc.perform(get("/api/events").header("Authorization", "Bearer " + token)))
+                .hasStatus(HttpStatus.UNAUTHORIZED)
+                .hasContentType(MediaType.APPLICATION_PROBLEM_JSON);
 
         assertThat(received).isEmpty();
     }
@@ -293,9 +297,9 @@ class GatewayRoutingIntegrationTests {
     @ParameterizedTest(name = "{0}")
     @MethodSource("otherAudiences")
     void gatewayRejectsTokenForAnotherAudience_AUTH17(String reason, String token) throws Exception {
-        mockMvc.perform(get("/api/events").header("Authorization", "Bearer " + token))
-                .andExpect(status().isUnauthorized())
-                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
+        assertThat(mvc.perform(get("/api/events").header("Authorization", "Bearer " + token)))
+                .hasStatus(HttpStatus.UNAUTHORIZED)
+                .hasContentType(MediaType.APPLICATION_PROBLEM_JSON);
 
         assertThat(received).isEmpty();
     }
@@ -311,30 +315,32 @@ class GatewayRoutingIntegrationTests {
     @ParameterizedTest(name = "{0}")
     @MethodSource("invalidTokens")
     void badTokenChallengeCarriesInvalidTokenError_AUTH19(String reason, String token) throws Exception {
-        mockMvc.perform(post("/api/organizer/events")
+        assertThat(mvc.perform(post("/api/organizer/events")
                         .header("Authorization", "Bearer " + token)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{}"))
-                .andExpect(status().isUnauthorized())
-                .andExpect(header().string("WWW-Authenticate", "Bearer error=\"invalid_token\""))
-                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
-                .andExpect(jsonPath("$.status").value(401))
-                .andExpect(jsonPath("$.title").value("Unauthorized"))
-                .andExpect(jsonPath("$.detail").value("Missing, invalid or expired token"))
-                .andExpect(jsonPath("$.instance").value("/api/organizer/events"));
+                        .content("{}")))
+                .hasStatus(HttpStatus.UNAUTHORIZED)
+                .hasHeader("WWW-Authenticate", "Bearer error=\"invalid_token\"")
+                .hasContentType(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .hasPathSatisfying("$.status", value -> assertThat(value).isEqualTo(401))
+                .hasPathSatisfying("$.title", value -> assertThat(value).isEqualTo("Unauthorized"))
+                .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo("Missing, invalid or expired token"))
+                .hasPathSatisfying("$.instance", value -> assertThat(value).isEqualTo("/api/organizer/events"));
     }
 
     @Test
     void forwardsVerifiedUserHeadersInsteadOfClientCopies() throws Exception {
-        mockMvc.perform(post("/api/organizer/events")
+        assertThat(mvc.perform(post("/api/organizer/events")
                         .header("Authorization", "Bearer " + validToken("ORGANIZER"))
                         .header("X-User-Id", "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb2")
                         .header("X-User-Role", "ATTENDEE")
                         .header("X-User-Name", "Mallory")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{}"))
-                .andExpect(status().isCreated())
-                .andExpect(content().json("{\"service\":\"event\"}"));
+                        .content("{}")))
+                .hasStatus(HttpStatus.CREATED)
+                .bodyJson()
+                .isLenientlyEqualTo("{\"service\":\"event\"}");
 
         Headers headers = nextReceived().headers();
         assertThat(headers.get("X-User-Id")).containsExactly(USER_ID.toString());
@@ -346,11 +352,11 @@ class GatewayRoutingIntegrationTests {
 
     @Test
     void dropsSpoofedUserHeadersOnAnonymousPublicGet() throws Exception {
-        mockMvc.perform(get("/api/events")
+        assertThat(mvc.perform(get("/api/events")
                         .header("X-User-Id", USER_ID.toString())
                         .header("X-User-Email", "organizer@example.com")
-                        .header("X-User-Role", "ORGANIZER"))
-                .andExpect(status().isOk());
+                        .header("X-User-Role", "ORGANIZER")))
+                .hasStatusOk();
 
         assertThat(nextReceived().headers().keySet())
                 .noneMatch(name -> name.toLowerCase().startsWith("x-user-"));
@@ -358,37 +364,27 @@ class GatewayRoutingIntegrationTests {
 
     @Test
     void gatewayDropsClientForwardedHeaders_AUTH22() throws Exception {
-        mockMvc.perform(get("/api/events")
+        assertThat(mvc.perform(get("/api/events")
                         .header("Forwarded", "for=6.6.6.6;proto=https")
                         .header("X-Forwarded-For", "6.6.6.6")
                         .header("X-Forwarded-Proto", "https")
                         .header("X-Forwarded-Host", "evil.example")
                         .header("X-Forwarded-Port", "443")
-                        .header("X-Forwarded-Prefix", "/evil"))
-                .andExpect(status().isOk());
+                        .header("X-Forwarded-Prefix", "/evil")))
+                .hasStatusOk();
 
         assertThat(nextReceived().headers().keySet())
                 .noneMatch(name -> name.equalsIgnoreCase("forwarded") || name.toLowerCase().startsWith("x-forwarded-"));
     }
 
-    static Stream<Arguments> contractOperations() throws IOException {
-        List<Arguments> operations = new ArrayList<>();
-
-        for (String service : CONTRACT_SERVICES) {
-            Map<?, ?> paths = (Map<?, ?>) readContract(service).get("paths");
-
-            for (Map.Entry<?, ?> path : paths.entrySet()) {
-                Map<?, ?> methods = (Map<?, ?>) path.getValue();
-
-                for (Object method : methods.keySet()) {
-                    String name = String.valueOf(method);
-
-                    if (HTTP_METHODS.contains(name)) {
-                        operations.add(Arguments.of(service, name.toUpperCase(), path.getKey()));
-                    }
-                }
-            }
-        }
+    static Stream<Arguments> contractOperations() {
+        List<Arguments> operations = CONTRACT_SERVICES.stream()
+                .flatMap(service -> readPaths(service).entrySet().stream()
+                        .flatMap(path -> ((Map<?, ?>) path.getValue()).keySet().stream()
+                                .map(String::valueOf)
+                                .filter(HTTP_METHODS::contains)
+                                .map(method -> Arguments.of(service, method.toUpperCase(), path.getKey()))))
+                .toList();
 
         assertThat(operations).as("operations read from the contracts").hasSize(CONTRACT_OPERATIONS);
         return operations.stream();
@@ -398,16 +394,10 @@ class GatewayRoutingIntegrationTests {
     @MethodSource("contractOperations")
     void everyContractOperationReachesItsService_AUTH5(String service, String method, String template) throws Exception {
         String path = template.replaceAll(PATH_PARAMETER, PATH_ID);
-        String admittedAs = NOT_ADMITTED;
-
-        for (String role : ROLES_TO_TRY) {
-            int status = mockMvc.perform(operation(method, path, role)).andReturn().getResponse().getStatus();
-
-            if (status / 100 == 2) {
-                admittedAs = role;
-                break;
-            }
-        }
+        String admittedAs = ROLES_TO_TRY.stream()
+                .filter(role -> mvc.perform(operation(method, path, role)).getResponse().getStatus() / 100 == 2)
+                .findFirst()
+                .orElse(NOT_ADMITTED);
 
         assertThat(admittedAs).as("first role admitted to %s %s", method, path).isEqualTo(firstAdmittedRole(method, template));
         Received reached = nextReceived();
@@ -416,94 +406,107 @@ class GatewayRoutingIntegrationTests {
     }
 
     static Stream<Arguments> unknownOperations() {
+        return unknownOperationSamples()
+                .flatMap(sample -> SIGNED_IN_ROLES.stream().map(role -> Arguments.of(sample[0], sample[1], role)));
+    }
+
+    static Stream<Arguments> anonymousUnknownOperations() {
+        return unknownOperationSamples().map(sample -> Arguments.of(sample[0], sample[1]));
+    }
+
+    private static Stream<String[]> unknownOperationSamples() {
         String id = PATH_ID;
-        List<String> samples = List.of(
-                "GET /api/unknown",
-                "POST /api/auth/logout",
-                "GET /api/auth/register",
-                "DELETE /api/events/" + id,
-                "GET /api/events/" + id + "/unknown",
-                "GET /api/registrations/" + id,
-                "PATCH /api/organizer/events/" + id,
-                "GET /api/organizer/events/" + id + "/unknown",
-                "GET /actuator/env");
-        return samples.stream()
-                .map(sample -> sample.split(" "))
-                .flatMap(sample -> ROLES_TO_TRY.stream().map(role -> Arguments.of(sample[0], sample[1], role)));
+        return Stream.of(
+                        "GET /api/unknown",
+                        "POST /api/auth/logout",
+                        "GET /api/auth/register",
+                        "DELETE /api/events/" + id,
+                        "GET /api/events/" + id + "/unknown",
+                        "GET /api/registrations/" + id,
+                        "PATCH /api/organizer/events/" + id,
+                        "GET /api/organizer/events/" + id + "/unknown",
+                        "GET /actuator/env")
+                .map(sample -> sample.split(" "));
     }
 
     @ParameterizedTest(name = "{0} {1} as {2}")
     @MethodSource("unknownOperations")
-    void unknownOperationsAreDeniedAndNeverForwarded_AUTH5(String method, String path, String role) throws Exception {
-        var response = mockMvc.perform(operation(method, path, role))
-                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
+    void unknownOperationsAreDeniedAndNeverForwarded_AUTH5(String method, String path, String role) {
+        assertThat(mvc.perform(operation(method, path, role)))
+                .hasStatus(HttpStatus.FORBIDDEN)
+                .hasContentType(MediaType.APPLICATION_PROBLEM_JSON);
 
-        if (role == null) {
-            response.andExpect(status().isUnauthorized()).andExpect(header().string("WWW-Authenticate", "Bearer"));
-        } else {
-            response.andExpect(status().isForbidden());
-        }
+        assertThat(received).isEmpty();
+    }
+
+    @ParameterizedTest(name = "{0} {1}")
+    @MethodSource("anonymousUnknownOperations")
+    void unknownOperationsAskAnonymousCallersToSignIn_AUTH5(String method, String path) {
+        assertThat(mvc.perform(operation(method, path, ANONYMOUS)))
+                .hasStatus(HttpStatus.UNAUTHORIZED)
+                .hasHeader("WWW-Authenticate", "Bearer")
+                .hasContentType(MediaType.APPLICATION_PROBLEM_JSON);
 
         assertThat(received).isEmpty();
     }
 
     @Test
     void forwardsClientRequestId() throws Exception {
-        mockMvc.perform(get("/api/events").header("X-Request-ID", "abc-123"))
-                .andExpect(header().string("X-Request-ID", "abc-123"));
+        assertThat(mvc.perform(get("/api/events").header("X-Request-ID", "abc-123")))
+                .hasHeader("X-Request-ID", "abc-123");
 
         assertThat(nextReceived().headers().get("X-Request-ID")).containsExactly("abc-123");
     }
 
-    @ParameterizedTest
-    @CsvSource(value = {"NONE", "'bad id; with spaces'"}, nullValues = "NONE")
-    void generatesRequestIdWhenMissingOrUnsafe(String clientId) throws Exception {
-        MockHttpServletRequestBuilder request = get("/api/events");
-        if (clientId != null) {
-            request.header("X-Request-ID", clientId);
-        }
+    @Test
+    void generatesRequestIdWhenMissing() throws Exception {
+        assertGeneratedRequestId(mvc.perform(get("/api/events")).getResponse().getHeader("X-Request-ID"));
+    }
 
-        String responseId = mockMvc.perform(request).andReturn().getResponse().getHeader("X-Request-ID");
-
-        assertThat(UUID.fromString(responseId)).isNotNull();
-        assertThat(nextReceived().headers().get("X-Request-ID")).containsExactly(responseId);
+    @Test
+    void generatesRequestIdWhenUnsafe() throws Exception {
+        assertGeneratedRequestId(mvc.perform(get("/api/events").header("X-Request-ID", "bad id; with spaces"))
+                .getResponse().getHeader("X-Request-ID"));
     }
 
     @Test
     void readinessProbeIsPublic() throws Exception {
-        mockMvc.perform(get("/actuator/health/readiness"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("UP"));
+        assertThat(mvc.perform(get("/actuator/health/readiness")))
+                .hasStatusOk()
+                .bodyJson()
+                .hasPathSatisfying("$.status", value -> assertThat(value).isEqualTo("UP"));
     }
 
-    private static Map<?, ?> readContract(String service) throws IOException {
+    private static Map<?, ?> readPaths(String service) {
         try (Reader reader = Files.newBufferedReader(CONTRACTS.resolve(service + "-api.yaml"))) {
-            return new Yaml().load(reader);
+            Map<?, ?> contract = new Yaml().load(reader);
+            return (Map<?, ?>) contract.get("paths");
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
         }
+    }
+
+    private static void assertGeneratedRequestId(String responseId) throws InterruptedException {
+        assertThat(UUID.fromString(responseId)).isNotNull();
+        assertThat(nextReceived().headers().get("X-Request-ID")).containsExactly(responseId);
     }
 
     // Roles are tried lowest first, so the first one admitted is the lowest the access table allows
     private static String firstAdmittedRole(String method, String template) {
-        if (template.startsWith("/api/organizer/")) {
-            return "ORGANIZER";
-        }
-
-        if (PUBLIC_OPERATIONS.contains(method + " " + template)) {
-            return null;
-        }
-
-        return "ATTENDEE";
+        return Optional.of(template)
+                .filter(path -> path.startsWith("/api/organizer/"))
+                .map(path -> "ORGANIZER")
+                .or(() -> Optional.of(method + " " + template).filter(PUBLIC_OPERATIONS::contains).map(operation -> ANONYMOUS))
+                .orElse("ATTENDEE");
     }
 
     private static MockHttpServletRequestBuilder operation(String method, String path, String role) {
         MockHttpServletRequestBuilder builder = request(HttpMethod.valueOf(method), path)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{}");
-
-        if (role != null) {
-            builder.header("Authorization", "Bearer " + validToken(role));
-        }
-
+        Optional.of(role)
+                .filter(signedIn -> !signedIn.equals(ANONYMOUS))
+                .ifPresent(signedIn -> builder.header("Authorization", "Bearer " + validToken(signedIn)));
         return builder;
     }
 
@@ -571,7 +574,7 @@ class GatewayRoutingIntegrationTests {
                 received.add(new Received(name, exchange.getRequestURI().toString(), exchange.getRequestHeaders()));
                 byte[] body = ("{\"service\":\"" + name + "\"}").getBytes(StandardCharsets.UTF_8);
                 exchange.getResponseHeaders().set("Content-Type", "application/json");
-                exchange.sendResponseHeaders(exchange.getRequestMethod().equals("POST") ? 201 : 200, body.length);
+                exchange.sendResponseHeaders(DOWNSTREAM_STATUS.getOrDefault(exchange.getRequestMethod(), 200), body.length);
                 exchange.getResponseBody().write(body);
                 exchange.close();
             });
