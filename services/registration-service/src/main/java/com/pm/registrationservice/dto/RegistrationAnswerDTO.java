@@ -12,4 +12,8 @@ public record RegistrationAnswerDTO(
         @Size(max = 4000, message = "Answer cannot exceed 4000 characters")
         String answerText
 ) {
+    // A missing, empty or whitespace-only answer is stored and returned as null
+    public RegistrationAnswerDTO {
+        answerText = answerText == null || answerText.isBlank() ? null : answerText;
+    }
 }

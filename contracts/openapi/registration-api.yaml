@@ -410,6 +410,7 @@ components:
       properties:
         idempotencyKey:
           type: string
+          minLength: 1
           maxLength: 120
         registrationTypeId:
           type: [string, "null"]
@@ -429,6 +430,7 @@ components:
         answerText:
           type: [string, "null"]
           maxLength: 4000
+          description: Blank is stored and returned as null.
     Registration:
       type: object
       required: [registrationId, eventId, eventTitle, startsAt, attendeeId, attendeeEmail, attendeeDisplayNameSnapshot, status, checkInStatus, createdAt, answers]
@@ -498,6 +500,7 @@ components:
       properties:
         ticketCode:
           type: string
+          minLength: 1
           maxLength: 80
     CheckInResponse:
       type: object

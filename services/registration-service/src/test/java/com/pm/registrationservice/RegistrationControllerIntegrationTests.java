@@ -21,6 +21,7 @@ import jakarta.validation.ConstraintViolationException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.stubbing.Answer;
@@ -70,6 +71,7 @@ import java.util.stream.IntStream;
 
 import static com.atlassian.oai.validator.mockmvc.OpenApiValidationMatchers.openApi;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.nullValue;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.*;
@@ -1092,6 +1094,44 @@ class RegistrationControllerIntegrationTests {
                         .content(objectMapper.writeValueAsString(Map.of("answers", nullAnswer))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fields['answers[0]']").value("Answer cannot be null"));
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "   "})
+    void blankOptionalAnswerRoundTripsAsNull_CAP22(String answerText) throws Exception {
+        UUID eventId = UUID.randomUUID();
+        UUID organizerId = UUID.randomUUID();
+        UUID attendeeId = UUID.randomUUID();
+        UUID questionId = UUID.randomUUID();
+        eventInventoryConsumer.consumeEventMessage(eventMessage("EventPublished", eventId, "Blank Answer Lab", 10, Map.of(
+                "organizerId", organizerId,
+                "registrationQuestions", List.of(Map.of("questionId", questionId, "required", false)))), null);
+        Map<String, Object> answer = new HashMap<>();
+        answer.put("questionId", questionId);
+        answer.put("answerText", answerText);
+
+        mockMvc.perform(post("/api/events/{eventId}/registrations", eventId)
+                        .headers(attendeeHeaders(attendeeId, "blank-answer@example.com"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "idempotencyKey", UUID.randomUUID().toString(), "answers", List.of(answer)))))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(get("/api/me/registrations")
+                        .headers(attendeeHeaders(attendeeId, "blank-answer@example.com")))
+                .andExpect(status().isOk())
+                .andExpect(MATCHES_CONTRACT)
+                .andExpect(jsonPath("$[0].answers[0].answerText").value(nullValue()));
+        assertThat(jdbcTemplate.queryForList("select answer_text from registration_answers where question_id = ?", String.class, questionId))
+                .containsExactly((String) null);
+        String csv = mockMvc.perform(get("/api/organizer/events/{eventId}/registrations/export.csv", eventId)
+                        .headers(organizerHeaders(organizerId)))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        assertThat(csv).contains(questionId + "=").doesNotContain(questionId + "=null");
     }
 
     @Test

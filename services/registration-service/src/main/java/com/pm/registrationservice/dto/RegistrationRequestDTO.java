@@ -18,4 +18,8 @@ public record RegistrationRequestDTO(
         @Size(max = 50, message = "At most 50 answers are allowed")
         List<@NotNull(message = "Answer cannot be null") @Valid RegistrationAnswerDTO> answers
 ) {
+    // A missing answers list means no answers
+    public RegistrationRequestDTO {
+        answers = answers == null ? List.of() : answers;
+    }
 }

@@ -1792,6 +1792,7 @@ export interface components {
         RegistrationAnswer: {
             /** Format: uuid */
             questionId: string;
+            /** @description Blank is stored and returned as null. */
             answerText?: string | null;
         };
         Registration: {
