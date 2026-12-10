@@ -15,7 +15,6 @@ import com.pm.registrationservice.repository.RegistrationRepository;
 import com.pm.registrationservice.repository.RegistrationTypeInventoryRepository;
 import com.pm.registrationservice.repository.SurveyQuestionInventoryRepository;
 import com.pm.registrationservice.service.RegistrationService;
-import com.pm.registrationservice.service.TicketHashRecomputer;
 import com.pm.registrationservice.service.TicketService;
 import com.pm.registrationservice.service.TicketCodes;
 import org.junit.jupiter.api.Test;
@@ -130,9 +129,6 @@ class RegistrationControllerIntegrationTests {
 
     @Autowired
     private TicketService ticketService;
-
-    @Autowired
-    private TicketHashRecomputer ticketHashRecomputer;
 
     @Autowired
     private EventInventoryConsumer eventInventoryConsumer;
@@ -895,18 +891,6 @@ class RegistrationControllerIntegrationTests {
     }
 
     @Test
-    void recomputeTicketHashesBackfillsConfirmedRegistrations() {
-        UUID eventId = UUID.randomUUID();
-        inventoryRepository.saveAndFlush(inventory(eventId, 5, 0, EventStatus.PUBLISHED));
-        Registration legacy = registrationRepository.saveAndFlush(registration(eventId, UUID.randomUUID(), "legacy-ticket"));
-
-        ticketHashRecomputer.recomputeTicketHashes();
-
-        Registration backfilled = registrationRepository.findById(legacy.getId()).orElseThrow();
-        assertThat(backfilled.getTicketCodeHash()).isEqualTo(ticketCodes.hash(ticketCodes.codeFor(legacy.getId())));
-    }
-
-    @Test
     void concurrentScansOfOneTicketCheckInOnceAndWriteOneOutboxRow() throws Exception {
         UUID eventId = UUID.randomUUID();
         UUID organizerId = UUID.randomUUID();
@@ -957,20 +941,6 @@ class RegistrationControllerIntegrationTests {
 
         assertThat(results).containsExactly("409 Cancelled registrations cannot be checked in");
         assertThat(outboxRows(registrationId, "CheckInCompleted")).isZero();
-    }
-
-    @Test
-    void recomputeTicketHashesKeepsConcurrentCancel() throws Exception {
-        UUID eventId = UUID.randomUUID();
-        inventoryRepository.saveAndFlush(inventory(eventId, 5, 0, EventStatus.PUBLISHED));
-        UUID registrationId = registrationRepository.saveAndFlush(registration(eventId, UUID.randomUUID(), "recompute-cancel")).getId();
-
-        runWhileLocked(() -> cancelRow(registrationId), 1, () -> {
-            ticketHashRecomputer.recomputeTicketHashes();
-            return null;
-        });
-
-        assertThat(registrationRepository.findById(registrationId).orElseThrow().getStatus()).isEqualTo(RegistrationStatus.CANCELLED);
     }
 
     @Test

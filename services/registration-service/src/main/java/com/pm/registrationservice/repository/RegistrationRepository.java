@@ -55,22 +55,10 @@ public interface RegistrationRepository extends JpaRepository<Registration, UUID
 
     Optional<Registration> findByEventIdAndTicketCodeHash(UUID eventId, String ticketCodeHash);
 
-    List<Registration> findByStatus(RegistrationStatus status);
-
     Optional<Registration> findByIdAndEventId(UUID id, UUID eventId);
 
     @Query("select registration.eventId from Registration registration where registration.id = :id")
     Optional<UUID> findEventIdById(@Param("id") UUID id);
-
-    /** Writes only the hash columns and skips a row cancelled meanwhile, so the boot recompute never conflicts with a cancel. */
-    @Modifying
-    @Query("""
-            update Registration registration
-            set registration.ticketCodeHash = :ticketCodeHash
-            where registration.id = :id
-              and registration.status = com.pm.registrationservice.model.RegistrationStatus.CONFIRMED
-            """)
-    int updateTicketCodeHash(@Param("id") UUID id, @Param("ticketCodeHash") String ticketCodeHash);
 
     /** Returns 1 for the first check-in and 0 for a repeat scan (TIX-9). */
     @Modifying(clearAutomatically = true)
