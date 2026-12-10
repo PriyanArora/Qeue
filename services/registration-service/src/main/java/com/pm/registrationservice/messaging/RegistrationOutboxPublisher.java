@@ -1,81 +1,82 @@
 package com.pm.registrationservice.messaging;
 
-import com.pm.registrationservice.config.RegistrationRabbitProperties;
-import com.pm.registrationservice.model.OutboxStatus;
 import com.pm.registrationservice.model.RegistrationOutboxMessage;
+import com.pm.registrationservice.model.OutboxStatus;
 import com.pm.registrationservice.repository.RegistrationOutboxRepository;
+import com.pm.registrationservice.web.RequestIdFilter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.AmqpException;
 import org.springframework.amqp.core.MessageProperties;
+import org.springframework.amqp.rabbit.connection.CorrelationData;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+
+import static com.pm.registrationservice.config.RegistrationRabbitConfig.EXCHANGE;
 
 @Component
 public class RegistrationOutboxPublisher {
     private static final Logger log = LoggerFactory.getLogger(RegistrationOutboxPublisher.class);
+    private static final long CONFIRM_TIMEOUT_SECONDS = 5;
+    // Matches findTop100ByStatusOrderBySeqAsc.
+    private static final int BATCH_SIZE = 100;
 
     private final RegistrationOutboxRepository outboxRepository;
     private final RabbitTemplate rabbitTemplate;
-    private final RegistrationRabbitProperties properties;
+    private final boolean publisherEnabled;
 
     public RegistrationOutboxPublisher(RegistrationOutboxRepository outboxRepository,
                                        RabbitTemplate rabbitTemplate,
-                                       RegistrationRabbitProperties properties) {
+                                       @Value("${qeue.rabbitmq.publisher-enabled}") boolean publisherEnabled) {
         this.outboxRepository = outboxRepository;
         this.rabbitTemplate = rabbitTemplate;
-        this.properties = properties;
+        this.publisherEnabled = publisherEnabled;
     }
 
-    @Scheduled(fixedDelayString = "${qeue.rabbitmq.publisher-fixed-delay-ms:5000}")
+    @Scheduled(fixedDelay = 5000)
     public void publishPendingIfEnabled() {
-        if (properties.isPublisherEnabled()) {
+        if (publisherEnabled) {
             publishPending();
         }
     }
 
-    @Transactional
+    // Keeps going while a whole batch went out, so a backlog does not wait 5 s per 100 rows.
     public int publishPending() {
+        int total = 0;
+        int sent;
+        do {
+            sent = publishBatch();
+            total += sent;
+        } while (sent == BATCH_SIZE);
+        return total;
+    }
+
+    // ponytail: single replica, add FOR UPDATE SKIP LOCKED when replicas > 1
+    private int publishBatch() {
         int publishedCount = 0;
-        for (RegistrationOutboxMessage message : outboxRepository.findByStatusOrderByCreatedAtAsc(OutboxStatus.PENDING)) {
+        for (RegistrationOutboxMessage message : outboxRepository.findTop100ByStatusOrderBySeqAsc(OutboxStatus.PENDING)) {
             if (!publishOne(message)) {
-                // Broker is unreachable; later messages will fail too. Stop and
-                // retry the whole batch on the next scheduled run, preserving order.
+                // Stop so later rows never overtake this one; the next run retries it.
                 break;
             }
-            if (message.getStatus() == OutboxStatus.PUBLISHED) {
-                publishedCount++;
-            }
+            publishedCount++;
         }
         return publishedCount;
     }
 
     private boolean publishOne(RegistrationOutboxMessage message) {
-        String routingKey;
-        try {
-            routingKey = routingKeyFor(message);
-        } catch (IllegalArgumentException ex) {
-            // Permanently unroutable message: mark FAILED so it never blocks the queue.
-            message.setStatus(OutboxStatus.FAILED);
-            outboxRepository.save(message);
-            log.error(
-                    "Unroutable registration outbox message action=publish_outbox messageId={} aggregateId={} eventType={} reason={}",
-                    message.getId(),
-                    message.getAggregateId(),
-                    message.getEventType(),
-                    ex.getMessage()
-            );
-            return true; // continue with the rest of the batch
-        }
-
+        CorrelationData correlation = new CorrelationData(message.getId().toString());
         try {
             rabbitTemplate.convertAndSend(
-                    properties.getExchange(),
-                    routingKey,
+                    EXCHANGE,
+                    message.getRoutingKey(),
                     message.getPayloadJson(),
                     rabbitMessage -> {
                         MessageProperties messageProperties = rabbitMessage.getMessageProperties();
@@ -83,33 +84,39 @@ public class RegistrationOutboxPublisher {
                         messageProperties.setContentType(MessageProperties.CONTENT_TYPE_JSON);
                         messageProperties.setHeader("eventType", message.getEventType());
                         messageProperties.setHeader("aggregateId", message.getAggregateId().toString());
+                        if (message.getRequestId() != null) {
+                            messageProperties.setHeader(RequestIdFilter.HEADER, message.getRequestId());
+                        }
                         return rabbitMessage;
-                    }
+                    },
+                    correlation
             );
-            message.setStatus(OutboxStatus.PUBLISHED);
-            message.setPublishedAt(Instant.now());
-            outboxRepository.save(message);
-            return true;
-        } catch (AmqpException ex) {
-            // Transient broker failure: leave PENDING so the next run retries it
-            // instead of silently dropping the event.
-            log.warn(
-                    "Failed to publish registration outbox message, will retry action=publish_outbox messageId={} aggregateId={} eventType={} reason={}",
-                    message.getId(),
-                    message.getAggregateId(),
-                    message.getEventType(),
-                    ex.getMessage()
-            );
+            CorrelationData.Confirm confirm = correlation.getFuture().get(CONFIRM_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+            // Spring sets the returned message before completing the future, so this check is not racy.
+            if (!confirm.ack() || correlation.getReturned() != null) {
+                logRetry(message, confirm.ack() ? "returned: no queue bound" : "nack: " + confirm.reason());
+                return false;
+            }
+        } catch (AmqpException | ExecutionException | TimeoutException ex) {
+            logRetry(message, ex.toString());
+            return false;
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
             return false;
         }
+        message.setStatus(OutboxStatus.PUBLISHED);
+        message.setPublishedAt(Instant.now());
+        outboxRepository.save(message);
+        return true;
     }
 
-    private String routingKeyFor(RegistrationOutboxMessage message) {
-        return switch (message.getEventType()) {
-            case "RegistrationConfirmed" -> properties.getRegistrationConfirmedRoutingKey();
-            case "RegistrationCancelled" -> properties.getRegistrationCancelledRoutingKey();
-            case "CheckInCompleted" -> properties.getCheckInCompletedRoutingKey();
-            default -> throw new IllegalArgumentException("Unsupported registration outbox type " + message.getEventType());
-        };
+    private void logRetry(RegistrationOutboxMessage message, String reason) {
+        log.warn(
+                "Outbox message not confirmed, will retry action=publish_outbox messageId={} aggregateId={} eventType={} reason={}",
+                message.getId(),
+                message.getAggregateId(),
+                message.getEventType(),
+                reason
+        );
     }
 }

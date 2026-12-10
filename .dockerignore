@@ -1,0 +1,5 @@
+*
+!pom.xml
+!services
+**/target
+**/node_modules

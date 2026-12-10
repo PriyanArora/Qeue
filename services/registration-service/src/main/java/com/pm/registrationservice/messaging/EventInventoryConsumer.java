@@ -1,127 +1,42 @@
 package com.pm.registrationservice.messaging;
 
-import com.pm.registrationservice.model.EventInventory;
-import com.pm.registrationservice.model.EventStatus;
-import com.pm.registrationservice.model.RegistrationTypeInventory;
-import com.pm.registrationservice.repository.EventInventoryRepository;
-import com.pm.registrationservice.repository.RegistrationTypeInventoryRepository;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import com.pm.registrationservice.config.RegistrationRabbitConfig;
+import com.pm.registrationservice.service.EventInventoryMessage;
+import com.pm.registrationservice.service.InventoryProjectionService;
+import com.pm.registrationservice.web.RequestIdFilter;
+import org.slf4j.MDC;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
+import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
+/** Parses an event-service message and hands it to the projection; each handler owns its transaction. */
 @Component
 public class EventInventoryConsumer {
-    private static final Logger log = LoggerFactory.getLogger(EventInventoryConsumer.class);
-
-    private final EventInventoryRepository inventoryRepository;
-    private final RegistrationTypeInventoryRepository typeInventoryRepository;
+    private final InventoryProjectionService projection;
     private final ObjectMapper objectMapper;
 
-    public EventInventoryConsumer(EventInventoryRepository inventoryRepository,
-                                  RegistrationTypeInventoryRepository typeInventoryRepository,
-                                  ObjectMapper objectMapper) {
-        this.inventoryRepository = inventoryRepository;
-        this.typeInventoryRepository = typeInventoryRepository;
+    public EventInventoryConsumer(InventoryProjectionService projection, ObjectMapper objectMapper) {
+        this.projection = projection;
         this.objectMapper = objectMapper;
     }
 
-    @RabbitListener(
-            queues = "${qeue.rabbitmq.inventory-queue}",
-            autoStartup = "${qeue.rabbitmq.listener-enabled:false}"
-    )
-    @Transactional
-    public void consumeEventMessage(String payloadJson) {
-        EventInventoryMessage message = readMessage(payloadJson);
-        validateMessage(message);
-
-        switch (message.eventType()) {
-            case "EventPublished" -> handlePublished(message);
-            case "EventCancelled" -> handleCancelled(message);
-            default -> throw new IllegalArgumentException("Unsupported event inventory message type " + message.eventType());
-        }
-    }
-
-    private EventInventoryMessage readMessage(String payloadJson) {
-        try {
-            return objectMapper.readValue(payloadJson, EventInventoryMessage.class);
-        } catch (JacksonException ex) {
-            throw new IllegalArgumentException("Unable to read event inventory message", ex);
-        }
-    }
-
-    private void validateMessage(EventInventoryMessage message) {
-        if (message.eventId() == null) {
-            throw new IllegalArgumentException("Event inventory message requires eventId");
-        }
-        if (message.title() == null || message.title().isBlank()) {
-            throw new IllegalArgumentException("Event inventory message requires title");
-        }
-        if (message.organizerId() == null) {
-            throw new IllegalArgumentException("Event inventory message requires organizerId");
-        }
-        if (message.startsAt() == null) {
-            throw new IllegalArgumentException("Event inventory message requires startsAt");
-        }
-        if (message.capacity() == null || message.capacity() < 1) {
-            throw new IllegalArgumentException("Event inventory message requires positive capacity");
-        }
-    }
-
-    private void handlePublished(EventInventoryMessage message) {
-        projectInventory(message, EventStatus.PUBLISHED);
-        upsertRegistrationTypes(message);
-        log.info("Projected event inventory action=event_published eventId={}", message.eventId());
-    }
-
-    private void handleCancelled(EventInventoryMessage message) {
-        projectInventory(message, EventStatus.CANCELLED);
-        for (RegistrationTypeInventory typeInventory : typeInventoryRepository.findByEventId(message.eventId())) {
-            typeInventory.setActive(false);
-            typeInventoryRepository.save(typeInventory);
-        }
-        log.info("Projected event inventory action=event_cancelled eventId={}", message.eventId());
-    }
-
-    private void projectInventory(EventInventoryMessage message, EventStatus status) {
-        EventInventory inventory = inventoryRepository.findById(message.eventId())
-                .orElseGet(EventInventory::new);
-        boolean newInventory = inventory.getEventId() == null;
-
-        inventory.setEventId(message.eventId());
-        inventory.setOrganizerId(message.organizerId());
-        inventory.setTitle(message.title());
-        inventory.setStartsAt(message.startsAt());
-        inventory.setVenueName(message.venueName());
-        inventory.setTimezone(message.timezone());
-        inventory.setCapacity(message.capacity());
-        inventory.setConfirmedCount(newInventory ? 0 : inventory.getConfirmedCount());
-        inventory.setEventStatus(status);
-
-        inventoryRepository.save(inventory);
-    }
-
-    private void upsertRegistrationTypes(EventInventoryMessage message) {
-        if (message.registrationTypes() == null) {
-            return;
-        }
-        for (EventInventoryMessage.RegistrationTypeProjection projection : message.registrationTypes()) {
-            if (projection.registrationTypeId() == null || projection.name() == null || projection.capacity() == null) {
-                continue;
+    @RabbitListener(queues = RegistrationRabbitConfig.INVENTORY_QUEUE)
+    public void consumeEventMessage(String payloadJson,
+                                    @Header(name = RequestIdFilter.HEADER, required = false) String requestId) {
+        // The request that caused the message tags every log line and any outbox row written here (OUT-7).
+        try (MDC.MDCCloseable ignored = MDC.putCloseable(RequestIdFilter.MDC_KEY, requestId)) {
+            EventInventoryMessage message = objectMapper.readValue(payloadJson, EventInventoryMessage.class);
+            if (message.eventId() == null) {
+                throw new IllegalArgumentException("Event inventory message requires eventId");
             }
-            RegistrationTypeInventory inventory = typeInventoryRepository.findById(projection.registrationTypeId())
-                    .orElseGet(RegistrationTypeInventory::new);
-            boolean newInventory = inventory.getRegistrationTypeId() == null;
-            inventory.setRegistrationTypeId(projection.registrationTypeId());
-            inventory.setEventId(message.eventId());
-            inventory.setName(projection.name());
-            inventory.setCapacity(projection.capacity());
-            inventory.setConfirmedCount(newInventory ? 0 : inventory.getConfirmedCount());
-            inventory.setActive(Boolean.TRUE.equals(projection.active()));
-            typeInventoryRepository.save(inventory);
+
+            switch (message.eventType()) {
+                case "EventPublished" -> projection.handlePublished(message);
+                case "EventCancelled" -> projection.handleCancelled(message);
+                case "SurveyPublished" -> projection.handleSurveyPublished(message);
+                default -> throw new IllegalArgumentException("Unsupported event inventory message type " + message.eventType());
+            }
         }
     }
 }

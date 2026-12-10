@@ -1,36 +1,17 @@
 # Local Infrastructure
 
-Compose starts the full local platform.
+`docker-compose.yml` runs the full local platform. Setup, URLs and seed accounts are in the [root README](../README.md#run-the-full-local-app).
 
-## Start
-
-```sh
-docker compose -f infra/docker-compose.yml up -d
-```
-
-## Status
+Run these from the repository root. Compose reads the root `.env` only through `--env-file`.
 
 ```sh
-docker compose -f infra/docker-compose.yml ps
+docker compose --env-file .env -f infra/docker-compose.yml up --build -d   # start
+docker compose --env-file .env -f infra/docker-compose.yml ps              # status
+docker compose --env-file .env -f infra/docker-compose.yml logs -f <service>
+docker compose --env-file .env -f infra/docker-compose.yml down            # stop
+docker compose --env-file .env -f infra/docker-compose.yml down -v         # stop and wipe database and broker volumes
 ```
 
-## Stop
+The web client (`3000`) is the only port open to the network. The gateway, Postgres, RabbitMQ and Mailpit bind to `127.0.0.1`; the backend services publish no ports.
 
-```sh
-docker compose -f infra/docker-compose.yml down
-```
-
-## Reset Volumes
-
-```sh
-docker compose -f infra/docker-compose.yml down -v
-```
-
-## Local URLs
-
-- Web client: `http://localhost:3000`
-- Gateway: `http://localhost:8080`
-- RabbitMQ management UI: `http://localhost:15672`
-- MailHog UI: `http://localhost:8025`
-
-Use `RABBITMQ_USERNAME` and `RABBITMQ_PASSWORD` from `.env.example` for RabbitMQ login. All defaults in `infra/docker-compose.yml` are dummy local values only.
+`deploy/k8s/base/01-create-databases.sh` creates the four service databases and users on the first start. Changing their passwords in `.env` needs `down -v`.

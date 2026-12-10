@@ -1,5 +1,7 @@
+import { Link } from 'react-router-dom';
 import { Container } from '../components/layout/Page';
-import { ButtonLink } from '../components/ui/Button';
+import { buttonVariants } from '@/components/ui/button';
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
 
 export function NotFoundPage() {
   return (
@@ -39,20 +41,21 @@ function StatusShell({
   secondary: { label: string; to: string };
 }) {
   return (
-    <div className="flex min-h-[70vh] items-center bg-paper">
-      <Container className="text-center">
-        <div className="mx-auto flex max-w-md flex-col items-center">
-          <p className="font-mono text-[clamp(4rem,12vw,7rem)] font-medium leading-none tracking-tight text-zinc-200">
-            {code}
-          </p>
-          <h1 className="mt-4 text-3xl font-semibold tracking-tight text-ink">{title}</h1>
-          <p className="mt-3 text-sm text-zinc-500">{description}</p>
-          <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
-            <ButtonLink to={primary.to}>{primary.label}</ButtonLink>
-            <ButtonLink to={secondary.to} variant="outline">{secondary.label}</ButtonLink>
-          </div>
-        </div>
-      </Container>
-    </div>
+    <Container className="flex min-h-[70vh] items-center">
+      <title>{`${title} | qeue`}</title>
+      <Empty>
+        <EmptyHeader>
+          <EmptyMedia className="font-mono text-6xl font-medium text-muted-foreground">{code}</EmptyMedia>
+          <EmptyTitle className="text-2xl">{title}</EmptyTitle>
+          <EmptyDescription>{description}</EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent className="flex-row justify-center">
+          <Link to={primary.to} className={buttonVariants()}>{primary.label}</Link>
+          <Link to={secondary.to} className={buttonVariants({ variant: 'outline' })}>
+            {secondary.label}
+          </Link>
+        </EmptyContent>
+      </Empty>
+    </Container>
   );
 }

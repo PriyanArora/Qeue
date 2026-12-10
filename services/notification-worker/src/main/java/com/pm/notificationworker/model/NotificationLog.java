@@ -31,9 +31,6 @@ public class NotificationLog {
     @Column(nullable = false, length = 30)
     private NotificationStatus status;
 
-    @Column(length = 120)
-    private String messageId;
-
     @Column(length = 240)
     private String renderedSubject;
 
@@ -89,14 +86,6 @@ public class NotificationLog {
 
     public void setStatus(NotificationStatus status) {
         this.status = status;
-    }
-
-    public String getMessageId() {
-        return messageId;
-    }
-
-    public void setMessageId(String messageId) {
-        this.messageId = messageId;
     }
 
     public String getRenderedSubject() {

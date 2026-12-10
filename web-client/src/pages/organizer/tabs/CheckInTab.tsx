@@ -1,12 +1,23 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { ScanLine, CheckCircle2, XCircle, AlertTriangle } from 'lucide-react';
-import { organizerApi, ApiError } from '../../../lib/api';
+import { organizerApi, errorMessage } from '../../../lib/api';
 import type { CheckInResponse } from '../../../lib/types';
 import { formatTime } from '../../../lib/format';
-import { useEventContext } from '../EventManageLayout';
-import { Card, SectionHeading } from '../../../components/ui/Card';
-import { Button } from '../../../components/ui/Button';
-import { Input } from '../../../components/ui/Field';
+import { useEventContext } from '../eventContext';
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Field, FieldLabel } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import {
+  Item,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemMedia,
+  ItemTitle,
+} from '@/components/ui/item';
+import { Spinner } from '@/components/ui/spinner';
 
 type Outcome = 'CHECKED_IN' | 'ALREADY' | 'ERROR';
 interface LogEntry {
@@ -14,6 +25,14 @@ interface LogEntry {
   email?: string;
   message: string;
   at: string;
+}
+
+const LOG_LIMIT = 12;
+
+function OutcomeIcon({ outcome }: { outcome: Outcome }) {
+  if (outcome === 'CHECKED_IN') return <CheckCircle2 />;
+  if (outcome === 'ALREADY') return <AlertTriangle />;
+  return <XCircle />;
 }
 
 export function CheckInTab() {
@@ -31,16 +50,16 @@ export function CheckInTab() {
     setBusy(true);
     try {
       const res = await organizerApi.checkIn(event.id, ticketCode);
-      const outcome: Outcome = res.status === 'CHECKED_IN' ? 'CHECKED_IN' : 'ALREADY';
+      const outcome: Outcome = res.firstCheckIn ? 'CHECKED_IN' : 'ALREADY';
       const message = outcome === 'CHECKED_IN' ? 'Checked in successfully' : 'Already checked in';
       setLast({ outcome, data: res, message });
-      setLog((prev) => [{ outcome, email: res.attendeeEmail, message, at: res.checkedInAt }, ...prev].slice(0, 12));
+      setLog((prev) => [{ outcome, email: res.attendeeEmail, message, at: res.checkedInAt }, ...prev].slice(0, LOG_LIMIT));
     } catch (err) {
-      const isConflict = err instanceof ApiError && err.status === 409;
-      const message = err instanceof ApiError ? err.message : 'Check-in failed.';
-      const outcome: Outcome = isConflict ? 'ALREADY' : 'ERROR';
+      // A 409 carries "Cancelled registrations cannot be checked in"; repeat scans are 200 with firstCheckIn false.
+      const message = errorMessage(err, 'Check-in failed.');
+      const outcome: Outcome = 'ERROR';
       setLast({ outcome, message });
-      setLog((prev) => [{ outcome, message, at: new Date().toISOString() }, ...prev].slice(0, 12));
+      setLog((prev) => [{ outcome, message, at: new Date().toISOString() }, ...prev].slice(0, LOG_LIMIT));
     } finally {
       setBusy(false);
       setCode('');
@@ -50,93 +69,72 @@ export function CheckInTab() {
 
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-      <div>
-        <SectionHeading title="Check-in" description="Enter or scan an attendee's ticket code to check them in." />
-        <Card className="p-6">
+      <Card>
+        <CardHeader>
+          <CardTitle>Check-in</CardTitle>
+          <CardDescription>Enter or scan an attendee's ticket code to check them in.</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-5">
           <form onSubmit={submit}>
-            <label className="text-[13px] font-medium text-zinc-700">Ticket code</label>
-            <div className="mt-2 flex gap-2.5">
-              <Input
-                ref={inputRef}
-                value={code}
-                onChange={(e) => setCode(e.target.value.toUpperCase())}
-                placeholder="ABCD-1234"
-                autoFocus
-                autoComplete="off"
-                className="font-mono text-lg tracking-widest"
-              />
-              <Button type="submit" loading={busy} leftIcon={<ScanLine className="h-4 w-4" />}>
-                Check in
-              </Button>
-            </div>
+            <Field>
+              <FieldLabel htmlFor="ticket-code">Ticket code</FieldLabel>
+              <div className="flex gap-2">
+                <Input
+                  id="ticket-code"
+                  ref={inputRef}
+                  value={code}
+                  onChange={(e) => setCode(e.target.value.toUpperCase())}
+                  placeholder="K7QM2XWJ4RT5HN3B"
+                  autoFocus
+                  autoComplete="off"
+                  className="font-mono tracking-widest"
+                />
+                <Button type="submit" disabled={busy}>
+                  {busy ? <Spinner aria-hidden /> : <ScanLine />}
+                  Check in
+                </Button>
+              </div>
+            </Field>
           </form>
 
-          {last && (
-            <div
-              className={`mt-5 flex items-start gap-3 rounded-lg border p-4 ${
-                last.outcome === 'CHECKED_IN'
-                  ? 'border-emerald-200 bg-emerald-50'
-                  : last.outcome === 'ALREADY'
-                    ? 'border-amber-200 bg-amber-50'
-                    : 'border-red-200 bg-red-50'
-              }`}
-            >
-              {last.outcome === 'CHECKED_IN' ? (
-                <CheckCircle2 className="h-6 w-6 shrink-0 text-emerald-600" />
-              ) : last.outcome === 'ALREADY' ? (
-                <AlertTriangle className="h-6 w-6 shrink-0 text-amber-600" />
-              ) : (
-                <XCircle className="h-6 w-6 shrink-0 text-red-700" />
-              )}
-              <div>
-                <p
-                  className={`text-sm font-semibold ${
-                    last.outcome === 'CHECKED_IN'
-                      ? 'text-emerald-800'
-                      : last.outcome === 'ALREADY'
-                        ? 'text-amber-800'
-                        : 'text-red-800'
-                  }`}
-                >
-                  {last.message}
-                </p>
-                {last.data?.attendeeEmail && <p className="text-[13px] text-zinc-600">{last.data.attendeeEmail}</p>}
-                {last.data?.checkedInAt && (
-                  <p className="text-[12px] text-zinc-500">at {formatTime(last.data.checkedInAt, event.timezone)}</p>
-                )}
-              </div>
-            </div>
-          )}
-        </Card>
-      </div>
+          {last ? (
+            <Alert role="status" variant={last.outcome === 'ERROR' ? 'destructive' : 'default'}>
+              <OutcomeIcon outcome={last.outcome} />
+              <AlertTitle>{last.message}</AlertTitle>
+              {last.data ? (
+                <AlertDescription>
+                  {last.data.attendeeEmail} · {formatTime(last.data.checkedInAt, event.timezone)}
+                </AlertDescription>
+              ) : null}
+            </Alert>
+          ) : null}
+        </CardContent>
+      </Card>
 
-      <div>
-        <SectionHeading title="Recent activity" description="Check-ins from this session." />
-        <Card className="p-2">
+      <Card>
+        <CardHeader>
+          <CardTitle>Recent activity</CardTitle>
+          <CardDescription>Check-ins from this session.</CardDescription>
+        </CardHeader>
+        <CardContent>
           {log.length === 0 ? (
-            <p className="px-4 py-10 text-center text-sm text-zinc-400">No check-ins yet this session.</p>
+            <p className="py-8 text-center text-sm text-muted-foreground">No check-ins yet this session.</p>
           ) : (
-            <ul className="divide-y divide-zinc-100">
-              {log.map((e, i) => (
-                <li key={i} className="flex items-center gap-3 px-3 py-2.5">
-                  {e.outcome === 'CHECKED_IN' ? (
-                    <CheckCircle2 className="h-4 w-4 text-emerald-500" />
-                  ) : e.outcome === 'ALREADY' ? (
-                    <AlertTriangle className="h-4 w-4 text-amber-500" />
-                  ) : (
-                    <XCircle className="h-4 w-4 text-red-500" />
-                  )}
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-[13px] text-zinc-800">{e.email ?? e.message}</p>
-                    {e.email && <p className="text-[11px] text-zinc-400">{e.message}</p>}
-                  </div>
-                  <span className="text-[11px] text-zinc-400">{formatTime(e.at, event.timezone)}</span>
-                </li>
+            <ItemGroup>
+              {log.map((entry, i) => (
+                <Item key={i} size="xs" className={entry.outcome === 'ERROR' ? 'text-destructive' : undefined}>
+                  <ItemMedia variant="icon"><OutcomeIcon outcome={entry.outcome} /></ItemMedia>
+                  <ItemContent>
+                    <ItemTitle>{entry.email ?? entry.message}</ItemTitle>
+                    {entry.email ? <ItemDescription>{entry.message}</ItemDescription> : null}
+                  </ItemContent>
+                  <span className="text-xs text-muted-foreground">{formatTime(entry.at, event.timezone)}</span>
+                </Item>
               ))}
-            </ul>
+            </ItemGroup>
           )}
-        </Card>
-      </div>
+        </CardContent>
+      </Card>
     </div>
   );
 }

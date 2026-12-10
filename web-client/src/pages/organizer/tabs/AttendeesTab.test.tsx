@@ -1,0 +1,50 @@
+import { screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+import type { Registration, RegistrationQuestion } from '../../../lib/types';
+import { event, mockApi, organizer, renderApp } from '../../../test/app';
+
+const question: RegistrationQuestion = {
+  id: 'q1',
+  eventId: event.id,
+  questionText: 'Dietary needs',
+  questionType: 'TEXT',
+  required: false,
+  sortOrder: 0,
+  active: true,
+};
+
+const registration: Registration = {
+  registrationId: 'r1',
+  eventId: event.id,
+  eventTitle: event.title,
+  startsAt: event.startsAt,
+  attendeeId: 'u1',
+  attendeeEmail: 'ada@qeue.local',
+  attendeeDisplayNameSnapshot: 'Ada Attendee',
+  status: 'CONFIRMED',
+  checkInStatus: 'NOT_CHECKED_IN',
+  createdAt: '2026-01-02T00:00:00Z',
+  answers: [
+    { questionId: 'q1', answerText: 'Vegan' },
+  ],
+};
+
+describe('attendees tab', () => {
+  it('labels each answer with its question text', async () => {
+    mockApi({
+      'GET /api/auth/me': () => ({ body: organizer }),
+      [`GET /api/organizer/events/${event.id}`]: () => ({ body: event }),
+      [`GET /api/organizer/events/${event.id}/registration-types`]: () => ({ body: [] }),
+      [`GET /api/organizer/events/${event.id}/registration-questions`]: () => ({ body: [question] }),
+      [`GET /api/organizer/events/${event.id}/registrations?sort=createdAtDesc`]: () => ({ body: [registration] }),
+    });
+    const user = userEvent.setup();
+    renderApp(`/organizer/events/${event.id}/attendees`, organizer);
+
+    await user.click(await screen.findByRole('button', { name: 'View details for ada@qeue.local' }));
+
+    expect(await screen.findByText('Dietary needs')).toBeInTheDocument();
+    expect(screen.getByText('Vegan')).toBeInTheDocument();
+  });
+});

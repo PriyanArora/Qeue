@@ -4,15 +4,12 @@ import com.pm.identityservice.dto.AuthResponseDTO;
 import com.pm.identityservice.dto.LoginRequestDTO;
 import com.pm.identityservice.dto.RegisterRequestDTO;
 import com.pm.identityservice.dto.UserResponseDTO;
-import com.pm.identityservice.security.JwtPrincipal;
 import com.pm.identityservice.service.IdentityService;
+import com.pm.identityservice.web.CurrentUser;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
-
-import java.util.Map;
 
 @RestController
 @RequestMapping("/api")
@@ -21,11 +18,6 @@ public class AuthController {
 
     public AuthController(IdentityService identityService) {
         this.identityService = identityService;
-    }
-
-    @GetMapping("/internal/health")
-    public Map<String, String> health() {
-        return Map.of("status", "UP", "service", "identity-service");
     }
 
     @PostMapping("/auth/register")
@@ -38,8 +30,9 @@ public class AuthController {
         return identityService.login(request);
     }
 
+    // The gateway verifies the token and sets the X-User-* headers (AUTH-11).
     @GetMapping("/auth/me")
-    public UserResponseDTO me(@AuthenticationPrincipal JwtPrincipal principal) {
-        return identityService.getCurrentUser(principal.userId());
+    public UserResponseDTO me(CurrentUser user) {
+        return identityService.getCurrentUser(user.id());
     }
 }

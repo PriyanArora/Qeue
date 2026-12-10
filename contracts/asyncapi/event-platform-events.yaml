@@ -11,6 +11,7 @@ x-queues:
     consumes:
       - event.published.v1
       - event.cancelled.v1
+      - survey.published.v1
     deadLetterQueue: registration.event-inventory.dlq
   notification.registration-events:
     consumes:
@@ -29,6 +30,11 @@ channels:
     messages:
       EventCancelled:
         $ref: "#/components/messages/EventCancelled"
+  surveyPublished:
+    address: survey.published.v1
+    messages:
+      SurveyPublished:
+        $ref: "#/components/messages/SurveyPublished"
   registrationConfirmed:
     address: registration.confirmed.v1
     messages:
@@ -54,6 +60,11 @@ components:
       name: EventCancelled
       payload:
         $ref: "#/components/schemas/EventInventoryMessage"
+    SurveyPublished:
+      name: SurveyPublished
+      summary: The survey that now takes answers for the event. Sent after EventPublished; a later one replaces it.
+      payload:
+        $ref: "#/components/schemas/SurveyPublishedMessage"
     RegistrationConfirmed:
       name: RegistrationConfirmed
       payload:
@@ -69,7 +80,7 @@ components:
   schemas:
     EventInventoryMessage:
       type: object
-      required: [eventType, eventId, organizerId, title, startsAt, capacity, status, registrationTypes]
+      required: [eventType, eventId, organizerId, title, startsAt, capacity, registrationTypes, registrationQuestions]
       properties:
         eventType:
           type: string
@@ -92,16 +103,57 @@ components:
         capacity:
           type: integer
           minimum: 1
-        status:
-          type: string
-          enum: [PUBLISHED, CANCELLED]
         registrationTypes:
           type: array
           items:
             $ref: "#/components/schemas/RegistrationTypeProjection"
+        registrationQuestions:
+          description: Active registration questions. Setup is frozen at publish, so this is the full set.
+          type: array
+          items:
+            $ref: "#/components/schemas/RegistrationQuestionProjection"
+    RegistrationQuestionProjection:
+      type: object
+      required: [questionId, required]
+      properties:
+        questionId:
+          type: string
+          format: uuid
+        required:
+          type: boolean
+    SurveyPublishedMessage:
+      type: object
+      required: [eventType, eventId, surveyId, questions]
+      properties:
+        eventType:
+          type: string
+          enum: [SurveyPublished]
+        eventId:
+          type: string
+          format: uuid
+        surveyId:
+          type: string
+          format: uuid
+        questions:
+          description: The survey's questions. A survey cannot be edited, so this is the full set.
+          type: array
+          items:
+            $ref: "#/components/schemas/SurveyQuestionProjection"
+    SurveyQuestionProjection:
+      type: object
+      required: [questionId, required, questionType]
+      properties:
+        questionId:
+          type: string
+          format: uuid
+        required:
+          type: boolean
+        questionType:
+          type: string
+          enum: [TEXT, LONG_TEXT, YES_NO, RATING_1_TO_5]
     RegistrationTypeProjection:
       type: object
-      required: [registrationTypeId, name, capacity, active]
+      required: [registrationTypeId, name, capacity]
       properties:
         registrationTypeId:
           type: string
@@ -110,11 +162,9 @@ components:
           type: string
         capacity:
           type: integer
-        active:
-          type: boolean
     RegistrationNotificationMessage:
       type: object
-      required: [eventType, registrationId, eventId, eventTitle, attendeeId, attendeeEmail, status, createdAt]
+      required: [eventType, registrationId, eventId, eventTitle, attendeeEmail]
       properties:
         eventType:
           type: string
@@ -133,19 +183,19 @@ components:
         venueName:
           type: string
         registrationTypeName:
-          type: string
-        attendeeId:
-          type: string
-          format: uuid
+          type: [string, "null"]
         attendeeEmail:
           type: string
           format: email
-        status:
-          type: string
-          enum: [CONFIRMED, CANCELLED]
-        createdAt:
-          type: string
-          format: date-time
         cancelledAt:
           type: string
           format: date-time
+          description: Present on RegistrationCancelled.
+        reason:
+          type: string
+          enum: [ATTENDEE, EVENT_CANCELLED]
+          description: Present on RegistrationCancelled. ATTENDEE when the attendee cancelled, EVENT_CANCELLED when the event-cancel cascade did.
+        checkedInAt:
+          type: string
+          format: date-time
+          description: Present on CheckInCompleted.

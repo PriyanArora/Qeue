@@ -1,11 +1,8 @@
 package com.pm.notificationworker.service;
 
 import com.pm.notificationworker.config.NotificationProperties;
-import com.pm.notificationworker.messaging.RegistrationNotificationMessage;
-import com.pm.notificationworker.model.NotificationTemplate;
 import com.pm.notificationworker.model.NotificationStatus;
 import com.pm.notificationworker.model.NotificationType;
-import com.pm.notificationworker.repository.NotificationTemplateRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.mail.MailException;
@@ -13,35 +10,29 @@ import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Service;
 
+import java.util.regex.Pattern;
+
 @Service
 public class NotificationDeliveryService {
     private static final Logger log = LoggerFactory.getLogger(NotificationDeliveryService.class);
 
     private final NotificationProperties properties;
     private final JavaMailSender mailSender;
-    private final NotificationTemplateRepository templateRepository;
 
-    public NotificationDeliveryService(NotificationProperties properties,
-                                       JavaMailSender mailSender,
-                                       NotificationTemplateRepository templateRepository) {
+    public NotificationDeliveryService(NotificationProperties properties, JavaMailSender mailSender) {
         this.properties = properties;
         this.mailSender = mailSender;
-        this.templateRepository = templateRepository;
     }
 
     public NotificationDeliveryResult deliver(NotificationType type, RegistrationNotificationMessage message) {
-        NotificationTemplate template = templateRepository
-                .findFirstByNotificationTypeAndActiveTrueOrderByUpdatedAtDesc(type)
-                .orElse(null);
-        String subject = render(template != null ? template.getSubjectTemplate() : fallbackSubject(type), message);
-        String body = render(template != null ? template.getBodyTemplate() : fallbackBody(type), message);
-        if (!properties.isMailhogEnabled()) {
+        String subject = subjectFor(type, message);
+        String body = bodyFor(type, message);
+        if (!properties.smtpEnabled()) {
             log.info(
-                    "Notification recorded without SMTP action=notification_log_only type={} registrationId={} eventId={} recipient={}",
+                    "Notification recorded without SMTP action=notification_log_only type={} registrationId={} eventId={}",
                     type,
                     message.registrationId(),
-                    message.eventId(),
-                    message.attendeeEmail()
+                    message.eventId()
             );
             return new NotificationDeliveryResult(NotificationStatus.SKIPPED, subject, body);
         }
@@ -56,46 +47,36 @@ public class NotificationDeliveryService {
             return new NotificationDeliveryResult(NotificationStatus.SENT, subject, body);
         } catch (MailException ex) {
             log.warn(
-                    "Notification delivery failed action=send_mailhog type={} registrationId={} eventId={} recipient={} reason={}",
+                    "Notification delivery failed action=send_smtp type={} registrationId={} eventId={} reason={}",
                     type,
                     message.registrationId(),
                     message.eventId(),
-                    message.attendeeEmail(),
-                    ex.getMessage()
+                    // SMTP rejections echo the address back (NTF-13).
+                    String.valueOf(ex.getMessage()).replaceAll("(?i)" + Pattern.quote(message.attendeeEmail()), "<recipient>")
             );
             return new NotificationDeliveryResult(NotificationStatus.FAILED, subject, body);
         }
     }
 
-    private String fallbackSubject(NotificationType type) {
+    private String subjectFor(NotificationType type, RegistrationNotificationMessage message) {
+        String title = blank(message.eventTitle());
         return switch (type) {
-            case REGISTRATION_CONFIRMED -> "Registration confirmed: {{eventTitle}}";
-            case REGISTRATION_CANCELLED -> "Registration cancelled: {{eventTitle}}";
-            case CHECK_IN_CONFIRMATION -> "Checked in: {{eventTitle}}";
-            case EVENT_CANCELLED -> "Event cancelled: {{eventTitle}}";
-            case EVENT_REMINDER -> "Reminder: {{eventTitle}}";
-            case SURVEY_REQUEST -> "Survey: {{eventTitle}}";
+            case REGISTRATION_CONFIRMED -> "Registration confirmed: " + title;
+            case REGISTRATION_CANCELLED -> "Registration cancelled: " + title;
+            case CHECK_IN_CONFIRMATION -> "Checked in: " + title;
+            case EVENT_CANCELLED -> "Event cancelled: " + title;
         };
     }
 
-    private String fallbackBody(NotificationType type) {
+    private String bodyFor(NotificationType type, RegistrationNotificationMessage message) {
+        String title = blank(message.eventTitle());
         return switch (type) {
-            case REGISTRATION_CONFIRMED -> "Your registration for {{eventTitle}} is confirmed.";
-            case REGISTRATION_CANCELLED -> "Your registration for {{eventTitle}} was cancelled.";
-            case CHECK_IN_CONFIRMATION -> "You are checked in for {{eventTitle}}.";
-            case EVENT_CANCELLED -> "{{eventTitle}} was cancelled.";
-            case EVENT_REMINDER -> "{{eventTitle}} starts at {{startsAt}}.";
-            case SURVEY_REQUEST -> "Please submit feedback for {{eventTitle}}.";
+            case REGISTRATION_CONFIRMED -> "Your registration for " + title + " is confirmed. Start: " + blank(message.startsAt())
+                    + ". Venue: " + blank(message.venueName()) + ". Type: " + blank(message.registrationTypeName()) + ".";
+            case REGISTRATION_CANCELLED -> "Your registration for " + title + " was cancelled.";
+            case CHECK_IN_CONFIRMATION -> "You are checked in for " + title + ".";
+            case EVENT_CANCELLED -> title + " was cancelled.";
         };
-    }
-
-    private String render(String template, RegistrationNotificationMessage message) {
-        return template
-                .replace("{{attendeeEmail}}", blank(message.attendeeEmail()))
-                .replace("{{eventTitle}}", blank(message.eventTitle()))
-                .replace("{{startsAt}}", blank(message.startsAt()))
-                .replace("{{venueName}}", blank(message.venueName()))
-                .replace("{{registrationTypeName}}", blank(message.registrationTypeName()));
     }
 
     private String blank(String value) {

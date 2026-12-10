@@ -1,97 +1,125 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Ticket, Ban, MessageSquareText, CalendarSearch } from 'lucide-react';
-import { registrationsApi, ApiError } from '../../lib/api';
+import { toast } from 'sonner';
+import {
+  AlertCircleIcon,
+  BanIcon,
+  CalendarSearchIcon,
+  MessageSquareTextIcon,
+  TicketIcon,
+} from 'lucide-react';
+import { registrationsApi, errorMessage } from '../../lib/api';
 import { useApi } from '../../hooks/useApi';
-import { useToast } from '../../components/ui/Toast';
 import type { Registration } from '../../lib/types';
 import {
   checkInMeta,
   formatDate,
   formatTime,
-  isPast,
+  hasStarted,
   registrationStatusMeta,
 } from '../../lib/format';
-import { Container, PageHeader } from '../../components/layout/Page';
-import { Card } from '../../components/ui/Card';
-import { Button, ButtonLink } from '../../components/ui/Button';
-import { Badge, StatusBadge } from '../../components/ui/Badge';
-import { LoadingBlock, ErrorState, EmptyState } from '../../components/ui/States';
+import { Container, PageHeader, PageLoading } from '@/components/layout/Page';
+import { Alert, AlertAction, AlertTitle } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Button, buttonVariants } from '@/components/ui/button';
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from '@/components/ui/empty';
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemTitle,
+} from '@/components/ui/item';
+import { ConfirmDialog } from '../../components/organizer/ConfirmDialog';
 import { TicketModal } from '../../components/events/TicketModal';
-import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
 
 export function MyRegistrationsPage() {
-  const { data, loading, error, reload, setData } = useApi((s) => registrationsApi.mine(s), []);
-  const toast = useToast();
+  const { data, initialLoading, error, reload, setData } = useApi((s) => registrationsApi.mine(s), []);
   const [ticketFor, setTicketFor] = useState<Registration | null>(null);
   const [cancelFor, setCancelFor] = useState<Registration | null>(null);
 
   const { upcoming, past } = useMemo(() => {
     const list = (data ?? []).slice().sort((a, b) => +new Date(b.startsAt) - +new Date(a.startsAt));
     return {
-      upcoming: list.filter((r) => !isPast(r.startsAt)).reverse(),
-      past: list.filter((r) => isPast(r.startsAt)),
+      upcoming: list.filter((r) => !hasStarted(r.startsAt)).reverse(),
+      past: list.filter((r) => hasStarted(r.startsAt)),
     };
   }, [data]);
 
   const doCancel = async () => {
     if (!cancelFor) return;
+    const target = cancelFor;
     try {
-      const updated = await registrationsApi.cancel(cancelFor.registrationId);
+      const updated = await registrationsApi.cancel(target.registrationId);
       setData((prev) =>
         (prev ?? []).map((r) => (r.registrationId === updated.registrationId ? updated : r)),
       );
       toast.success('Registration cancelled.');
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Could not cancel.');
+      toast.error(errorMessage(err, 'Could not cancel.'));
     }
   };
 
   return (
-    <div className="bg-paper py-10 sm:py-14">
-      <Container>
-        <PageHeader
-          eyebrow="My account"
-          title="My tickets"
-          description="Your event registrations, tickets, and feedback in one place."
-          actions={<ButtonLink to="/events" variant="outline" leftIcon={<CalendarSearch className="h-4 w-4" />}>Find events</ButtonLink>}
-        />
+    <Container>
+      <title>My tickets | qeue</title>
+      <PageHeader
+        title="My tickets"
+        description="Your event registrations, tickets, and feedback in one place."
+        actions={
+          <Link to="/events" className={buttonVariants({ variant: 'outline' })}>
+            <CalendarSearchIcon />
+            Find events
+          </Link>
+        }
+      />
 
-        {loading ? (
-          <LoadingBlock />
-        ) : error ? (
-          <ErrorState message={error} onRetry={reload} />
-        ) : (data ?? []).length === 0 ? (
-          <EmptyState
-            icon={<Ticket className="h-6 w-6" />}
-            title="No registrations yet"
-            description="When you register for an event, your tickets will show up here."
-            action={<ButtonLink to="/events" size="sm">Browse events</ButtonLink>}
-          />
-        ) : (
-          <div className="space-y-10">
-            <RegSection
-              title="Upcoming"
-              count={upcoming.length}
-              regs={upcoming}
-              onTicket={setTicketFor}
-              onCancel={setCancelFor}
-            />
-            {past.length > 0 && (
-              <RegSection
-                title="Past"
-                count={past.length}
-                regs={past}
-                onTicket={setTicketFor}
-                onCancel={setCancelFor}
-                past
-              />
-            )}
-          </div>
-        )}
-      </Container>
+      {initialLoading ? (
+        <PageLoading />
+      ) : error ? (
+        <Alert variant="destructive">
+          <AlertCircleIcon />
+          <AlertTitle>{error}</AlertTitle>
+          <AlertAction>
+            <Button size="sm" variant="outline" onClick={reload}>
+              Retry
+            </Button>
+          </AlertAction>
+        </Alert>
+      ) : (data ?? []).length === 0 ? (
+        <Empty className="border">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <TicketIcon />
+            </EmptyMedia>
+            <EmptyTitle>No registrations yet</EmptyTitle>
+            <EmptyDescription>
+              When you register for an event, your tickets will show up here.
+            </EmptyDescription>
+          </EmptyHeader>
+          <EmptyContent>
+            <Link to="/events" className={buttonVariants({ size: 'sm' })}>
+              Browse events
+            </Link>
+          </EmptyContent>
+        </Empty>
+      ) : (
+        <div className="space-y-10">
+          <RegSection title="Upcoming" regs={upcoming} onTicket={setTicketFor} onCancel={setCancelFor} />
+          <RegSection title="Past" regs={past} onTicket={setTicketFor} onCancel={setCancelFor} past />
+        </div>
+      )}
 
       <TicketModal registration={ticketFor} open={!!ticketFor} onClose={() => setTicketFor(null)} />
+
       <ConfirmDialog
         open={!!cancelFor}
         onClose={() => setCancelFor(null)}
@@ -101,78 +129,77 @@ export function MyRegistrationsPage() {
         confirmLabel="Cancel registration"
         destructive
       />
-    </div>
+    </Container>
   );
 }
 
 function RegSection({
   title,
-  count,
   regs,
   onTicket,
   onCancel,
   past = false,
 }: {
   title: string;
-  count: number;
   regs: Registration[];
   onTicket: (r: Registration) => void;
   onCancel: (r: Registration) => void;
   past?: boolean;
 }) {
-  if (count === 0) return null;
+  if (regs.length === 0) return null;
   return (
     <section>
-      <h2 className="microlabel mb-4 flex items-center gap-2">
+      <h2 className="mb-4 flex items-center gap-2 text-sm font-medium text-muted-foreground">
         {title}
-        <span className="rounded border border-zinc-300 bg-surface px-1.5 py-0.5 font-mono text-[10px] text-zinc-600">
-          {count}
-        </span>
+        <Badge variant="outline">{regs.length}</Badge>
       </h2>
-      <div className="space-y-3">
+      <ItemGroup>
         {regs.map((r) => {
           const cancelled = r.status === 'CANCELLED';
+          const status = registrationStatusMeta[r.status];
+          const checkIn = checkInMeta[r.checkInStatus];
           return (
-            <Card key={r.registrationId} className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between">
-              <div className="min-w-0">
+            <Item key={r.registrationId} variant="outline">
+              <ItemContent>
                 <div className="flex flex-wrap items-center gap-2">
-                  <StatusBadge meta={registrationStatusMeta[r.status]} />
-                  <StatusBadge meta={checkInMeta[r.checkInStatus]} />
-                  {r.registrationTypeNameSnapshot && (
-                    <Badge className="border-zinc-300 bg-zinc-100 text-zinc-600">
-                      {r.registrationTypeNameSnapshot}
-                    </Badge>
-                  )}
+                  <Badge variant={status.variant}>{status.label}</Badge>
+                  <Badge variant={checkIn.variant}>{checkIn.label}</Badge>
+                  {r.registrationTypeNameSnapshot ? (
+                    <Badge variant="secondary">{r.registrationTypeNameSnapshot}</Badge>
+                  ) : null}
                 </div>
-                <Link to={`/events/${r.eventId}`} className="mt-2 block text-base font-semibold text-ink hover:text-accent">
-                  {r.eventTitle}
-                </Link>
-                <p className="mt-1 font-mono text-[12px] text-zinc-500">
+                <ItemTitle>
+                  <Link to={`/events/${r.eventId}`} className="text-base hover:underline">
+                    {r.eventTitle}
+                  </Link>
+                </ItemTitle>
+                <ItemDescription className="font-mono text-xs">
                   {formatDate(r.startsAt)} · {formatTime(r.startsAt)}
-                </p>
-              </div>
-              <div className="flex shrink-0 flex-wrap items-center gap-2">
-                {!cancelled && (
-                  <Button size="sm" onClick={() => onTicket(r)} leftIcon={<Ticket className="h-4 w-4" />}>
+                </ItemDescription>
+              </ItemContent>
+              <ItemActions>
+                {!cancelled ? (
+                  <Button size="sm" onClick={() => onTicket(r)}>
+                    <TicketIcon />
                     Ticket
                   </Button>
-                )}
+                ) : null}
                 {past ? (
-                  <ButtonLink to={`/events/${r.eventId}/survey`} size="sm" variant="outline" leftIcon={<MessageSquareText className="h-4 w-4" />}>
+                  <Link to={`/events/${r.eventId}/survey`} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+                    <MessageSquareTextIcon />
                     Survey
-                  </ButtonLink>
-                ) : (
-                  !cancelled && (
-                    <Button size="sm" variant="danger" onClick={() => onCancel(r)} leftIcon={<Ban className="h-4 w-4" />}>
-                      Cancel
-                    </Button>
-                  )
-                )}
-              </div>
-            </Card>
+                  </Link>
+                ) : !cancelled ? (
+                  <Button size="sm" variant="destructive" onClick={() => onCancel(r)}>
+                    <BanIcon />
+                    Cancel
+                  </Button>
+                ) : null}
+              </ItemActions>
+            </Item>
           );
         })}
-      </div>
+      </ItemGroup>
     </section>
   );
 }

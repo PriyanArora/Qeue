@@ -1,11 +1,16 @@
+import { formatInTimeZone, fromZonedTime } from 'date-fns-tz';
 import type {
   CheckInStatus,
   EventFormat,
   EventStatus,
   QuestionType,
   RegistrationStatus,
-  SurveyStatus,
 } from './types';
+
+/** True once `startsAt` has passed. Registration closes then; registration-service enforces it, this only shows it. */
+export function hasStarted(startsAt: string): boolean {
+  return new Date(startsAt).getTime() <= Date.now();
+}
 
 /** Format an ISO instant in a given IANA timezone (falls back to local). */
 export function formatDateTime(iso: string, timezone?: string): string {
@@ -45,53 +50,44 @@ export function formatTime(iso: string, timezone?: string): string {
   }).format(d);
 }
 
-/** Compact day badge, e.g. { month: 'JUN', day: '20' }. */
-export function dateParts(iso: string, timezone?: string): { month: string; day: string } {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return { month: '', day: '' };
-  const month = new Intl.DateTimeFormat('en-US', {
-    month: 'short',
-    timeZone: timezone || undefined,
-  })
-    .format(d)
-    .toUpperCase();
-  const day = new Intl.DateTimeFormat('en-US', {
-    day: 'numeric',
-    timeZone: timezone || undefined,
-  }).format(d);
-  return { month, day };
+/** Avatar initials: first and last word, or the first two letters of a single word. */
+export function initials(name: string): string {
+  const [first, ...rest] = name.trim().split(/\s+/).filter(Boolean);
+  if (!first) return '?';
+  const last = rest.at(-1);
+  if (!last) return first.slice(0, 2).toUpperCase();
+  return (first.charAt(0) + last.charAt(0)).toUpperCase();
 }
 
-export function isPast(iso: string): boolean {
-  const d = new Date(iso);
-  return !Number.isNaN(d.getTime()) && d.getTime() < Date.now();
+/** ISO instant -> datetime-local input value, as wall-clock time in the event's timezone. */
+export function toZonedInputValue(iso: string | undefined, timezone: string): string {
+  if (!iso || Number.isNaN(new Date(iso).getTime())) return '';
+  return formatInTimeZone(iso, timezone, "yyyy-MM-dd'T'HH:mm");
 }
 
-/** Convert an ISO instant to the value a datetime-local input expects (local time). */
-export function toLocalInputValue(iso?: string): string {
-  if (!iso) return '';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(
-    d.getHours(),
-  )}:${pad(d.getMinutes())}`;
-}
-
-/** Convert a datetime-local input value back to an ISO instant. */
-export function fromLocalInputValue(value: string): string {
+/** datetime-local input value (wall-clock time in the event's timezone) -> ISO instant. */
+export function fromZonedInputValue(value: string, timezone: string): string {
   if (!value) return '';
-  const d = new Date(value);
+  const d = fromZonedTime(value, timezone);
   return Number.isNaN(d.getTime()) ? '' : d.toISOString();
 }
 
 // ----- Labels & badge styling -----
+
+/** Narrows a <select> value to a key of one of the label maps below, without a cast. */
+export function isKeyOf<K extends string>(labels: Record<K, unknown>, value: string): value is K {
+  return Object.hasOwn(labels, value);
+}
+
+export const EVENT_FORMATS: EventFormat[] = ['IN_PERSON', 'ONLINE', 'HYBRID'];
 
 export const eventFormatLabel: Record<EventFormat, string> = {
   IN_PERSON: 'In person',
   ONLINE: 'Online',
   HYBRID: 'Hybrid',
 };
+
+export const QUESTION_TYPES: QuestionType[] = ['TEXT', 'LONG_TEXT', 'YES_NO', 'RATING_1_TO_5'];
 
 export const questionTypeLabel: Record<QuestionType, string> = {
   TEXT: 'Short text',
@@ -100,44 +96,31 @@ export const questionTypeLabel: Record<QuestionType, string> = {
   RATING_1_TO_5: 'Rating (1–5)',
 };
 
-type BadgeMeta = { label: string; className: string };
+type BadgeMeta = { label: string; variant: 'default' | 'secondary' | 'destructive' | 'outline' };
 
 export const eventStatusMeta: Record<EventStatus, BadgeMeta> = {
-  DRAFT: { label: 'Draft', className: 'border-amber-300 bg-amber-50 text-amber-800' },
-  PUBLISHED: { label: 'Published', className: 'border-emerald-300 bg-emerald-50 text-emerald-800' },
-  CANCELLED: { label: 'Cancelled', className: 'border-red-300 bg-red-50 text-red-800' },
-};
-
-export const surveyStatusMeta: Record<SurveyStatus, BadgeMeta> = {
-  DRAFT: { label: 'Draft', className: 'border-amber-300 bg-amber-50 text-amber-800' },
-  ACTIVE: { label: 'Active', className: 'border-emerald-300 bg-emerald-50 text-emerald-800' },
-  CLOSED: { label: 'Closed', className: 'border-zinc-300 bg-zinc-100 text-zinc-600' },
+  DRAFT: { label: 'Draft', variant: 'outline' },
+  PUBLISHED: { label: 'Published', variant: 'default' },
+  CANCELLED: { label: 'Cancelled', variant: 'destructive' },
 };
 
 export const registrationStatusMeta: Record<RegistrationStatus, BadgeMeta> = {
-  CONFIRMED: { label: 'Confirmed', className: 'border-emerald-300 bg-emerald-50 text-emerald-800' },
-  CANCELLED: { label: 'Cancelled', className: 'border-red-300 bg-red-50 text-red-800' },
+  CONFIRMED: { label: 'Confirmed', variant: 'default' },
+  CANCELLED: { label: 'Cancelled', variant: 'destructive' },
 };
 
 export const checkInMeta: Record<CheckInStatus, BadgeMeta> = {
-  NOT_CHECKED_IN: { label: 'Not checked in', className: 'border-zinc-300 bg-zinc-100 text-zinc-600' },
-  CHECKED_IN: { label: 'Checked in', className: 'border-accent/40 bg-accent-soft text-accent-ink' },
+  NOT_CHECKED_IN: { label: 'Not checked in', variant: 'secondary' },
+  CHECKED_IN: { label: 'Checked in', variant: 'default' },
 };
-
-/** Stable flat placeholder tint for banner-less events (hashed from id). */
-export function accentFor(seed: string): string {
-  const palette = [
-    'bg-zinc-100 text-zinc-500',
-    'bg-accent-soft text-accent-ink',
-    'bg-zinc-50 text-zinc-500',
-    'bg-zinc-200 text-zinc-600',
-  ];
-  let hash = 0;
-  for (let i = 0; i < seed.length; i++) hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
-  return palette[hash % palette.length];
-}
 
 /** A unique idempotency key for registration submissions. */
 export function idempotencyKey(): string {
   return `reg-${crypto.randomUUID()}`;
+}
+
+/** Whole number from a form field kept as text, or null when empty, fractional or below `min`. */
+export function parseWholeNumber(text: string, min: number): number | null {
+  const n = Number(text);
+  return text.trim() !== '' && Number.isInteger(n) && n >= min ? n : null;
 }

@@ -36,6 +36,8 @@ public class EventInventory {
     @Column(nullable = false, length = 30)
     private EventStatus eventStatus;
 
+    private UUID activeSurveyId;
+
     @Version
     @Column(nullable = false)
     private Long version;
@@ -110,6 +112,14 @@ public class EventInventory {
 
     public void setEventStatus(EventStatus eventStatus) {
         this.eventStatus = eventStatus;
+    }
+
+    public UUID getActiveSurveyId() {
+        return activeSurveyId;
+    }
+
+    public void setActiveSurveyId(UUID activeSurveyId) {
+        this.activeSurveyId = activeSurveyId;
     }
 
     public Long getVersion() {

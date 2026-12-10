@@ -1,6 +1,7 @@
 package com.pm.eventservice.model;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.CreationTimestamp;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -19,6 +20,9 @@ public class EventOutboxMessage {
     @Column(nullable = false, length = 80)
     private String eventType;
 
+    @Column(nullable = false, length = 120)
+    private String routingKey;
+
     @Column(nullable = false, columnDefinition = "TEXT")
     private String payloadJson;
 
@@ -27,9 +31,25 @@ public class EventOutboxMessage {
     private OutboxStatus status;
 
     @Column(nullable = false)
+    @CreationTimestamp
     private Instant createdAt;
 
     private Instant publishedAt;
+
+    // Set by the database sequence on insert; the publishing order (OUT-4).
+    @Column(insertable = false, updatable = false)
+    private Long seq;
+
+    @Column(length = 64)
+    private String requestId;
+
+    public String getRequestId() {
+        return requestId;
+    }
+
+    public void setRequestId(String requestId) {
+        this.requestId = requestId;
+    }
 
     public UUID getId() {
         return id;
@@ -55,6 +75,14 @@ public class EventOutboxMessage {
         this.eventType = eventType;
     }
 
+    public String getRoutingKey() {
+        return routingKey;
+    }
+
+    public void setRoutingKey(String routingKey) {
+        this.routingKey = routingKey;
+    }
+
     public String getPayloadJson() {
         return payloadJson;
     }
@@ -73,10 +101,6 @@ public class EventOutboxMessage {
 
     public Instant getCreatedAt() {
         return createdAt;
-    }
-
-    public void setCreatedAt(Instant createdAt) {
-        this.createdAt = createdAt;
     }
 
     public Instant getPublishedAt() {

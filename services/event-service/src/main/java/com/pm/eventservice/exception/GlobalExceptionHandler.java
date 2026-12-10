@@ -1,70 +1,65 @@
 package com.pm.eventservice.exception;
 
-import com.pm.eventservice.dto.ApiErrorDTO;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.http.HttpStatus;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.dao.PessimisticLockingFailureException;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
-import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
-import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
-import java.time.Instant;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 
-@ControllerAdvice
-public class GlobalExceptionHandler {
+import static org.springframework.http.HttpStatus.CONFLICT;
+import static org.springframework.http.HttpStatus.INTERNAL_SERVER_ERROR;
+import static org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE;
+
+/** Every error is a ProblemDetail (ERR-1); Spring maps its own exceptions and ResponseStatusException. */
+@RestControllerAdvice
+public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
-    @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<ApiErrorDTO> handleValidationException(MethodArgumentNotValidException ex) {
-        Map<String, String> fields = new HashMap<>();
-        ex.getBindingResult().getFieldErrors().forEach(error ->
-                fields.put(error.getField(), error.getDefaultMessage()));
-        return error(HttpStatus.BAD_REQUEST, "Validation failed", fields);
+    @Override
+    protected ResponseEntity<Object> handleMethodArgumentNotValid(MethodArgumentNotValidException ex,
+                                                                  HttpHeaders headers,
+                                                                  HttpStatusCode status,
+                                                                  WebRequest request) {
+        Map<String, String> fields = new LinkedHashMap<>();
+        ex.getBindingResult().getFieldErrors()
+                .forEach(error -> fields.putIfAbsent(error.getField(), error.getDefaultMessage()));
+        ProblemDetail body = ex.getBody();
+        body.setDetail("Validation failed");
+        body.setProperty("fields", fields);
+        return handleExceptionInternal(ex, body, headers, status, request);
     }
 
-    @ExceptionHandler(HttpMessageNotReadableException.class)
-    public ResponseEntity<ApiErrorDTO> handleUnreadableMessage(HttpMessageNotReadableException ex) {
-        log.warn("Invalid event request body: {}", ex.getMessage());
-        return error(HttpStatus.BAD_REQUEST, "Request body is invalid", Map.of());
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    ProblemDetail handleDataIntegrityViolation() {
+        return ProblemDetail.forStatusAndDetail(CONFLICT, "Request conflicts with an existing record");
     }
 
-    @ExceptionHandler(BadRequestException.class)
-    public ResponseEntity<ApiErrorDTO> handleBadRequest(BadRequestException ex) {
-        return error(HttpStatus.BAD_REQUEST, ex.getMessage(), Map.of());
+    @ExceptionHandler(OptimisticLockingFailureException.class)
+    ProblemDetail handleOptimisticLock() {
+        return ProblemDetail.forStatusAndDetail(CONFLICT, "The event was changed by another request; reload and try again");
     }
 
-    @ExceptionHandler(ForbiddenException.class)
-    public ResponseEntity<ApiErrorDTO> handleForbidden(ForbiddenException ex) {
-        return error(HttpStatus.FORBIDDEN, ex.getMessage(), Map.of());
-    }
-
-    @ExceptionHandler(EventNotFoundException.class)
-    public ResponseEntity<ApiErrorDTO> handleEventNotFound(EventNotFoundException ex) {
-        return error(HttpStatus.NOT_FOUND, "Event not found", Map.of());
-    }
-
-    @ExceptionHandler(ConflictException.class)
-    public ResponseEntity<ApiErrorDTO> handleConflict(ConflictException ex) {
-        return error(HttpStatus.CONFLICT, ex.getMessage(), Map.of());
+    /** A row lock wait passed Postgres lock_timeout (connection-init-sql, CAP-7); the transaction rolled back. */
+    @ExceptionHandler(PessimisticLockingFailureException.class)
+    ProblemDetail handleLockTimeout() {
+        return ProblemDetail.forStatusAndDetail(SERVICE_UNAVAILABLE, "Event is busy, try again");
     }
 
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<ApiErrorDTO> handleUnexpected(Exception ex) {
+    ProblemDetail handleUnexpected(Exception ex) {
         log.error("Unexpected event-service error", ex);
-        return error(HttpStatus.INTERNAL_SERVER_ERROR, "Unexpected server error", Map.of());
-    }
-
-    private ResponseEntity<ApiErrorDTO> error(HttpStatus status, String message, Map<String, String> fields) {
-        return ResponseEntity.status(status).body(new ApiErrorDTO(
-                Instant.now(),
-                status.value(),
-                status.getReasonPhrase(),
-                message,
-                fields
-        ));
+        return ProblemDetail.forStatusAndDetail(INTERNAL_SERVER_ERROR, "Unexpected server error");
     }
 }

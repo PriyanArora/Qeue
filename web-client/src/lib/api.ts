@@ -5,7 +5,6 @@ import type {
   EventDetail,
   EventRequest,
   EventSummary,
-  OrganizerRegistration,
   Registration,
   RegistrationListParams,
   RegistrationQuestion,
@@ -26,7 +25,6 @@ import type {
   User,
 } from './types';
 
-const BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '');
 const TOKEN_KEY = 'qeue.token';
 
 export function getToken(): string | null {
@@ -38,7 +36,7 @@ export function setToken(token: string | null): void {
   else localStorage.removeItem(TOKEN_KEY);
 }
 
-/** Error thrown for non-2xx responses, carrying the parsed API error body. */
+/** Error thrown for non-2xx responses, carrying the ProblemDetail `detail` and `fields`. */
 export class ApiError extends Error {
   status: number;
   fields?: Record<string, string>;
@@ -51,15 +49,22 @@ export class ApiError extends Error {
   }
 }
 
+/** RFC 9457 error body from the gateway and services; `fields` maps form field to message. */
+interface ProblemDetail {
+  detail?: string;
+  fields?: Record<string, string>;
+}
+
 interface RequestOptions {
   method?: string;
   body?: unknown;
   auth?: boolean;
   signal?: AbortSignal;
+  responseType?: 'json' | 'blob';
 }
 
-async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const { method = 'GET', body, auth = true, signal } = options;
+async function request<T>(url: string, options: RequestOptions = {}): Promise<T> {
+  const { method = 'GET', body, auth = true, signal, responseType = 'json' } = options;
   const headers: Record<string, string> = {};
   if (body !== undefined) headers['Content-Type'] = 'application/json';
 
@@ -68,7 +73,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
 
   let response: Response;
   try {
-    response = await fetch(`${BASE_URL}${path}`, {
+    response = await fetch(url, {
       method,
       headers,
       body: body !== undefined ? JSON.stringify(body) : undefined,
@@ -80,6 +85,7 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
   }
 
   if (response.status === 204) return undefined as T;
+  if (responseType === 'blob' && response.ok) return (await response.blob()) as T;
 
   const text = await response.text();
   const data = text ? parseJsonResponse(text, response) : null;
@@ -91,14 +97,20 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
       setToken(null);
       window.dispatchEvent(new Event('qeue:unauthorized'));
     }
-    const message =
-      (data && typeof data === 'object' && 'message' in data && (data as any).message) ||
-      defaultMessage(response.status);
-    const fields = data && typeof data === 'object' ? (data as any).fields : undefined;
-    throw new ApiError(response.status, String(message), fields);
+    const problem: ProblemDetail = data && typeof data === 'object' ? data : {};
+    throw new ApiError(
+      response.status,
+      problem.detail || defaultMessage(response.status),
+      problem.fields,
+    );
   }
 
   return data as T;
+}
+
+/** Message to show for a failed call: the server's own text for ApiError, else `fallback`. */
+export function errorMessage(err: unknown, fallback: string): string {
+  return err instanceof ApiError ? err.message : fallback;
 }
 
 function parseJsonResponse(text: string, response: Response): unknown {
@@ -108,7 +120,7 @@ function parseJsonResponse(text: string, response: Response): unknown {
     if (response.ok) {
       throw new ApiError(
         response.status,
-        'Unexpected response from API. Check VITE_API_BASE_URL or the /api proxy configuration.',
+        'Unexpected response from API. Check the /api proxy configuration.',
       );
     }
     return text;
@@ -130,6 +142,11 @@ function defaultMessage(status: number): string {
     default:
       return `Request failed (${status}).`;
   }
+}
+
+/** Tagged template for URL paths: percent-encodes every interpolated route param. */
+function path(strings: TemplateStringsArray, ...params: string[]): string {
+  return String.raw({ raw: strings }, ...params.map(encodeURIComponent));
 }
 
 function qs(params: Record<string, string | undefined>): string {
@@ -159,46 +176,46 @@ export const eventsApi = {
     request<EventSummary[]>('/api/events', { auth: false, signal }),
 
   get: (eventId: string, signal?: AbortSignal) =>
-    request<EventDetail>(`/api/events/${eventId}`, { auth: false, signal }),
+    request<EventDetail>(path`/api/events/${eventId}`, { auth: false, signal }),
 
   questions: (eventId: string, signal?: AbortSignal) =>
-    request<RegistrationQuestion[]>(`/api/events/${eventId}/registration-questions`, {
+    request<RegistrationQuestion[]>(path`/api/events/${eventId}/registration-questions`, {
       auth: false,
       signal,
     }),
 
   types: (eventId: string, signal?: AbortSignal) =>
-    request<RegistrationType[]>(`/api/events/${eventId}/registration-types`, {
+    request<RegistrationType[]>(path`/api/events/${eventId}/registration-types`, {
       auth: false,
       signal,
     }),
 
   speakers: (eventId: string, signal?: AbortSignal) =>
-    request<Speaker[]>(`/api/events/${eventId}/speakers`, { auth: false, signal }),
+    request<Speaker[]>(path`/api/events/${eventId}/speakers`, { auth: false, signal }),
 
   sessions: (eventId: string, signal?: AbortSignal) =>
-    request<Session[]>(`/api/events/${eventId}/sessions`, { auth: false, signal }),
+    request<Session[]>(path`/api/events/${eventId}/sessions`, { auth: false, signal }),
 
   activeSurvey: (eventId: string, signal?: AbortSignal) =>
-    request<Survey>(`/api/events/${eventId}/surveys/active`, { auth: false, signal }),
+    request<Survey>(path`/api/events/${eventId}/surveys/active`, { auth: false, signal }),
 };
 
 // -------------------------------------------------- attendee registrations
 export const registrationsApi = {
   register: (eventId: string, body: RegistrationRequest) =>
-    request<Registration>(`/api/events/${eventId}/registrations`, { method: 'POST', body }),
+    request<Registration>(path`/api/events/${eventId}/registrations`, { method: 'POST', body }),
 
   cancel: (registrationId: string) =>
-    request<Registration>(`/api/registrations/${registrationId}`, { method: 'DELETE' }),
+    request<Registration>(path`/api/registrations/${registrationId}`, { method: 'DELETE' }),
 
   mine: (signal?: AbortSignal) =>
     request<Registration[]>('/api/me/registrations', { signal }),
 
-  ticket: (registrationId: string) =>
-    request<Ticket>(`/api/me/registrations/${registrationId}/ticket`),
+  ticket: (registrationId: string, signal?: AbortSignal) =>
+    request<Ticket>(path`/api/me/registrations/${registrationId}/ticket`, { signal }),
 
   submitSurvey: (eventId: string, surveyId: string, body: SurveySubmissionRequest) =>
-    request<SurveySubmission>(`/api/events/${eventId}/surveys/${surveyId}/responses`, {
+    request<SurveySubmission>(path`/api/events/${eventId}/surveys/${surveyId}/responses`, {
       method: 'POST',
       body,
     }),
@@ -210,127 +227,109 @@ export const organizerApi = {
     request<EventSummary[]>('/api/organizer/events', { signal }),
 
   getEvent: (eventId: string, signal?: AbortSignal) =>
-    request<EventDetail>(`/api/organizer/events/${eventId}`, { signal }),
+    request<EventDetail>(path`/api/organizer/events/${eventId}`, { signal }),
 
   createEvent: (body: EventRequest) =>
     request<EventDetail>('/api/organizer/events', { method: 'POST', body }),
 
   updateEvent: (eventId: string, body: EventRequest) =>
-    request<EventDetail>(`/api/organizer/events/${eventId}`, { method: 'PUT', body }),
+    request<EventDetail>(path`/api/organizer/events/${eventId}`, { method: 'PUT', body }),
 
   publish: (eventId: string) =>
-    request<EventDetail>(`/api/organizer/events/${eventId}/publish`, { method: 'POST' }),
+    request<EventDetail>(path`/api/organizer/events/${eventId}/publish`, { method: 'POST' }),
 
   cancel: (eventId: string) =>
-    request<EventDetail>(`/api/organizer/events/${eventId}/cancel`, { method: 'POST' }),
+    request<EventDetail>(path`/api/organizer/events/${eventId}/cancel`, { method: 'POST' }),
 
   // questions
   questions: (eventId: string, signal?: AbortSignal) =>
-    request<RegistrationQuestion[]>(`/api/organizer/events/${eventId}/registration-questions`, {
+    request<RegistrationQuestion[]>(path`/api/organizer/events/${eventId}/registration-questions`, {
       signal,
     }),
   createQuestion: (eventId: string, body: RegistrationQuestionRequest) =>
-    request<RegistrationQuestion>(`/api/organizer/events/${eventId}/registration-questions`, {
+    request<RegistrationQuestion>(path`/api/organizer/events/${eventId}/registration-questions`, {
       method: 'POST',
       body,
     }),
   updateQuestion: (eventId: string, questionId: string, body: RegistrationQuestionRequest) =>
     request<RegistrationQuestion>(
-      `/api/organizer/events/${eventId}/registration-questions/${questionId}`,
+      path`/api/organizer/events/${eventId}/registration-questions/${questionId}`,
       { method: 'PUT', body },
     ),
-  deleteQuestion: (eventId: string, questionId: string) =>
-    request<void>(`/api/organizer/events/${eventId}/registration-questions/${questionId}`, {
-      method: 'DELETE',
-    }),
 
   // types
   types: (eventId: string, signal?: AbortSignal) =>
-    request<RegistrationType[]>(`/api/organizer/events/${eventId}/registration-types`, { signal }),
+    request<RegistrationType[]>(path`/api/organizer/events/${eventId}/registration-types`, { signal }),
   createType: (eventId: string, body: RegistrationTypeRequest) =>
-    request<RegistrationType>(`/api/organizer/events/${eventId}/registration-types`, {
+    request<RegistrationType>(path`/api/organizer/events/${eventId}/registration-types`, {
       method: 'POST',
       body,
     }),
   updateType: (eventId: string, typeId: string, body: RegistrationTypeRequest) =>
-    request<RegistrationType>(`/api/organizer/events/${eventId}/registration-types/${typeId}`, {
+    request<RegistrationType>(path`/api/organizer/events/${eventId}/registration-types/${typeId}`, {
       method: 'PUT',
       body,
-    }),
-  deleteType: (eventId: string, typeId: string) =>
-    request<void>(`/api/organizer/events/${eventId}/registration-types/${typeId}`, {
-      method: 'DELETE',
     }),
 
   // speakers
   speakers: (eventId: string, signal?: AbortSignal) =>
-    request<Speaker[]>(`/api/organizer/events/${eventId}/speakers`, { signal }),
+    request<Speaker[]>(path`/api/organizer/events/${eventId}/speakers`, { signal }),
   createSpeaker: (eventId: string, body: SpeakerRequest) =>
-    request<Speaker>(`/api/organizer/events/${eventId}/speakers`, { method: 'POST', body }),
+    request<Speaker>(path`/api/organizer/events/${eventId}/speakers`, { method: 'POST', body }),
   updateSpeaker: (eventId: string, speakerId: string, body: SpeakerRequest) =>
-    request<Speaker>(`/api/organizer/events/${eventId}/speakers/${speakerId}`, {
+    request<Speaker>(path`/api/organizer/events/${eventId}/speakers/${speakerId}`, {
       method: 'PUT',
       body,
     }),
   deleteSpeaker: (eventId: string, speakerId: string) =>
-    request<void>(`/api/organizer/events/${eventId}/speakers/${speakerId}`, { method: 'DELETE' }),
+    request<void>(path`/api/organizer/events/${eventId}/speakers/${speakerId}`, { method: 'DELETE' }),
 
   // sessions
   sessions: (eventId: string, signal?: AbortSignal) =>
-    request<Session[]>(`/api/organizer/events/${eventId}/sessions`, { signal }),
+    request<Session[]>(path`/api/organizer/events/${eventId}/sessions`, { signal }),
   createSession: (eventId: string, body: SessionRequest) =>
-    request<Session>(`/api/organizer/events/${eventId}/sessions`, { method: 'POST', body }),
+    request<Session>(path`/api/organizer/events/${eventId}/sessions`, { method: 'POST', body }),
   updateSession: (eventId: string, sessionId: string, body: SessionRequest) =>
-    request<Session>(`/api/organizer/events/${eventId}/sessions/${sessionId}`, {
+    request<Session>(path`/api/organizer/events/${eventId}/sessions/${sessionId}`, {
       method: 'PUT',
       body,
     }),
   deleteSession: (eventId: string, sessionId: string) =>
-    request<void>(`/api/organizer/events/${eventId}/sessions/${sessionId}`, { method: 'DELETE' }),
+    request<void>(path`/api/organizer/events/${eventId}/sessions/${sessionId}`, { method: 'DELETE' }),
 
   // surveys
   surveys: (eventId: string, signal?: AbortSignal) =>
-    request<Survey[]>(`/api/organizer/events/${eventId}/surveys`, { signal }),
+    request<Survey[]>(path`/api/organizer/events/${eventId}/surveys`, { signal }),
   createSurvey: (eventId: string, body: SurveyRequest) =>
-    request<Survey>(`/api/organizer/events/${eventId}/surveys`, { method: 'POST', body }),
-  surveyResponses: (eventId: string, surveyId: string, signal?: AbortSignal) =>
+    request<Survey>(path`/api/organizer/events/${eventId}/surveys`, { method: 'POST', body }),
+  surveySubmissions: (eventId: string, surveyId: string, signal?: AbortSignal) =>
     request<SurveySubmission[]>(
-      `/api/organizer/events/${eventId}/surveys/${surveyId}/responses`,
+      path`/api/organizer/events/${eventId}/surveys/${surveyId}/responses`,
       { signal },
     ),
 
   // attendees / check-in / analytics
   registrations: (eventId: string, params: RegistrationListParams = {}, signal?: AbortSignal) =>
-    request<OrganizerRegistration[]>(
-      `/api/organizer/events/${eventId}/registrations${qs({
-        status: params.status,
-        registrationTypeId: params.registrationTypeId,
-        query: params.query,
-        sort: params.sort,
-      })}`,
-      { signal },
-    ),
-  registration: (eventId: string, registrationId: string, signal?: AbortSignal) =>
-    request<OrganizerRegistration>(
-      `/api/organizer/events/${eventId}/registrations/${registrationId}`,
+    request<Registration[]>(
+      path`/api/organizer/events/${eventId}/registrations` +
+        qs({
+          status: params.status,
+          registrationTypeId: params.registrationTypeId,
+          query: params.query,
+          sort: params.sort,
+        }),
       { signal },
     ),
   checkIn: (eventId: string, ticketCode: string) =>
-    request<CheckInResponse>(`/api/organizer/events/${eventId}/check-in`, {
+    request<CheckInResponse>(path`/api/organizer/events/${eventId}/check-in`, {
       method: 'POST',
       body: { ticketCode },
     }),
   analytics: (eventId: string, signal?: AbortSignal) =>
-    request<Analytics>(`/api/organizer/events/${eventId}/analytics`, { signal }),
+    request<Analytics>(path`/api/organizer/events/${eventId}/analytics`, { signal }),
 
-  /** CSV export needs the bearer header, so fetch as a blob and return it for download. */
-  async exportRegistrationsCsv(eventId: string): Promise<Blob> {
-    const token = getToken();
-    const response = await fetch(
-      `${BASE_URL}/api/organizer/events/${eventId}/registrations/export.csv`,
-      { headers: token ? { Authorization: `Bearer ${token}` } : {} },
-    );
-    if (!response.ok) throw new ApiError(response.status, defaultMessage(response.status));
-    return response.blob();
-  },
+  exportRegistrationsCsv: (eventId: string) =>
+    request<Blob>(path`/api/organizer/events/${eventId}/registrations/export.csv`, {
+      responseType: 'blob',
+    }),
 };

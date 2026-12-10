@@ -1,45 +1,32 @@
-import { useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
+import { Link, NavLink, Outlet, useMatch, useParams } from 'react-router-dom';
+import { toast } from 'sonner';
 import {
-  NavLink,
-  Outlet,
-  useOutletContext,
-  useParams,
-} from 'react-router-dom';
-import {
-  LayoutDashboard,
-  Settings2,
-  ClipboardList,
-  CalendarRange,
-  Users,
-  ScanLine,
+  AlertCircle,
   BarChart3,
-  MessageSquareText,
-  ExternalLink,
-  Send,
   Ban,
+  CalendarRange,
+  ClipboardList,
+  ExternalLink,
+  LayoutDashboard,
+  MessageSquareText,
+  ScanLine,
+  Send,
+  Settings2,
+  Users,
 } from 'lucide-react';
-import { organizerApi, ApiError } from '../../lib/api';
+import { Alert, AlertAction, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { Button, buttonVariants } from '@/components/ui/button';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { organizerApi, errorMessage } from '../../lib/api';
 import { useApi } from '../../hooks/useApi';
-import { useToast } from '../../components/ui/Toast';
-import type { EventDetail } from '../../lib/types';
 import { eventFormatLabel, eventStatusMeta, formatDate, formatTime } from '../../lib/format';
-import { Container, Breadcrumbs } from '../../components/layout/Page';
-import { Button, ButtonLink } from '../../components/ui/Button';
-import { StatusBadge } from '../../components/ui/Badge';
-import { ConfirmDialog } from '../../components/ui/ConfirmDialog';
-import { LoadingBlock, ErrorState } from '../../components/ui/States';
-
-export interface EventContext {
-  event: EventDetail;
-  reload: () => void;
-}
-
-export function useEventContext() {
-  return useOutletContext<EventContext>();
-}
+import { Container, Breadcrumbs, PageLoading } from '../../components/layout/Page';
+import { ConfirmDialog } from '../../components/organizer/ConfirmDialog';
 
 const TABS = [
-  { to: '.', label: 'Overview', icon: LayoutDashboard, end: true },
+  { to: '.', label: 'Overview', icon: LayoutDashboard },
   { to: 'details', label: 'Details', icon: Settings2 },
   { to: 'registration', label: 'Registration', icon: ClipboardList },
   { to: 'agenda', label: 'Agenda', icon: CalendarRange },
@@ -51,19 +38,34 @@ const TABS = [
 
 export function EventManageLayout() {
   const { eventId = '' } = useParams();
-  const toast = useToast();
-  const { data: event, loading, error, reload } = useApi(
+  const activeTab = useMatch('/organizer/events/:eventId/:tab')?.params.tab ?? '.';
+  const { data: event, initialLoading, error, reload } = useApi(
     (s) => organizerApi.getEvent(eventId, s),
     [eventId],
   );
   const [publishOpen, setPublishOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
 
-  if (loading) return <LoadingBlock label="Loading event…" />;
-  if (error || !event)
+  // A failed background refetch keeps the page on screen and only warns.
+  const loaded = event !== null;
+  useEffect(() => {
+    if (error && loaded) toast.error(error);
+  }, [error, loaded]);
+
+  if (initialLoading) return <PageLoading label="Loading event…" />;
+  if (!event)
     return (
-      <Container className="py-16">
-        <ErrorState message={error ?? 'Event not found.'} onRetry={reload} />
+      <Container>
+        <Alert variant="destructive">
+          <AlertCircle />
+          <AlertTitle>Could not load this event</AlertTitle>
+          <AlertDescription>{error ?? 'Event not found.'}</AlertDescription>
+          <AlertAction>
+            <Button variant="outline" size="xs" onClick={reload}>
+              Retry
+            </Button>
+          </AlertAction>
+        </Alert>
       </Container>
     );
 
@@ -73,7 +75,7 @@ export function EventManageLayout() {
       toast.success('Event published. It’s now public.');
       reload();
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Could not publish.');
+      toast.error(errorMessage(err, 'Could not publish.'));
     }
   };
   const cancelEvent = async () => {
@@ -82,79 +84,76 @@ export function EventManageLayout() {
       toast.success('Event cancelled.');
       reload();
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Could not cancel.');
+      toast.error(errorMessage(err, 'Could not cancel.'));
     }
   };
 
+  const status = eventStatusMeta[event.status];
+
   return (
-    <div className="bg-paper pb-16">
-      {/* Header */}
-      <div className="border-b border-zinc-200 bg-surface">
-        <Container className="pt-8">
+    <>
+      <title>{`${event.title} | qeue`}</title>
+      <div className="border-b bg-card">
+        <Container className="flex flex-col gap-4 pb-0">
           <Breadcrumbs items={[{ label: 'Organizer', to: '/organizer' }, { label: event.title }]} />
-          <div className="flex flex-wrap items-start justify-between gap-4 pb-5">
-            <div>
-              <div className="flex flex-wrap items-center gap-2.5">
-                <StatusBadge meta={eventStatusMeta[event.status]} />
-                <span className="font-mono text-[11px] font-medium uppercase tracking-[0.08em] text-zinc-400">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="flex flex-col gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge variant={status.variant}>{status.label}</Badge>
+                <span className="text-xs text-muted-foreground">
                   {eventFormatLabel[event.eventFormat]} · {event.category}
                 </span>
               </div>
-              <h1 className="mt-2 text-2xl font-semibold tracking-tight text-ink">{event.title}</h1>
-              <p className="mt-1 font-mono text-[12px] text-zinc-500">
+              <h1 className="text-2xl font-semibold tracking-tight">{event.title}</h1>
+              <p className="font-mono text-xs text-muted-foreground">
                 {formatDate(event.startsAt, event.timezone)} · {formatTime(event.startsAt, event.timezone)}–
                 {formatTime(event.endsAt, event.timezone)} · {event.timezone}
               </p>
             </div>
-            <div className="flex flex-wrap items-center gap-2.5">
-              {event.status === 'PUBLISHED' && (
-                <ButtonLink
-                  to={`/events/${event.id}`}
-                  variant="outline"
-                  size="sm"
-                  rightIcon={<ExternalLink className="h-4 w-4" />}
-                >
+            <div className="flex flex-wrap items-center gap-2">
+              {event.status === 'PUBLISHED' ? (
+                <Link to={`/events/${event.id}`} className={buttonVariants({ variant: 'outline' })}>
                   View public page
-                </ButtonLink>
-              )}
-              {event.status === 'DRAFT' && (
-                <Button size="sm" onClick={() => setPublishOpen(true)} leftIcon={<Send className="h-4 w-4" />}>
+                  <ExternalLink />
+                </Link>
+              ) : null}
+              {event.status === 'DRAFT' ? (
+                <Button onClick={() => setPublishOpen(true)}>
+                  <Send />
                   Publish
                 </Button>
-              )}
-              {event.status !== 'CANCELLED' && (
-                <Button size="sm" variant="danger" onClick={() => setCancelOpen(true)} leftIcon={<Ban className="h-4 w-4" />}>
+              ) : null}
+              {event.status !== 'CANCELLED' ? (
+                <Button variant="destructive" onClick={() => setCancelOpen(true)}>
+                  <Ban />
                   Cancel event
                 </Button>
-              )}
+              ) : null}
             </div>
           </div>
 
-          {/* Tabs */}
-          <nav className="no-scrollbar -mb-px flex gap-1 overflow-x-auto">
-            {TABS.map((t) => (
-              <NavLink
-                key={t.label}
-                to={t.to}
-                end={t.end}
-                className={({ isActive }) =>
-                  `flex shrink-0 items-center gap-2 border-b-2 px-3.5 py-3 text-[13px] font-medium transition-colors ${
-                    isActive
-                      ? 'border-accent text-ink'
-                      : 'border-transparent text-zinc-500 hover:text-ink'
-                  }`
-                }
-              >
-                <t.icon className="h-4 w-4" />
-                {t.label}
-              </NavLink>
-            ))}
-          </nav>
+          <Tabs value={activeTab} className="overflow-x-auto">
+            <TabsList variant="line">
+              {TABS.map((t) => (
+                <TabsTrigger
+                  key={t.to}
+                  value={t.to}
+                  nativeButton={false}
+                  render={<NavLink to={t.to} end={t.to === '.'} />}
+                >
+                  <t.icon />
+                  {t.label}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
         </Container>
       </div>
 
-      <Container className="pt-8">
-        <Outlet context={{ event, reload } satisfies EventContext} />
+      <Container>
+        <Suspense fallback={<PageLoading />}>
+          <Outlet context={{ event, reload }} />
+        </Suspense>
       </Container>
 
       <ConfirmDialog
@@ -174,6 +173,6 @@ export function EventManageLayout() {
         confirmLabel="Cancel event"
         destructive
       />
-    </div>
+    </>
   );
 }

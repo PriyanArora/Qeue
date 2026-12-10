@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { ApiError, authApi, getToken, setToken } from './api';
+import { authApi, getToken, setToken } from './api';
 import type { AuthResponse, Role, User } from './types';
 
 function toUser({ userId, email, displayName, role }: AuthResponse): User {
@@ -34,24 +34,19 @@ const AuthContext = createContext<AuthState | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
-  const [loading, setLoading] = useState(true);
+  // Only a stored token needs the /me round trip before the UI knows who is signed in.
+  const [loading, setLoading] = useState(() => getToken() !== null);
 
   // On mount, if a token is present, hydrate the user from /api/auth/me.
   useEffect(() => {
     const controller = new AbortController();
-    if (!getToken()) {
-      setLoading(false);
-      return;
-    }
+    if (!getToken()) return;
     authApi
       .me(controller.signal)
       .then(setUser)
       .catch((err: unknown) => {
-        // Ignore aborts (StrictMode double-mount / unmount) so a cancelled
-        // request never clears a still-valid token. Only drop the token when
-        // the server actively rejects it as unauthorized.
+        // Ignore aborts (StrictMode double-mount / unmount). A 401 already cleared the token in api.ts.
         if (controller.signal.aborted || (err as Error)?.name === 'AbortError') return;
-        if (err instanceof ApiError && err.status === 401) setToken(null);
         setUser(null);
       })
       .finally(() => {

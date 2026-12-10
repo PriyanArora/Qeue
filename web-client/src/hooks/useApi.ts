@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ApiError } from '../lib/api';
+import { ApiError, errorMessage } from '../lib/api';
 
 interface AsyncState<T> {
   data: T | null;
   error: string | null;
-  loading: boolean;
+  /** HTTP status of the failed call; 0 for network errors, null when it was not an ApiError. */
+  errorStatus: number | null;
+  /** True only until the first result arrives; refetches keep showing the previous data. */
+  initialLoading: boolean;
   reload: () => void;
   setData: (updater: T | ((prev: T | null) => T)) => void;
 }
@@ -19,15 +22,21 @@ export function useApi<T>(
 ): AsyncState<T> {
   const [data, setDataState] = useState<T | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [errorStatus, setErrorStatus] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [nonce, setNonce] = useState(0);
   const fnRef = useRef(fn);
-  fnRef.current = fn;
+  useEffect(() => {
+    fnRef.current = fn;
+  });
 
   useEffect(() => {
     const controller = new AbortController();
+    // Resetting at the start of each request is this hook's whole job.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setLoading(true);
     setError(null);
+    setErrorStatus(null);
     fnRef
       .current(controller.signal)
       .then((result) => {
@@ -38,7 +47,8 @@ export function useApi<T>(
       })
       .catch((err) => {
         if (controller.signal.aborted || (err as Error).name === 'AbortError') return;
-        setError(err instanceof ApiError ? err.message : 'Something went wrong.');
+        setError(errorMessage(err, 'Something went wrong.'));
+        setErrorStatus(err instanceof ApiError ? err.status : null);
         setLoading(false);
       });
     return () => controller.abort();
@@ -52,5 +62,5 @@ export function useApi<T>(
     );
   }, []);
 
-  return { data, error, loading, reload, setData };
+  return { data, error, errorStatus, initialLoading: data === null && loading, reload, setData };
 }

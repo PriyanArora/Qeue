@@ -18,6 +18,9 @@ public class RegistrationOutboxMessage {
     @Column(nullable = false, length = 120)
     private String eventType;
 
+    @Column(nullable = false, length = 120)
+    private String routingKey;
+
     @Column(nullable = false, columnDefinition = "TEXT")
     private String payloadJson;
 
@@ -29,6 +32,21 @@ public class RegistrationOutboxMessage {
     private Instant createdAt;
 
     private Instant publishedAt;
+
+    // Set by the database sequence on insert; the publishing order (OUT-4).
+    @Column(insertable = false, updatable = false)
+    private Long seq;
+
+    @Column(length = 64)
+    private String requestId;
+
+    public String getRequestId() {
+        return requestId;
+    }
+
+    public void setRequestId(String requestId) {
+        this.requestId = requestId;
+    }
 
     public UUID getId() {
         return id;
@@ -52,6 +70,14 @@ public class RegistrationOutboxMessage {
 
     public void setEventType(String eventType) {
         this.eventType = eventType;
+    }
+
+    public String getRoutingKey() {
+        return routingKey;
+    }
+
+    public void setRoutingKey(String routingKey) {
+        this.routingKey = routingKey;
     }
 
     public String getPayloadJson() {

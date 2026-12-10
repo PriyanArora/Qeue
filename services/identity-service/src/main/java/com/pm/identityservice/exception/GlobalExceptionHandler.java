@@ -1,60 +1,50 @@
 package com.pm.identityservice.exception;
 
-import com.pm.identityservice.dto.ApiErrorDTO;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
-import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
-import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
 @RestControllerAdvice
-public class GlobalExceptionHandler {
+public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     private static final Logger LOGGER = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
-    @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<ApiErrorDTO> handleValidation(MethodArgumentNotValidException ex) {
+    // The web client maps "fields" onto form inputs (ERR-2).
+    @Override
+    protected ResponseEntity<Object> handleMethodArgumentNotValid(MethodArgumentNotValidException ex,
+                                                                  HttpHeaders headers,
+                                                                  HttpStatusCode status,
+                                                                  WebRequest request) {
         Map<String, String> fields = new LinkedHashMap<>();
         ex.getBindingResult().getFieldErrors()
                 .forEach(error -> fields.putIfAbsent(error.getField(), error.getDefaultMessage()));
-        return error(HttpStatus.BAD_REQUEST, "Validation failed", fields);
+        ProblemDetail body = ex.getBody();
+        body.setDetail("Validation failed");
+        body.setProperty("fields", fields);
+        return handleExceptionInternal(ex, body, headers, status, request);
     }
 
-    @ExceptionHandler(HttpMessageNotReadableException.class)
-    public ResponseEntity<ApiErrorDTO> handleUnreadableBody() {
-        return error(HttpStatus.BAD_REQUEST, "Request body is invalid", Map.of());
-    }
-
-    @ExceptionHandler(ConflictException.class)
-    public ResponseEntity<ApiErrorDTO> handleConflict(ConflictException ex) {
-        return error(HttpStatus.CONFLICT, ex.getMessage(), Map.of());
-    }
-
-    @ExceptionHandler(UnauthorizedException.class)
-    public ResponseEntity<ApiErrorDTO> handleUnauthorized(UnauthorizedException ex) {
-        return error(HttpStatus.UNAUTHORIZED, ex.getMessage(), Map.of());
+    // The only unique column is the email, so a duplicate sign-up lands here.
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ProblemDetail handleDataIntegrityViolation() {
+        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, "Email is already registered");
     }
 
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<ApiErrorDTO> handleUnexpected(Exception ex) {
+    public ProblemDetail handleUnexpected(Exception ex) {
         LOGGER.error("Unexpected identity-service error", ex);
-        return error(HttpStatus.INTERNAL_SERVER_ERROR, "Unexpected server error", Map.of());
-    }
-
-    private ResponseEntity<ApiErrorDTO> error(HttpStatus status, String message, Map<String, String> fields) {
-        ApiErrorDTO body = new ApiErrorDTO(
-                Instant.now(),
-                status.value(),
-                status.getReasonPhrase(),
-                message,
-                fields
-        );
-        return ResponseEntity.status(status).body(body);
+        return ProblemDetail.forStatusAndDetail(HttpStatus.INTERNAL_SERVER_ERROR, "Unexpected server error");
     }
 }

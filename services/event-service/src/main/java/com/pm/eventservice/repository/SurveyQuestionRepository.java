@@ -8,9 +8,5 @@ import java.util.List;
 import java.util.UUID;
 
 public interface SurveyQuestionRepository extends JpaRepository<SurveyQuestion, UUID> {
-    List<SurveyQuestion> findBySurveyIdOrderBySortOrderAsc(UUID surveyId);
-
-    List<SurveyQuestion> findBySurveyIdIn(Collection<UUID> surveyIds);
-
-    void deleteBySurveyId(UUID surveyId);
+    List<SurveyQuestion> findBySurveyIdInOrderBySortOrderAsc(Collection<UUID> surveyIds);
 }

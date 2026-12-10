@@ -1,4 +1,4 @@
-@baseUrl = http://localhost:4001
+@baseUrl = http://localhost:8080
 
 ### Login local organizer
 POST {{baseUrl}}/api/auth/login

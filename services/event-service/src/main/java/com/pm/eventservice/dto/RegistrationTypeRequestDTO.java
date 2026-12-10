@@ -18,7 +18,8 @@ public record RegistrationTypeRequestDTO(
         @Min(value = 1, message = "Capacity must be at least 1")
         Integer capacity,
 
-        boolean active,
+        @NotNull(message = "Active is required")
+        Boolean active,
 
         @NotNull(message = "Sort order is required")
         @Min(value = 0, message = "Sort order cannot be negative")

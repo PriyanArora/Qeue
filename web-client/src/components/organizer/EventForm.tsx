@@ -1,31 +1,28 @@
-import { useState, type FormEvent } from 'react';
-import type { EventDetail, EventFormat, EventRequest } from '../../lib/types';
-import { fromLocalInputValue, toLocalInputValue } from '../../lib/format';
-import { Card } from '../ui/Card';
-import { Field, Input, Select, Textarea } from '../ui/Field';
-import { Button } from '../ui/Button';
+import { useState, type FormEvent, type ReactNode } from 'react';
+import { Check, ChevronsUpDown } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  Command,
+  CommandEmpty,
+  CommandGroup,
+  CommandInput,
+  CommandItem,
+  CommandList,
+} from '@/components/ui/command';
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Spinner } from '@/components/ui/spinner';
+import { Textarea } from '@/components/ui/textarea';
+import type { EventDetail, EventRequest } from '../../lib/types';
+import { EVENT_FORMATS, eventFormatLabel, fromZonedInputValue, isKeyOf, toZonedInputValue } from '../../lib/format';
 
-const FORMATS: EventFormat[] = ['IN_PERSON', 'ONLINE', 'HYBRID'];
-const TIMEZONES = [
-  'America/Halifax',
-  'America/New_York',
-  'America/Chicago',
-  'America/Denver',
-  'America/Los_Angeles',
-  'Europe/London',
-  'Europe/Berlin',
-  'Asia/Kolkata',
-  'Asia/Singapore',
-  'Australia/Sydney',
-  'UTC',
-];
+const TIMEZONES = Intl.supportedValuesOf('timeZone');
 
 function guessTz(): string {
-  try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-  } catch {
-    return 'UTC';
-  }
+  return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 }
 
 /** Shared create/edit form. Calls onSubmit with a validated EventRequest. */
@@ -42,24 +39,27 @@ export function EventForm({
   onCancel?: () => void;
   serverErrors?: Record<string, string>;
 }) {
+  const tz = initial?.timezone ?? guessTz();
   const [form, setForm] = useState({
     title: initial?.title ?? '',
     description: initial?.description ?? '',
-    eventFormat: initial?.eventFormat ?? ('IN_PERSON' as EventFormat),
+    eventFormat: initial?.eventFormat ?? 'IN_PERSON',
     category: initial?.category ?? '',
     bannerImageUrl: initial?.bannerImageUrl ?? '',
     venueName: initial?.venueName ?? '',
     venueCity: initial?.venueCity ?? '',
     venueAddress: initial?.venueAddress ?? '',
-    timezone: initial?.timezone ?? guessTz(),
-    startsAt: toLocalInputValue(initial?.startsAt),
-    endsAt: toLocalInputValue(initial?.endsAt),
+    timezone: tz,
+    startsAt: toZonedInputValue(initial?.startsAt, tz),
+    endsAt: toZonedInputValue(initial?.endsAt, tz),
     capacity: initial?.capacity ? String(initial.capacity) : '100',
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
+  const [tzOpen, setTzOpen] = useState(false);
 
-  const set = (k: keyof typeof form) => (v: string) => setForm((p) => ({ ...p, [k]: v }));
+  type Form = typeof form;
+  const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((p) => ({ ...p, [k]: v }));
 
   const validate = (): EventRequest | null => {
     const e: Record<string, string> = {};
@@ -69,7 +69,7 @@ export function EventForm({
     if (!form.venueName.trim()) e.venueName = 'Venue name is required.';
     if (!form.venueCity.trim()) e.venueCity = 'City is required.';
     if (!form.venueAddress.trim()) e.venueAddress = 'Address is required.';
-    if (!form.timezone.trim()) e.timezone = 'Timezone is required.';
+    if (!form.timezone) e.timezone = 'Timezone is required.';
     if (!form.startsAt) e.startsAt = 'Start time is required.';
     if (!form.endsAt) e.endsAt = 'End time is required.';
     if (form.startsAt && form.endsAt && new Date(form.endsAt) <= new Date(form.startsAt))
@@ -87,9 +87,9 @@ export function EventForm({
       venueName: form.venueName.trim(),
       venueCity: form.venueCity.trim(),
       venueAddress: form.venueAddress.trim(),
-      timezone: form.timezone.trim(),
-      startsAt: fromLocalInputValue(form.startsAt),
-      endsAt: fromLocalInputValue(form.endsAt),
+      timezone: form.timezone,
+      startsAt: fromZonedInputValue(form.startsAt, form.timezone),
+      endsAt: fromZonedInputValue(form.endsAt, form.timezone),
       capacity,
     };
   };
@@ -108,90 +108,193 @@ export function EventForm({
 
   const err = (k: string) => errors[k] ?? serverErrors?.[k];
 
+  // Labelled, validated field: the `name` is both the input id and the error key.
+  const field = (name: keyof Form, label: string, control: ReactNode, hint?: string) => (
+    <Field data-invalid={!!err(name)}>
+      <FieldLabel htmlFor={name}>{label}</FieldLabel>
+      {control}
+      {hint ? <FieldDescription>{hint}</FieldDescription> : null}
+      <FieldError>{err(name)}</FieldError>
+    </Field>
+  );
+  const text = (name: Exclude<keyof Form, 'eventFormat'>, placeholder?: string) => (
+    <Input
+      id={name}
+      value={form[name]}
+      onChange={(e) => set(name, e.target.value)}
+      placeholder={placeholder}
+      aria-invalid={!!err(name)}
+    />
+  );
+
   return (
-    <form onSubmit={submit} className="space-y-5">
-      <Card className="space-y-5 p-6">
-        <h2 className="text-base font-semibold text-ink">Basics</h2>
-        <Field label="Event title" required error={err('title')}>
-          <Input value={form.title} onChange={(e) => set('title')(e.target.value)} placeholder="Qeue Launch Night" />
-        </Field>
-        <Field label="Description" required error={err('description')}>
-          <Textarea
-            rows={5}
-            value={form.description}
-            onChange={(e) => set('description')(e.target.value)}
-            placeholder="Tell attendees what to expect…"
-          />
-        </Field>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Field label="Format" required>
-            <Select value={form.eventFormat} onChange={(e) => set('eventFormat')(e.target.value)}>
-              {FORMATS.map((f) => (
-                <option key={f} value={f}>
-                  {f === 'IN_PERSON' ? 'In person' : f === 'ONLINE' ? 'Online' : 'Hybrid'}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label="Category" required error={err('category')}>
-            <Input value={form.category} onChange={(e) => set('category')(e.target.value)} placeholder="Product, Music, Tech…" />
-          </Field>
-        </div>
-        <Field label="Banner image URL" hint="Optional. Leave blank for a generated cover." error={err('bannerImageUrl')}>
-          <Input value={form.bannerImageUrl} onChange={(e) => set('bannerImageUrl')(e.target.value)} placeholder="https://…" />
-        </Field>
+    <form onSubmit={submit} className="flex flex-col gap-6">
+      <Card>
+        <CardHeader>
+          <CardTitle>Basics</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <FieldGroup>
+            {field('title', 'Event title', text('title', 'Qeue Launch Night'))}
+            {field(
+              'description',
+              'Description',
+              <Textarea
+                id="description"
+                rows={5}
+                value={form.description}
+                onChange={(e) => set('description', e.target.value)}
+                placeholder="Tell attendees what to expect…"
+                aria-invalid={!!err('description')}
+              />,
+            )}
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              {field(
+                'eventFormat',
+                'Format',
+                <NativeSelect
+                  id="eventFormat"
+                  value={form.eventFormat}
+                  onChange={(e) => isKeyOf(eventFormatLabel, e.target.value) && set('eventFormat', e.target.value)}
+                >
+                  {EVENT_FORMATS.map((f) => (
+                    <NativeSelectOption key={f} value={f}>
+                      {eventFormatLabel[f]}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>,
+              )}
+              {field('category', 'Category', text('category', 'Product, Music, Tech…'))}
+            </div>
+            {field(
+              'bannerImageUrl',
+              'Banner image URL',
+              text('bannerImageUrl', 'https://…'),
+              'Optional. Leave blank for a generated cover.',
+            )}
+          </FieldGroup>
+        </CardContent>
       </Card>
 
-      <Card className="space-y-5 p-6">
-        <h2 className="text-base font-semibold text-ink">Schedule & capacity</h2>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Field label="Starts at" required error={err('startsAt')}>
-            <Input type="datetime-local" value={form.startsAt} onChange={(e) => set('startsAt')(e.target.value)} />
-          </Field>
-          <Field label="Ends at" required error={err('endsAt')}>
-            <Input type="datetime-local" value={form.endsAt} onChange={(e) => set('endsAt')(e.target.value)} />
-          </Field>
-          <Field label="Timezone" required error={err('timezone')}>
-            <Input list="tz-list" value={form.timezone} onChange={(e) => set('timezone')(e.target.value)} placeholder="America/Halifax" />
-            <datalist id="tz-list">
-              {TIMEZONES.map((t) => (
-                <option key={t} value={t} />
-              ))}
-            </datalist>
-          </Field>
-          <Field label="Capacity" required error={err('capacity')}>
-            <Input type="number" min={1} value={form.capacity} onChange={(e) => set('capacity')(e.target.value)} />
-          </Field>
-        </div>
+      <Card>
+        <CardHeader>
+          <CardTitle>Schedule and capacity</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <FieldGroup>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              {field(
+                'startsAt',
+                'Starts at',
+                <Input
+                  id="startsAt"
+                  type="datetime-local"
+                  value={form.startsAt}
+                  onChange={(e) => set('startsAt', e.target.value)}
+                  aria-invalid={!!err('startsAt')}
+                />,
+              )}
+              {field(
+                'endsAt',
+                'Ends at',
+                <Input
+                  id="endsAt"
+                  type="datetime-local"
+                  value={form.endsAt}
+                  onChange={(e) => set('endsAt', e.target.value)}
+                  aria-invalid={!!err('endsAt')}
+                />,
+              )}
+              {field(
+                'timezone',
+                'Timezone',
+                <Popover open={tzOpen} onOpenChange={setTzOpen}>
+                  <PopoverTrigger
+                    render={
+                      <Button
+                        id="timezone"
+                        variant="outline"
+                        role="combobox"
+                        aria-expanded={tzOpen}
+                        aria-invalid={!!err('timezone')}
+                        className="w-full justify-between font-normal"
+                      />
+                    }
+                  >
+                    {form.timezone || 'Select a timezone'}
+                    <ChevronsUpDown className="text-muted-foreground" />
+                  </PopoverTrigger>
+                  <PopoverContent align="start" className="w-(--anchor-width) p-0">
+                    <Command>
+                      <CommandInput placeholder="Search timezones…" />
+                      <CommandList>
+                        <CommandEmpty>No timezone found.</CommandEmpty>
+                        <CommandGroup>
+                          {TIMEZONES.map((zone) => (
+                            <CommandItem
+                              key={zone}
+                              value={zone}
+                              data-checked={zone === form.timezone}
+                              onSelect={(value) => {
+                                set('timezone', value);
+                                setTzOpen(false);
+                              }}
+                            >
+                              {zone}
+                              <Check className={zone === form.timezone ? 'ml-auto' : 'ml-auto opacity-0'} />
+                            </CommandItem>
+                          ))}
+                        </CommandGroup>
+                      </CommandList>
+                    </Command>
+                  </PopoverContent>
+                </Popover>,
+              )}
+              {field(
+                'capacity',
+                'Capacity',
+                <Input
+                  id="capacity"
+                  type="number"
+                  min={1}
+                  value={form.capacity}
+                  onChange={(e) => set('capacity', e.target.value)}
+                  aria-invalid={!!err('capacity')}
+                />,
+              )}
+            </div>
+          </FieldGroup>
+        </CardContent>
       </Card>
 
-      <Card className="space-y-5 p-6">
-        <h2 className="text-base font-semibold text-ink">Venue</h2>
-        <Field label="Venue name" required error={err('venueName')}>
-          <Input value={form.venueName} onChange={(e) => set('venueName')(e.target.value)} placeholder="Community Hall" />
-        </Field>
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Field label="Address" required error={err('venueAddress')}>
-            <Input value={form.venueAddress} onChange={(e) => set('venueAddress')(e.target.value)} placeholder="1 Water Street" />
-          </Field>
-          <Field label="City" required error={err('venueCity')}>
-            <Input value={form.venueCity} onChange={(e) => set('venueCity')(e.target.value)} placeholder="Halifax" />
-          </Field>
-        </div>
-        {form.eventFormat === 'ONLINE' && (
-          <p className="text-[12px] text-zinc-400">
-            For online events, venue fields are still stored. Use them for the platform name or a note.
-          </p>
-        )}
+      <Card>
+        <CardHeader>
+          <CardTitle>Venue</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <FieldGroup>
+            {field('venueName', 'Venue name', text('venueName', 'Community Hall'))}
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              {field('venueAddress', 'Address', text('venueAddress', '1 Water Street'))}
+              {field('venueCity', 'City', text('venueCity', 'Halifax'))}
+            </div>
+            {form.eventFormat === 'ONLINE' ? (
+              <FieldDescription>
+                For online events, venue fields are still stored. Use them for the platform name or a note.
+              </FieldDescription>
+            ) : null}
+          </FieldGroup>
+        </CardContent>
       </Card>
 
-      <div className="flex items-center justify-end gap-3">
-        {onCancel && (
+      <div className="flex items-center justify-end gap-2">
+        {onCancel ? (
           <Button type="button" variant="ghost" onClick={onCancel} disabled={busy}>
             Cancel
           </Button>
-        )}
-        <Button type="submit" size="lg" loading={busy}>
+        ) : null}
+        <Button type="submit" disabled={busy}>
+          {busy ? <Spinner aria-hidden /> : null}
           {submitLabel}
         </Button>
       </div>

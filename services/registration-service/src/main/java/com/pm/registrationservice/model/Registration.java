@@ -44,13 +44,12 @@ public class Registration {
     @Column(length = 128)
     private String ticketCodeHash;
 
-    private Instant ticketCodeIssuedAt;
-
     @Column(nullable = false, length = 120)
     private String idempotencyKey;
 
-    @Column(length = 30)
-    private String activeRegistrationKey;
+    @Version
+    @Column(nullable = false)
+    private Long version;
 
     @Column(nullable = false)
     private Instant createdAt;
@@ -153,28 +152,12 @@ public class Registration {
         this.ticketCodeHash = ticketCodeHash;
     }
 
-    public Instant getTicketCodeIssuedAt() {
-        return ticketCodeIssuedAt;
-    }
-
-    public void setTicketCodeIssuedAt(Instant ticketCodeIssuedAt) {
-        this.ticketCodeIssuedAt = ticketCodeIssuedAt;
-    }
-
     public String getIdempotencyKey() {
         return idempotencyKey;
     }
 
     public void setIdempotencyKey(String idempotencyKey) {
         this.idempotencyKey = idempotencyKey;
-    }
-
-    public String getActiveRegistrationKey() {
-        return activeRegistrationKey;
-    }
-
-    public void setActiveRegistrationKey(String activeRegistrationKey) {
-        this.activeRegistrationKey = activeRegistrationKey;
     }
 
     public Instant getCreatedAt() {

@@ -1,40 +1,92 @@
 import { useState, type FormEvent } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
-import { CheckCircle2, MessageSquareText } from 'lucide-react';
-import { eventsApi, registrationsApi, ApiError } from '../lib/api';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { AlertCircle, CheckCircle2, MessageSquareText } from 'lucide-react';
+import { toast } from 'sonner';
+import { eventsApi, registrationsApi, errorMessage } from '../lib/api';
 import { useApi } from '../hooks/useApi';
 import { useAuth } from '../lib/auth';
-import { useToast } from '../components/ui/Toast';
 import type { SurveyAnswer } from '../lib/types';
-import { Container, PageHeader } from '../components/layout/Page';
-import { Card } from '../components/ui/Card';
-import { Button, ButtonLink } from '../components/ui/Button';
+import { Container, PageHeader, PageLoading } from '../components/layout/Page';
 import { QuestionField } from '../components/events/QuestionField';
-import { LoadingBlock, EmptyState } from '../components/ui/States';
+import { Alert, AlertAction, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Button, buttonVariants } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
+import { Spinner } from '@/components/ui/spinner';
 
 export function EventSurveyPage() {
   const { eventId = '' } = useParams();
   const navigate = useNavigate();
-  const toast = useToast();
   const { isAuthenticated, isAttendee } = useAuth();
 
-  const { data: survey, loading, error } = useApi((s) => eventsApi.activeSurvey(eventId, s), [eventId]);
+  const { data: survey, initialLoading, error, errorStatus, reload } = useApi((s) => eventsApi.activeSurvey(eventId, s), [eventId]);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState(false);
 
-  if (loading) return <LoadingBlock label="Loading survey…" />;
+  if (initialLoading) return <PageLoading label="Loading survey…" />;
 
-  if (error || !survey) {
+  const eventPath = `/events/${eventId}`;
+
+  // The API answers 404 when no survey is open; anything else is a real failure.
+  if (error && errorStatus !== 404) {
     return (
-      <Container size="md" className="py-16">
-        <EmptyState
-          icon={<MessageSquareText className="h-6 w-6" />}
-          title="No active survey"
-          description="There isn't an open survey for this event right now. Check back after the event."
-          action={<ButtonLink to={`/events/${eventId}`} size="sm" variant="outline">Back to event</ButtonLink>}
-        />
+      <Container size="md">
+        <Alert variant="destructive">
+          <AlertCircle />
+          <AlertTitle>Could not load the survey</AlertTitle>
+          <AlertDescription>{error}</AlertDescription>
+          <AlertAction>
+            <Button variant="outline" size="xs" onClick={reload}>
+              Retry
+            </Button>
+          </AlertAction>
+        </Alert>
+      </Container>
+    );
+  }
+
+  if (!survey) {
+    return (
+      <Container size="md">
+        <Empty className="border">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <MessageSquareText />
+            </EmptyMedia>
+            <EmptyTitle>No active survey</EmptyTitle>
+            <EmptyDescription>
+              There isn't an open survey for this event right now. Check back after the event.
+            </EmptyDescription>
+          </EmptyHeader>
+          <EmptyContent>
+            <Link to={eventPath} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+              Back to event
+            </Link>
+          </EmptyContent>
+        </Empty>
+      </Container>
+    );
+  }
+
+  if (done) {
+    return (
+      <Container size="md">
+        <Empty className="border">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <CheckCircle2 />
+            </EmptyMedia>
+            <EmptyTitle className="text-xl">Thank you!</EmptyTitle>
+            <EmptyDescription>Your feedback has been recorded.</EmptyDescription>
+          </EmptyHeader>
+          <EmptyContent>
+            <Link to={eventPath} className={buttonVariants({ variant: 'outline' })}>
+              Back to event
+            </Link>
+          </EmptyContent>
+        </Empty>
       </Container>
     );
   }
@@ -43,8 +95,8 @@ export function EventSurveyPage() {
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!isAuthenticated || !isAttendee) {
-      navigate('/login', { state: { from: `/events/${eventId}/survey` } });
+    if (!isAuthenticated) {
+      navigate('/login', { state: { from: `${eventPath}/survey` } });
       return;
     }
     const errs: Record<string, string> = {};
@@ -56,56 +108,38 @@ export function EventSurveyPage() {
 
     setSubmitting(true);
     try {
-      const answerList: SurveyAnswer[] = questions
-        .filter((q) => (answers[q.id] ?? '').trim())
-        .map((q) => {
-          const raw = answers[q.id].trim();
-          return q.questionType === 'RATING_1_TO_5'
-            ? { questionId: q.id, ratingValue: Number(raw) }
-            : { questionId: q.id, answerText: raw };
-        });
+      const answerList: SurveyAnswer[] = questions.flatMap<SurveyAnswer>((q) => {
+        const raw = (answers[q.id] ?? '').trim();
+        if (!raw) return [];
+        return q.questionType === 'RATING_1_TO_5'
+          ? [{ questionId: q.id, ratingValue: Number(raw) }]
+          : [{ questionId: q.id, answerText: raw }];
+      });
       await registrationsApi.submitSurvey(eventId, survey.id, { answers: answerList });
       setDone(true);
       toast.success('Thanks for your feedback!');
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Could not submit your response.');
+      toast.error(errorMessage(err, 'Could not submit your response.'));
     } finally {
       setSubmitting(false);
     }
   };
 
-  if (done) {
-    return (
-      <Container size="md" className="py-16">
-        <Card className="mx-auto max-w-md p-8 text-center">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-lg border border-emerald-300 bg-emerald-50 text-emerald-700">
-            <CheckCircle2 className="h-7 w-7" />
-          </div>
-          <h1 className="mt-5 text-xl font-semibold text-ink">Thank you!</h1>
-          <p className="mt-2 text-sm text-zinc-500">Your feedback has been recorded.</p>
-          <div className="mt-6">
-            <ButtonLink to={`/events/${eventId}`} variant="outline">Back to event</ButtonLink>
-          </div>
-        </Card>
-      </Container>
-    );
-  }
-
   return (
-    <div className="bg-paper py-10 sm:py-14">
-      <Container size="md">
-        <PageHeader
-          breadcrumbs={[
-            { label: 'Events', to: '/events' },
-            { label: 'Event', to: `/events/${eventId}` },
-            { label: 'Survey' },
-          ]}
-          eyebrow="Feedback"
-          title={survey.title}
-          description="Help the organizer improve future events. It only takes a minute."
-        />
-        <form onSubmit={submit}>
-          <Card className="space-y-6 p-6">
+    <Container size="md">
+      <title>Survey | qeue</title>
+      <PageHeader
+        breadcrumbs={[
+          { label: 'Events', to: '/events' },
+          { label: 'Event', to: eventPath },
+          { label: 'Survey' },
+        ]}
+        title={survey.title}
+        description="Help the organizer improve future events. It only takes a minute."
+      />
+      <form onSubmit={submit} noValidate>
+        <Card>
+          <CardContent className="flex flex-col gap-6">
             {questions.map((q) => (
               <QuestionField
                 key={q.id}
@@ -118,14 +152,18 @@ export function EventSurveyPage() {
                 error={fieldErrors[q.id]}
               />
             ))}
-          </Card>
-          <div className="mt-5 flex justify-end">
-            <Button type="submit" size="lg" loading={submitting}>
-              {isAuthenticated ? 'Submit feedback' : 'Sign in to submit'}
-            </Button>
-          </div>
-        </form>
-      </Container>
-    </div>
+          </CardContent>
+        </Card>
+        <div className="mt-5 flex justify-end">
+          {isAuthenticated && !isAttendee ? (
+            <p className="mr-4 self-center text-sm text-muted-foreground">Sign in as an attendee to submit feedback.</p>
+          ) : null}
+          <Button type="submit" size="lg" disabled={submitting || (isAuthenticated && !isAttendee)}>
+            {submitting ? <Spinner aria-hidden /> : null}
+            {isAuthenticated ? 'Submit feedback' : 'Sign in to submit'}
+          </Button>
+        </div>
+      </form>
+    </Container>
   );
 }

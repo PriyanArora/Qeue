@@ -16,7 +16,7 @@ Content-Type: application/json
   "venueCity": "Springfield",
   "venueAddress": "200 Main Street",
   "timezone": "America/Halifax",
-  "startsAt": "2026-09-01T14:00:00Z",
-  "endsAt": "2026-09-01T16:00:00Z",
+  "startsAt": "{{$datetime iso8601 30 d}}",
+  "endsAt": "{{$datetime iso8601 31 d}}",
   "capacity": 50
 }

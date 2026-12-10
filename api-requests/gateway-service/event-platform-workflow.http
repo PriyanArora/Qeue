@@ -7,7 +7,27 @@
 @speakerId = paste-speaker-id
 @sessionId = paste-session-id
 @surveyId = paste-survey-id
+@surveyQuestionId = paste-survey-question-id
 @registrationId = paste-registration-id
+
+### Create draft event (paste its id into @eventId)
+POST {{baseUrl}}/api/organizer/events
+Authorization: Bearer {{organizerToken}}
+Content-Type: application/json
+
+{
+  "title": "Workflow Java Meetup",
+  "description": "Walks the whole organizer and attendee flow.",
+  "eventFormat": "IN_PERSON",
+  "category": "Engineering",
+  "venueName": "Gateway Hall",
+  "venueCity": "Springfield",
+  "venueAddress": "200 Main Street",
+  "timezone": "America/Halifax",
+  "startsAt": "{{$datetime iso8601 30 d}}",
+  "endsAt": "{{$datetime iso8601 32 d}}",
+  "capacity": 100
+}
 
 ### Create registration question
 POST {{baseUrl}}/api/organizer/events/{{eventId}}/registration-questions
@@ -56,8 +76,8 @@ Content-Type: application/json
 {
   "title": "Opening Session",
   "description": "Platform overview.",
-  "startsAt": "2026-09-01T14:15:00Z",
-  "endsAt": "2026-09-01T15:00:00Z",
+  "startsAt": "{{$datetime iso8601 30 d}}",
+  "endsAt": "{{$datetime iso8601 31 d}}",
   "roomName": "Main Hall",
   "capacity": 100,
   "status": "PUBLISHED",
@@ -109,14 +129,13 @@ Content-Type: application/json
 GET {{baseUrl}}/api/organizer/events/{{eventId}}/analytics
 Authorization: Bearer {{organizerToken}}
 
-### Create active survey
+### Create survey (takes answers at once)
 POST {{baseUrl}}/api/organizer/events/{{eventId}}/surveys
 Authorization: Bearer {{organizerToken}}
 Content-Type: application/json
 
 {
   "title": "Post-event feedback",
-  "status": "ACTIVE",
   "questions": [
     {
       "questionText": "How was the event?",
@@ -135,7 +154,7 @@ Content-Type: application/json
 {
   "answers": [
     {
-      "questionId": "{{questionId}}",
+      "questionId": "{{surveyQuestionId}}",
       "ratingValue": 5
     }
   ]

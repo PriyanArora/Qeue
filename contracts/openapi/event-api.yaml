@@ -13,13 +13,15 @@ paths:
       security: []
       responses:
         "200":
-          description: Published events.
+          description: Published events that have not ended yet, soonest first.
           content:
             application/json:
               schema:
                 type: array
                 items:
                   $ref: "#/components/schemas/EventSummary"
+        "502":
+          $ref: "#/components/responses/BadGateway"
   /api/events/{eventId}:
     get:
       operationId: getPublishedEvent
@@ -35,6 +37,8 @@ paths:
                 $ref: "#/components/schemas/EventDetail"
         "404":
           $ref: "#/components/responses/NotFound"
+        "502":
+          $ref: "#/components/responses/BadGateway"
   /api/events/{eventId}/registration-questions:
     get:
       operationId: listPublicRegistrationQuestions
@@ -44,6 +48,10 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/RegistrationQuestions"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "502":
+          $ref: "#/components/responses/BadGateway"
   /api/events/{eventId}/registration-types:
     get:
       operationId: listPublicRegistrationTypes
@@ -53,6 +61,10 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/RegistrationTypes"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "502":
+          $ref: "#/components/responses/BadGateway"
   /api/events/{eventId}/speakers:
     get:
       operationId: listPublicSpeakers
@@ -62,6 +74,10 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/Speakers"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "502":
+          $ref: "#/components/responses/BadGateway"
   /api/events/{eventId}/sessions:
     get:
       operationId: listPublicSessions
@@ -71,6 +87,10 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/Sessions"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "502":
+          $ref: "#/components/responses/BadGateway"
   /api/events/{eventId}/surveys/active:
     get:
       operationId: getActiveSurvey
@@ -86,6 +106,8 @@ paths:
                 $ref: "#/components/schemas/Survey"
         "404":
           $ref: "#/components/responses/NotFound"
+        "502":
+          $ref: "#/components/responses/BadGateway"
   /api/organizer/events:
     get:
       operationId: listOrganizerEvents
@@ -98,8 +120,12 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/EventSummary"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "502":
+          $ref: "#/components/responses/BadGateway"
     post:
       operationId: createEvent
       requestBody:
@@ -109,8 +135,12 @@ paths:
           $ref: "#/components/responses/EventDetail"
         "400":
           $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "502":
+          $ref: "#/components/responses/BadGateway"
   /api/organizer/events/{eventId}:
     get:
       operationId: getOrganizerEvent
@@ -119,10 +149,14 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/EventDetail"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "502":
+          $ref: "#/components/responses/BadGateway"
     put:
       operationId: updateEvent
       parameters:
@@ -134,18 +168,39 @@ paths:
           $ref: "#/components/responses/EventDetail"
         "400":
           $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "502":
+          $ref: "#/components/responses/BadGateway"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /api/organizer/events/{eventId}/publish:
     post:
       operationId: publishEvent
+      description: Only a draft whose start time is still in the future can be published (409 otherwise).
       parameters:
         - $ref: "#/components/parameters/EventId"
       responses:
         "200":
           $ref: "#/components/responses/EventDetail"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "502":
+          $ref: "#/components/responses/BadGateway"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /api/organizer/events/{eventId}/cancel:
     post:
       operationId: cancelEvent
@@ -154,8 +209,18 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/EventDetail"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
         "403":
           $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "502":
+          $ref: "#/components/responses/BadGateway"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /api/organizer/events/{eventId}/registration-questions:
     get:
       operationId: listOrganizerRegistrationQuestions
@@ -164,6 +229,14 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/RegistrationQuestions"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "502":
+          $ref: "#/components/responses/BadGateway"
     post:
       operationId: createRegistrationQuestion
       parameters:
@@ -173,6 +246,20 @@ paths:
       responses:
         "201":
           $ref: "#/components/responses/RegistrationQuestion"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "502":
+          $ref: "#/components/responses/BadGateway"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /api/organizer/events/{eventId}/registration-questions/{questionId}:
     put:
       operationId: updateRegistrationQuestion
@@ -184,14 +271,20 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/RegistrationQuestion"
-    delete:
-      operationId: deactivateRegistrationQuestion
-      parameters:
-        - $ref: "#/components/parameters/EventId"
-        - $ref: "#/components/parameters/QuestionId"
-      responses:
-        "204":
-          description: Deactivated.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "502":
+          $ref: "#/components/responses/BadGateway"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /api/organizer/events/{eventId}/registration-types:
     get:
       operationId: listOrganizerRegistrationTypes
@@ -200,6 +293,14 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/RegistrationTypes"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "502":
+          $ref: "#/components/responses/BadGateway"
     post:
       operationId: createRegistrationType
       parameters:
@@ -209,6 +310,20 @@ paths:
       responses:
         "201":
           $ref: "#/components/responses/RegistrationType"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "502":
+          $ref: "#/components/responses/BadGateway"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /api/organizer/events/{eventId}/registration-types/{typeId}:
     put:
       operationId: updateRegistrationType
@@ -220,14 +335,20 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/RegistrationType"
-    delete:
-      operationId: deactivateRegistrationType
-      parameters:
-        - $ref: "#/components/parameters/EventId"
-        - $ref: "#/components/parameters/TypeId"
-      responses:
-        "204":
-          description: Deactivated.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "502":
+          $ref: "#/components/responses/BadGateway"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /api/organizer/events/{eventId}/speakers:
     get:
       operationId: listOrganizerSpeakers
@@ -236,6 +357,14 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/Speakers"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "502":
+          $ref: "#/components/responses/BadGateway"
     post:
       operationId: createSpeaker
       parameters:
@@ -245,6 +374,20 @@ paths:
       responses:
         "201":
           $ref: "#/components/responses/Speaker"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "502":
+          $ref: "#/components/responses/BadGateway"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /api/organizer/events/{eventId}/speakers/{speakerId}:
     put:
       operationId: updateSpeaker
@@ -256,6 +399,20 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/Speaker"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "502":
+          $ref: "#/components/responses/BadGateway"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
     delete:
       operationId: deleteSpeaker
       parameters:
@@ -264,6 +421,18 @@ paths:
       responses:
         "204":
           description: Deleted.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "502":
+          $ref: "#/components/responses/BadGateway"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /api/organizer/events/{eventId}/sessions:
     get:
       operationId: listOrganizerSessions
@@ -272,6 +441,14 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/Sessions"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "502":
+          $ref: "#/components/responses/BadGateway"
     post:
       operationId: createSession
       parameters:
@@ -281,6 +458,20 @@ paths:
       responses:
         "201":
           $ref: "#/components/responses/Session"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "502":
+          $ref: "#/components/responses/BadGateway"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /api/organizer/events/{eventId}/sessions/{sessionId}:
     put:
       operationId: updateSession
@@ -292,6 +483,20 @@ paths:
       responses:
         "200":
           $ref: "#/components/responses/Session"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "502":
+          $ref: "#/components/responses/BadGateway"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
     delete:
       operationId: deleteSession
       parameters:
@@ -300,6 +505,18 @@ paths:
       responses:
         "204":
           description: Deleted.
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "502":
+          $ref: "#/components/responses/BadGateway"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
   /api/organizer/events/{eventId}/surveys:
     get:
       operationId: listSurveys
@@ -314,6 +531,14 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/Survey"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "502":
+          $ref: "#/components/responses/BadGateway"
     post:
       operationId: createSurvey
       parameters:
@@ -327,6 +552,20 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Survey"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "502":
+          $ref: "#/components/responses/BadGateway"
+        "503":
+          $ref: "#/components/responses/ServiceUnavailable"
 components:
   securitySchemes:
     bearerAuth:
@@ -388,8 +627,8 @@ components:
                 venueCity: Halifax
                 venueAddress: 1 Water Street
                 timezone: America/Halifax
-                startsAt: "2026-06-20T18:00:00Z"
-                endsAt: "2026-06-20T21:00:00Z"
+                startsAt: "2030-06-20T18:00:00Z"
+                endsAt: "2030-06-20T21:00:00Z"
                 capacity: 100
     RegistrationQuestionRequest:
       required: true
@@ -487,21 +726,49 @@ components:
     BadRequest:
       description: Bad request.
       content:
-        application/json:
+        application/problem+json:
           schema:
-            $ref: "#/components/schemas/ApiError"
+            $ref: "#/components/schemas/ProblemDetail"
+    Unauthorized:
+      description: Missing, invalid or expired bearer token (the gateway answers).
+      headers:
+        WWW-Authenticate:
+          schema:
+            type: string
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetail"
+    BadGateway:
+      description: The gateway could not reach this service.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetail"
     Forbidden:
       description: Forbidden.
       content:
-        application/json:
+        application/problem+json:
           schema:
-            $ref: "#/components/schemas/ApiError"
+            $ref: "#/components/schemas/ProblemDetail"
     NotFound:
       description: Not found.
       content:
-        application/json:
+        application/problem+json:
           schema:
-            $ref: "#/components/schemas/ApiError"
+            $ref: "#/components/schemas/ProblemDetail"
+    Conflict:
+      description: Conflict, for example the event is no longer a draft, is cancelled, or has already started.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetail"
+    ServiceUnavailable:
+      description: The event's row lock timed out; nothing changed, retry (CAP-7).
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetail"
   schemas:
     EventRequest:
       type: object
@@ -509,24 +776,32 @@ components:
       properties:
         title:
           type: string
+          maxLength: 120
         description:
           type: string
+          maxLength: 4000
         eventFormat:
           type: string
           enum: [IN_PERSON, ONLINE, HYBRID]
         category:
           type: string
+          maxLength: 80
         bannerImageUrl:
-          type: string
-          nullable: true
+          type: [string, "null"]
+          maxLength: 500
+          pattern: '^(https://\S+)?$'
         venueName:
           type: string
+          maxLength: 160
         venueCity:
           type: string
+          maxLength: 120
         venueAddress:
           type: string
+          maxLength: 240
         timezone:
           type: string
+          maxLength: 80
         startsAt:
           type: string
           format: date-time
@@ -554,8 +829,7 @@ components:
         category:
           type: string
         bannerImageUrl:
-          type: string
-          nullable: true
+          type: [string, "null"]
         venueName:
           type: string
         venueCity:
@@ -577,23 +851,79 @@ components:
           type: string
           enum: [DRAFT, PUBLISHED, CANCELLED]
     EventDetail:
-      allOf:
-        - $ref: "#/components/schemas/EventSummary"
-        - type: object
-          required: [description, createdAt, updatedAt]
-          properties:
-            description:
-              type: string
-            createdAt:
-              type: string
-              format: date-time
-            updatedAt:
-              type: string
-              format: date-time
+      type: object
+      required: [id, organizerId, title, eventFormat, category, venueName, venueCity, venueAddress, timezone, startsAt, endsAt, capacity, status, description, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        organizerId:
+          type: string
+          format: uuid
+        title:
+          type: string
+        eventFormat:
+          type: string
+          enum: [IN_PERSON, ONLINE, HYBRID]
+        category:
+          type: string
+        bannerImageUrl:
+          type: [string, "null"]
+        venueName:
+          type: string
+        venueCity:
+          type: string
+        venueAddress:
+          type: string
+        timezone:
+          type: string
+        startsAt:
+          type: string
+          format: date-time
+        endsAt:
+          type: string
+          format: date-time
+        capacity:
+          type: integer
+          minimum: 1
+        status:
+          type: string
+          enum: [DRAFT, PUBLISHED, CANCELLED]
+        description:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
     RegistrationQuestionRequest:
       type: object
       required: [questionText, questionType, required, sortOrder, active]
       properties:
+        questionText:
+          type: string
+          maxLength: 500
+        questionType:
+          type: string
+          enum: [TEXT, LONG_TEXT, YES_NO, RATING_1_TO_5]
+        required:
+          type: boolean
+        sortOrder:
+          type: integer
+          minimum: 0
+        active:
+          type: boolean
+    RegistrationQuestion:
+      type: object
+      required: [id, eventId, questionText, questionType, required, sortOrder, active]
+      properties:
+        id:
+          type: string
+          format: uuid
+        eventId:
+          type: string
+          format: uuid
         questionText:
           type: string
         questionType:
@@ -605,22 +935,34 @@ components:
           type: integer
         active:
           type: boolean
-    RegistrationQuestion:
-      allOf:
-        - $ref: "#/components/schemas/RegistrationQuestionRequest"
-        - type: object
-          required: [id, eventId]
-          properties:
-            id:
-              type: string
-              format: uuid
-            eventId:
-              type: string
-              format: uuid
     RegistrationTypeRequest:
       type: object
       required: [name, description, capacity, active, sortOrder]
       properties:
+        name:
+          type: string
+          maxLength: 120
+        description:
+          type: string
+          maxLength: 2000
+        capacity:
+          type: integer
+          minimum: 1
+        active:
+          type: boolean
+        sortOrder:
+          type: integer
+          minimum: 0
+    RegistrationType:
+      type: object
+      required: [id, eventId, name, description, capacity, active, sortOrder]
+      properties:
+        id:
+          type: string
+          format: uuid
+        eventId:
+          type: string
+          format: uuid
         name:
           type: string
         description:
@@ -632,22 +974,36 @@ components:
           type: boolean
         sortOrder:
           type: integer
-    RegistrationType:
-      allOf:
-        - $ref: "#/components/schemas/RegistrationTypeRequest"
-        - type: object
-          required: [id, eventId]
-          properties:
-            id:
-              type: string
-              format: uuid
-            eventId:
-              type: string
-              format: uuid
     SpeakerRequest:
       type: object
       required: [name, title, organization, bio]
       properties:
+        name:
+          type: string
+          maxLength: 160
+        title:
+          type: string
+          maxLength: 160
+        organization:
+          type: string
+          maxLength: 160
+        bio:
+          type: string
+          maxLength: 4000
+        photoUrl:
+          type: [string, "null"]
+          maxLength: 500
+          pattern: '^(https://\S+)?$'
+    Speaker:
+      type: object
+      required: [id, eventId, name, title, organization, bio]
+      properties:
+        id:
+          type: string
+          format: uuid
+        eventId:
+          type: string
+          format: uuid
         name:
           type: string
         title:
@@ -657,23 +1013,48 @@ components:
         bio:
           type: string
         photoUrl:
-          type: string
-    Speaker:
-      allOf:
-        - $ref: "#/components/schemas/SpeakerRequest"
-        - type: object
-          required: [id, eventId]
-          properties:
-            id:
-              type: string
-              format: uuid
-            eventId:
-              type: string
-              format: uuid
+          type: [string, "null"]
     SessionRequest:
       type: object
       required: [title, description, startsAt, endsAt, roomName, capacity, status]
       properties:
+        title:
+          type: string
+          maxLength: 160
+        description:
+          type: string
+          maxLength: 4000
+        startsAt:
+          type: string
+          format: date-time
+        endsAt:
+          type: string
+          format: date-time
+        roomName:
+          type: string
+          maxLength: 120
+        capacity:
+          type: integer
+          minimum: 1
+        status:
+          type: string
+          enum: [DRAFT, PUBLISHED, CANCELLED]
+        speakerIds:
+          type: array
+          maxItems: 50
+          items:
+            type: string
+            format: uuid
+    Session:
+      type: object
+      required: [id, eventId, title, description, startsAt, endsAt, roomName, capacity, status, speakers]
+      properties:
+        id:
+          type: string
+          format: uuid
+        eventId:
+          type: string
+          format: uuid
         title:
           type: string
         description:
@@ -692,44 +1073,65 @@ components:
         status:
           type: string
           enum: [DRAFT, PUBLISHED, CANCELLED]
-        speakerIds:
+        speakers:
           type: array
           items:
-            type: string
-            format: uuid
-    Session:
-      allOf:
-        - $ref: "#/components/schemas/SessionRequest"
-        - type: object
-          required: [id, eventId, speakers]
-          properties:
-            id:
-              type: string
-              format: uuid
-            eventId:
-              type: string
-              format: uuid
-            speakers:
-              type: array
-              items:
-                $ref: "#/components/schemas/Speaker"
+            $ref: "#/components/schemas/Speaker"
     SurveyRequest:
       type: object
-      required: [title, status, questions]
+      required: [title, questions]
       properties:
         title:
           type: string
-        status:
-          type: string
-          enum: [DRAFT, ACTIVE, CLOSED]
+          maxLength: 160
         questions:
           type: array
+          minItems: 1
+          maxItems: 50
           items:
             $ref: "#/components/schemas/SurveyQuestionRequest"
     SurveyQuestionRequest:
       type: object
       required: [questionText, questionType, required, sortOrder]
       properties:
+        questionText:
+          type: string
+          maxLength: 500
+        questionType:
+          type: string
+          enum: [TEXT, LONG_TEXT, YES_NO, RATING_1_TO_5]
+        required:
+          type: boolean
+        sortOrder:
+          type: integer
+          minimum: 0
+    Survey:
+      type: object
+      description: A survey takes answers as soon as it exists; the newest one is the event's active survey.
+      required: [id, eventId, title, questions]
+      properties:
+        id:
+          type: string
+          format: uuid
+        eventId:
+          type: string
+          format: uuid
+        title:
+          type: string
+        questions:
+          type: array
+          items:
+            $ref: "#/components/schemas/SurveyQuestion"
+    SurveyQuestion:
+      type: object
+      required: [id, surveyId, questionText, questionType, required, sortOrder]
+      properties:
+        id:
+          type: string
+          format: uuid
+        surveyId:
+          type: string
+          format: uuid
         questionText:
           type: string
         questionType:
@@ -739,45 +1141,20 @@ components:
           type: boolean
         sortOrder:
           type: integer
-    Survey:
-      allOf:
-        - type: object
-          required: [id, eventId, title, status, questions]
-          properties:
-            id:
-              type: string
-              format: uuid
-            eventId:
-              type: string
-              format: uuid
-            title:
-              type: string
-            status:
-              type: string
-              enum: [DRAFT, ACTIVE, CLOSED]
-            questions:
-              type: array
-              items:
-                $ref: "#/components/schemas/SurveyQuestion"
-    SurveyQuestion:
-      allOf:
-        - $ref: "#/components/schemas/SurveyQuestionRequest"
-        - type: object
-          required: [id, surveyId]
-          properties:
-            id:
-              type: string
-              format: uuid
-            surveyId:
-              type: string
-              format: uuid
-    ApiError:
+    ProblemDetail:
       type: object
-      required: [error, message]
+      description: RFC 9457 problem detail. `type` is omitted, which means `about:blank`. `fields` appears only on validation errors.
+      required: [title, status]
       properties:
-        error:
+        type:
           type: string
-        message:
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
           type: string
         fields:
           type: object

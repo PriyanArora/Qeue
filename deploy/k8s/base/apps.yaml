@@ -48,13 +48,13 @@ spec:
                   key: IDENTITY_JWT_ISSUER
           readinessProbe:
             httpGet:
-              path: /api/internal/health
+              path: /actuator/health/readiness
               port: 4001
             initialDelaySeconds: 20
             periodSeconds: 10
           livenessProbe:
             httpGet:
-              path: /api/internal/health
+              path: /actuator/health/liveness
               port: 4001
             initialDelaySeconds: 40
             periodSeconds: 20
@@ -120,13 +120,13 @@ spec:
                   key: RABBITMQ_PASSWORD
           readinessProbe:
             httpGet:
-              path: /api/internal/health
+              path: /actuator/health/readiness
               port: 4000
             initialDelaySeconds: 20
             periodSeconds: 10
           livenessProbe:
             httpGet:
-              path: /api/internal/health
+              path: /actuator/health/liveness
               port: 4000
             initialDelaySeconds: 40
             periodSeconds: 20
@@ -185,6 +185,11 @@ spec:
                 secretKeyRef:
                   name: qeue-secret
                   key: REGISTRATION_DB_PASSWORD
+            - name: REGISTRATION_TICKET_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: qeue-secret
+                  key: REGISTRATION_TICKET_SECRET
             - name: RABBITMQ_PASSWORD
               valueFrom:
                 secretKeyRef:
@@ -192,13 +197,13 @@ spec:
                   key: RABBITMQ_PASSWORD
           readinessProbe:
             httpGet:
-              path: /api/internal/health
+              path: /actuator/health/readiness
               port: 4002
             initialDelaySeconds: 20
             periodSeconds: 10
           livenessProbe:
             httpGet:
-              path: /api/internal/health
+              path: /actuator/health/liveness
               port: 4002
             initialDelaySeconds: 40
             periodSeconds: 20
@@ -265,13 +270,13 @@ spec:
                   key: RABBITMQ_PASSWORD
           readinessProbe:
             httpGet:
-              path: /api/internal/health
+              path: /actuator/health/readiness
               port: 4003
             initialDelaySeconds: 20
             periodSeconds: 10
           livenessProbe:
             httpGet:
-              path: /api/internal/health
+              path: /actuator/health/liveness
               port: 4003
             initialDelaySeconds: 40
             periodSeconds: 20
@@ -344,13 +349,13 @@ spec:
                   key: IDENTITY_JWT_ISSUER
           readinessProbe:
             httpGet:
-              path: /api/internal/health
+              path: /actuator/health/readiness
               port: 8080
             initialDelaySeconds: 20
             periodSeconds: 10
           livenessProbe:
             httpGet:
-              path: /api/internal/health
+              path: /actuator/health/liveness
               port: 8080
             initialDelaySeconds: 40
             periodSeconds: 20

@@ -1,99 +1,80 @@
 package com.pm.registrationservice.controller;
 
 import com.pm.registrationservice.dto.*;
-import com.pm.registrationservice.exception.BadRequestException;
-import com.pm.registrationservice.exception.ForbiddenException;
-import com.pm.registrationservice.model.RegistrationOutboxMessage;
+import com.pm.registrationservice.model.RegistrationStatus;
+import com.pm.registrationservice.service.OrganizerRegistrationService;
 import com.pm.registrationservice.service.RegistrationService;
+import com.pm.registrationservice.service.RegistrationSort;
+import com.pm.registrationservice.service.SurveySubmissionService;
+import com.pm.registrationservice.service.TicketService;
+import com.pm.registrationservice.web.CurrentUser;
 import jakarta.validation.Valid;
-import org.springframework.http.HttpStatus;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 
 @RestController
 @RequestMapping("/api")
 public class RegistrationController {
     private final RegistrationService registrationService;
+    private final OrganizerRegistrationService organizerService;
+    private final TicketService ticketService;
+    private final SurveySubmissionService surveyService;
 
-    public RegistrationController(RegistrationService registrationService) {
+    public RegistrationController(RegistrationService registrationService,
+                                  OrganizerRegistrationService organizerService,
+                                  TicketService ticketService,
+                                  SurveySubmissionService surveyService) {
         this.registrationService = registrationService;
-    }
-
-    @GetMapping("/internal/health")
-    public Map<String, String> health() {
-        return Map.of("status", "UP", "service", "registration-service");
+        this.organizerService = organizerService;
+        this.ticketService = ticketService;
+        this.surveyService = surveyService;
     }
 
     @GetMapping("/me/registrations")
-    public List<RegistrationResponseDTO> listMyRegistrations(@RequestHeader(name = "X-User-Id", required = false) String userId,
-                                                             @RequestHeader(name = "X-User-Role", required = false) String role) {
-        requireAttendee(role);
-        return registrationService.listMyRegistrations(requireUserId(userId));
+    public List<RegistrationResponseDTO> listMyRegistrations(CurrentUser user) {
+        return registrationService.listMyRegistrations(user.requireAttendeeId());
     }
 
     @PostMapping("/events/{eventId}/registrations")
     public ResponseEntity<RegistrationResponseDTO> register(@PathVariable UUID eventId,
-                                                            @RequestHeader(name = "X-User-Id", required = false) String userId,
-                                                            @RequestHeader(name = "X-User-Email", required = false) String userEmail,
-                                                            @RequestHeader(name = "X-User-Role", required = false) String role,
+                                                            CurrentUser user,
                                                             @Valid @RequestBody RegistrationRequestDTO request) {
-        requireAttendee(role);
-        RegistrationResponseDTO response = registrationService.register(
-                eventId,
-                requireUserId(userId),
-                requireUserEmail(userEmail),
-                request
-        );
+        RegistrationResponseDTO response = registrationService.register(eventId, user.requireAttendeeId(), user.email(), user.name(), request);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
     @DeleteMapping("/registrations/{registrationId}")
-    public RegistrationResponseDTO cancel(@PathVariable UUID registrationId,
-                                          @RequestHeader(name = "X-User-Id", required = false) String userId,
-                                          @RequestHeader(name = "X-User-Role", required = false) String role) {
-        requireAttendee(role);
-        return registrationService.cancel(registrationId, requireUserId(userId));
+    public RegistrationResponseDTO cancel(@PathVariable UUID registrationId, CurrentUser user) {
+        return registrationService.cancel(registrationId, user.requireAttendeeId());
     }
 
     @GetMapping("/me/registrations/{registrationId}/ticket")
-    public TicketResponseDTO issueTicket(@PathVariable UUID registrationId,
-                                         @RequestHeader(name = "X-User-Id", required = false) String userId,
-                                         @RequestHeader(name = "X-User-Role", required = false) String role) {
-        requireAttendee(role);
-        return registrationService.issueTicket(registrationId, requireUserId(userId));
+    public ResponseEntity<TicketResponseDTO> getTicket(@PathVariable UUID registrationId, CurrentUser user) {
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(ticketService.getTicket(registrationId, user.requireAttendeeId()));
     }
 
     @GetMapping("/organizer/events/{eventId}/registrations")
-    public List<OrganizerRegistrationResponseDTO> listOrganizerRegistrations(@PathVariable UUID eventId,
-                                                                             @RequestHeader(name = "X-User-Id", required = false) String userId,
-                                                                             @RequestHeader(name = "X-User-Role", required = false) String role,
-                                                                             @RequestParam(required = false) String status,
-                                                                             @RequestParam(required = false) UUID registrationTypeId,
-                                                                             @RequestParam(required = false) String query,
-                                                                             @RequestParam(required = false) String sort) {
-        requireOrganizer(role);
-        return registrationService.listOrganizerRegistrations(
-                requireUserId(userId),
-                eventId,
-                parseRegistrationStatus(status),
-                registrationTypeId,
-                query,
-                sort
-        );
+    public List<RegistrationResponseDTO> listOrganizerRegistrations(@PathVariable UUID eventId,
+                                                                    CurrentUser user,
+                                                                    @RequestParam(required = false) RegistrationStatus status,
+                                                                    @RequestParam(required = false) UUID registrationTypeId,
+                                                                    @RequestParam(required = false) String query,
+                                                                    @RequestParam(defaultValue = "createdAtDesc") RegistrationSort sort) {
+        return organizerService.listOrganizerRegistrations(user.requireOrganizerId(), eventId, status, registrationTypeId, query, sort);
     }
 
     @GetMapping("/organizer/events/{eventId}/registrations/export.csv")
-    public ResponseEntity<String> exportOrganizerRegistrations(@PathVariable UUID eventId,
-                                                               @RequestHeader(name = "X-User-Id", required = false) String userId,
-                                                               @RequestHeader(name = "X-User-Role", required = false) String role) {
-        requireOrganizer(role);
-        String csv = registrationService.exportOrganizerRegistrations(requireUserId(userId), eventId);
+    public ResponseEntity<String> exportOrganizerRegistrations(@PathVariable UUID eventId, CurrentUser user) {
+        String csv = organizerService.exportOrganizerRegistrations(user.requireOrganizerId(), eventId);
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"qeue-event-" + eventId + "-registrations.csv\"")
                 .contentType(new MediaType("text", "csv"))
@@ -101,91 +82,37 @@ public class RegistrationController {
     }
 
     @GetMapping("/organizer/events/{eventId}/registrations/{registrationId}")
-    public OrganizerRegistrationResponseDTO getOrganizerRegistration(@PathVariable UUID eventId,
-                                                                     @PathVariable UUID registrationId,
-                                                                     @RequestHeader(name = "X-User-Id", required = false) String userId,
-                                                                     @RequestHeader(name = "X-User-Role", required = false) String role) {
-        requireOrganizer(role);
-        return registrationService.getOrganizerRegistration(requireUserId(userId), eventId, registrationId);
+    public RegistrationResponseDTO getOrganizerRegistration(@PathVariable UUID eventId,
+                                                            @PathVariable UUID registrationId,
+                                                            CurrentUser user) {
+        return organizerService.getOrganizerRegistration(user.requireOrganizerId(), eventId, registrationId);
     }
 
     @PostMapping("/organizer/events/{eventId}/check-in")
     public CheckInResponseDTO checkIn(@PathVariable UUID eventId,
-                                      @RequestHeader(name = "X-User-Id", required = false) String userId,
-                                      @RequestHeader(name = "X-User-Role", required = false) String role,
+                                      CurrentUser user,
                                       @Valid @RequestBody CheckInRequestDTO request) {
-        requireOrganizer(role);
-        return registrationService.checkIn(requireUserId(userId), eventId, request);
+        return ticketService.checkIn(user.requireOrganizerId(), eventId, request);
     }
 
     @GetMapping("/organizer/events/{eventId}/analytics")
-    public EventAnalyticsResponseDTO analytics(@PathVariable UUID eventId,
-                                               @RequestHeader(name = "X-User-Id", required = false) String userId,
-                                               @RequestHeader(name = "X-User-Role", required = false) String role) {
-        requireOrganizer(role);
-        return registrationService.analytics(requireUserId(userId), eventId);
+    public EventAnalyticsResponseDTO analytics(@PathVariable UUID eventId, CurrentUser user) {
+        return organizerService.analytics(user.requireOrganizerId(), eventId);
     }
 
     @PostMapping("/events/{eventId}/surveys/{surveyId}/responses")
     public ResponseEntity<SurveySubmissionResponseDTO> submitSurvey(@PathVariable UUID eventId,
                                                                     @PathVariable UUID surveyId,
-                                                                    @RequestHeader(name = "X-User-Id", required = false) String userId,
-                                                                    @RequestHeader(name = "X-User-Role", required = false) String role,
+                                                                    CurrentUser user,
                                                                     @Valid @RequestBody SurveySubmissionRequestDTO request) {
-        requireAttendee(role);
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(registrationService.submitSurvey(eventId, surveyId, requireUserId(userId), request));
+                .body(surveyService.submitSurvey(eventId, surveyId, user.requireAttendeeId(), request));
     }
 
     @GetMapping("/organizer/events/{eventId}/surveys/{surveyId}/responses")
     public List<SurveySubmissionResponseDTO> listSurveyResponses(@PathVariable UUID eventId,
                                                                  @PathVariable UUID surveyId,
-                                                                 @RequestHeader(name = "X-User-Id", required = false) String userId,
-                                                                 @RequestHeader(name = "X-User-Role", required = false) String role) {
-        requireOrganizer(role);
-        return registrationService.listSurveyResponses(requireUserId(userId), eventId, surveyId);
-    }
-
-    @GetMapping("/internal/outbox/pending")
-    public List<RegistrationOutboxMessage> listPendingOutboxMessages() {
-        return registrationService.listPendingOutboxMessages();
-    }
-
-    private UUID requireUserId(String userId) {
-        try {
-            return UUID.fromString(userId);
-        } catch (RuntimeException ex) {
-            throw new BadRequestException("Valid X-User-Id header is required");
-        }
-    }
-
-    private String requireUserEmail(String userEmail) {
-        if (userEmail == null || userEmail.isBlank()) {
-            throw new BadRequestException("X-User-Email header is required");
-        }
-        return userEmail;
-    }
-
-    private void requireAttendee(String role) {
-        if (!"ATTENDEE".equals(role)) {
-            throw new ForbiddenException("Attendee role is required");
-        }
-    }
-
-    private void requireOrganizer(String role) {
-        if (!"ORGANIZER".equals(role)) {
-            throw new ForbiddenException("Organizer role is required");
-        }
-    }
-
-    private com.pm.registrationservice.model.RegistrationStatus parseRegistrationStatus(String status) {
-        if (status == null || status.isBlank()) {
-            return null;
-        }
-        try {
-            return com.pm.registrationservice.model.RegistrationStatus.valueOf(status);
-        } catch (IllegalArgumentException ex) {
-            throw new BadRequestException("Registration status filter is invalid");
-        }
+                                                                 CurrentUser user) {
+        return surveyService.listSurveyResponses(user.requireOrganizerId(), eventId, surveyId);
     }
 }

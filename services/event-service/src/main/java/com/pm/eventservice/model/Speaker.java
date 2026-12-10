@@ -1,6 +1,8 @@
 package com.pm.eventservice.model;
 
 import jakarta.persistence.*;
+import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -31,9 +33,11 @@ public class Speaker {
     private String photoUrl;
 
     @Column(nullable = false)
+    @CreationTimestamp
     private Instant createdAt;
 
     @Column(nullable = false)
+    @UpdateTimestamp
     private Instant updatedAt;
 
     public UUID getId() {
@@ -96,15 +100,7 @@ public class Speaker {
         return createdAt;
     }
 
-    public void setCreatedAt(Instant createdAt) {
-        this.createdAt = createdAt;
-    }
-
     public Instant getUpdatedAt() {
         return updatedAt;
-    }
-
-    public void setUpdatedAt(Instant updatedAt) {
-        this.updatedAt = updatedAt;
     }
 }

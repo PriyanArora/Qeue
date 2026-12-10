@@ -1,11 +1,14 @@
 package com.pm.registrationservice.dto;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 
 import java.util.List;
 
 public record SurveySubmissionRequestDTO(
-        @Valid
-        List<SurveyAnswerDTO> answers
+        @NotNull(message = "Answers are required")
+        @Size(max = 50, message = "At most 50 answers are allowed")
+        List<@NotNull(message = "Answer cannot be null") @Valid SurveyAnswerDTO> answers
 ) {
 }

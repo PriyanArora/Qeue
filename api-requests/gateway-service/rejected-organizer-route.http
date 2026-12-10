@@ -9,9 +9,13 @@ Content-Type: application/json
 {
   "title": "Should Be Rejected",
   "description": "Attendees cannot create organizer events.",
+  "eventFormat": "IN_PERSON",
+  "category": "Engineering",
   "venueName": "Gateway Hall",
   "venueCity": "Springfield",
-  "startsAt": "2026-09-01T14:00:00Z",
-  "endsAt": "2026-09-01T16:00:00Z",
+  "venueAddress": "200 Main Street",
+  "timezone": "America/Halifax",
+  "startsAt": "{{$datetime iso8601 30 d}}",
+  "endsAt": "{{$datetime iso8601 31 d}}",
   "capacity": 50
 }

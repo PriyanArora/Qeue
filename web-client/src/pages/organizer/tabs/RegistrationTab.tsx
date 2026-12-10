@@ -1,41 +1,59 @@
 import { useState } from 'react';
-import { Plus, Pencil, Trash2, GripVertical } from 'lucide-react';
-import { organizerApi, ApiError } from '../../../lib/api';
+import { toast } from 'sonner';
+import { Pencil, Plus, Trash2 } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
+import {
+  Item,
+  ItemActions,
+  ItemContent,
+  ItemDescription,
+  ItemGroup,
+  ItemTitle,
+} from '@/components/ui/item';
+import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
+import { Spinner } from '@/components/ui/spinner';
+import { Switch } from '@/components/ui/switch';
+import { Textarea } from '@/components/ui/textarea';
+import { organizerApi, errorMessage } from '../../../lib/api';
 import { useApi } from '../../../hooks/useApi';
-import { useToast } from '../../../components/ui/Toast';
+import { useSave } from '../../../hooks/useSave';
 import type {
-  QuestionType,
   RegistrationQuestion,
   RegistrationQuestionRequest,
   RegistrationType,
   RegistrationTypeRequest,
 } from '../../../lib/types';
-import { questionTypeLabel } from '../../../lib/format';
-import { useEventContext } from '../EventManageLayout';
-import { Card, SectionHeading } from '../../../components/ui/Card';
-import { Button } from '../../../components/ui/Button';
-import { Badge } from '../../../components/ui/Badge';
-import { Modal } from '../../../components/ui/Modal';
-import { Field, Input, Select, Textarea, Toggle } from '../../../components/ui/Field';
-import { ConfirmDialog } from '../../../components/ui/ConfirmDialog';
-import { LoadingBlock, ErrorState, EmptyState } from '../../../components/ui/States';
+import { QUESTION_TYPES, isKeyOf, parseWholeNumber, questionTypeLabel } from '../../../lib/format';
+import { useEventContext } from '../eventContext';
+import { ConfirmDialog } from '../../../components/organizer/ConfirmDialog';
+import { ResourceSection } from '../../../components/organizer/ResourceSection';
 
 export function RegistrationTab() {
   return (
-    <div className="space-y-12">
+    <div className="flex flex-col gap-12">
       <TypesSection />
       <QuestionsSection />
     </div>
   );
 }
 
-const QUESTION_TYPES: QuestionType[] = ['TEXT', 'LONG_TEXT', 'YES_NO', 'RATING_1_TO_5'];
 
 /* -------------------------------------------------------- registration types */
 function TypesSection() {
   const { event } = useEventContext();
-  const toast = useToast();
-  const { data, loading, error, reload } = useApi((s) => organizerApi.types(event.id, s), [event.id]);
+  const { data, initialLoading, error, reload } = useApi((s) => organizerApi.types(event.id, s), [event.id]);
+  // Setup is frozen at publish (ADR 0004); the API answers 409 after that.
+  const editable = event.status === 'DRAFT';
   const [editing, setEditing] = useState<RegistrationType | null>(null);
   const [creating, setCreating] = useState(false);
   const [removing, setRemoving] = useState<RegistrationType | null>(null);
@@ -45,65 +63,71 @@ function TypesSection() {
   const remove = async () => {
     if (!removing) return;
     try {
-      await organizerApi.deleteType(event.id, removing.id);
+      // There is no delete: an inactive type is hidden from new registrations.
+      const { name, description, capacity, sortOrder } = removing;
+      await organizerApi.updateType(event.id, removing.id, { name, description, capacity, sortOrder, active: false });
       toast.success('Registration type removed.');
       reload();
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Could not remove type.');
+      toast.error(errorMessage(err, 'Could not remove type.'));
     }
   };
 
   return (
-    <section>
-      <SectionHeading
-        title="Registration types"
-        description="Offer tiers like General, VIP, or Student, each with its own capacity."
-        action={
-          <Button size="sm" onClick={() => setCreating(true)} leftIcon={<Plus className="h-4 w-4" />}>
+    <ResourceSection
+      title="Registration types"
+      description="Offer types like General, VIP, or Student, each with its own capacity."
+      action={
+        editable ? (
+          <Button size="sm" onClick={() => setCreating(true)}>
+            <Plus />
             Add type
           </Button>
-        }
-      />
-      {loading ? (
-        <LoadingBlock />
-      ) : error ? (
-        <ErrorState message={error} onRetry={reload} />
-      ) : list.length === 0 ? (
-        <EmptyState
-          title="No registration types"
-          description="Add at least one type if you want tiered registration. Otherwise attendees register without choosing a type."
-          action={<Button size="sm" onClick={() => setCreating(true)}>Add your first type</Button>}
-        />
-      ) : (
-        <div className="space-y-2.5">
-          {list.map((t) => (
-            <Card key={t.id} className="flex items-center justify-between gap-4 p-4">
-              <div className="flex items-start gap-3">
-                <GripVertical className="mt-0.5 h-4 w-4 shrink-0 text-zinc-300" />
-                <div>
-                  <div className="flex items-center gap-2">
-                    <p className="font-medium text-ink">{t.name}</p>
-                    {!t.active && <Badge className="border-zinc-300 bg-zinc-100 text-zinc-500">Inactive</Badge>}
-                  </div>
-                  {t.description && <p className="text-[13px] text-zinc-500">{t.description}</p>}
-                </div>
-              </div>
-              <div className="flex items-center gap-3">
-                <Badge className="border-accent/40 bg-accent-soft text-accent-ink">{t.capacity} seats</Badge>
-                <button onClick={() => setEditing(t)} className="rounded-lg p-2 text-zinc-400 hover:bg-zinc-100 hover:text-ink" aria-label="Edit">
-                  <Pencil className="h-4 w-4" />
-                </button>
-                <button onClick={() => setRemoving(t)} className="rounded-lg p-2 text-zinc-400 hover:bg-red-50 hover:text-red-700" aria-label="Remove">
-                  <Trash2 className="h-4 w-4" />
-                </button>
-              </div>
-            </Card>
-          ))}
-        </div>
-      )}
+        ) : null
+      }
+      loading={initialLoading}
+      error={error}
+      onRetry={reload}
+      isEmpty={list.length === 0}
+      emptyTitle="No registration types"
+      emptyDescription="Add at least one type if you want attendees to choose one. Otherwise attendees register without choosing a type."
+      emptyAction={
+        editable ? (
+          <Button size="sm" onClick={() => setCreating(true)}>
+            Add your first type
+          </Button>
+        ) : null
+      }
+    >
+      <ItemGroup className="gap-2">
+        {list.map((t) => (
+          <Item key={t.id} variant="outline">
+            <ItemContent>
+              <ItemTitle>
+                {t.name}
+                {!t.active ? <Badge variant="outline">Inactive</Badge> : null}
+              </ItemTitle>
+              {t.description ? <ItemDescription>{t.description}</ItemDescription> : null}
+            </ItemContent>
+            <ItemActions>
+              <Badge variant="secondary">{t.capacity} seats</Badge>
+              {editable ? (
+                <>
+                  <Button variant="ghost" size="icon-sm" aria-label={`Edit ${t.name}`} onClick={() => setEditing(t)}>
+                    <Pencil />
+                  </Button>
+                  <Button variant="ghost" size="icon-sm" aria-label={`Remove ${t.name}`} onClick={() => setRemoving(t)}>
+                    <Trash2 />
+                  </Button>
+                </>
+              ) : null}
+            </ItemActions>
+          </Item>
+        ))}
+      </ItemGroup>
 
-      {(creating || editing) && (
-        <TypeModal
+      {creating || editing ? (
+        <TypeDialog
           eventId={event.id}
           existing={editing}
           nextSort={list.length}
@@ -113,7 +137,7 @@ function TypesSection() {
           }}
           onSaved={reload}
         />
-      )}
+      ) : null}
       <ConfirmDialog
         open={!!removing}
         onClose={() => setRemoving(null)}
@@ -123,11 +147,11 @@ function TypesSection() {
         confirmLabel="Remove type"
         destructive
       />
-    </section>
+    </ResourceSection>
   );
 }
 
-function TypeModal({
+function TypeDialog({
   eventId,
   existing,
   nextSort,
@@ -140,73 +164,114 @@ function TypeModal({
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const toast = useToast();
-  const [form, setForm] = useState<RegistrationTypeRequest>({
+  // Number fields stay text so they can be cleared while typing.
+  const [form, setForm] = useState({
     name: existing?.name ?? '',
     description: existing?.description ?? '',
-    capacity: existing?.capacity ?? 50,
+    capacity: String(existing?.capacity ?? 50),
     active: existing?.active ?? true,
-    sortOrder: existing?.sortOrder ?? nextSort,
+    sortOrder: String(existing?.sortOrder ?? nextSort),
   });
-  const [busy, setBusy] = useState(false);
+  const { busy, run } = useSave(
+    () => {
+      const body: RegistrationTypeRequest = {
+        ...form,
+        capacity: Number(form.capacity),
+        sortOrder: Number(form.sortOrder),
+      };
+      return existing
+        ? organizerApi.updateType(eventId, existing.id, body)
+        : organizerApi.createType(eventId, body);
+    },
+    existing ? 'Type updated.' : 'Type added.',
+    'Could not save type.',
+  );
 
   const save = async () => {
-    if (!form.name.trim()) {
-      toast.error('Name is required.');
-      return;
-    }
-    setBusy(true);
-    try {
-      if (existing) await organizerApi.updateType(eventId, existing.id, form);
-      else await organizerApi.createType(eventId, form);
-      toast.success(existing ? 'Type updated.' : 'Type added.');
+    if (!form.name.trim()) return toast.error('Name is required.');
+    if (parseWholeNumber(form.capacity, 1) === null) return toast.error('Capacity must be a whole number, 1 or more.');
+    if (parseWholeNumber(form.sortOrder, 0) === null) return toast.error('Sort order must be a whole number, 0 or more.');
+    if (await run()) {
       onSaved();
       onClose();
-    } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Could not save type.');
-    } finally {
-      setBusy(false);
     }
   };
 
   return (
-    <Modal
-      open
-      onClose={onClose}
-      title={existing ? 'Edit registration type' : 'New registration type'}
-      footer={
-        <>
-          <Button variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button>
-          <Button onClick={save} loading={busy}>{existing ? 'Save' : 'Add type'}</Button>
-        </>
-      }
-    >
-      <div className="space-y-4">
-        <Field label="Name" required>
-          <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="General Admission" />
-        </Field>
-        <Field label="Description">
-          <Textarea rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="What this tier includes" />
-        </Field>
-        <div className="grid grid-cols-2 gap-4">
-          <Field label="Capacity" required>
-            <Input type="number" min={1} value={form.capacity} onChange={(e) => setForm({ ...form, capacity: Number(e.target.value) })} />
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{existing ? 'Edit registration type' : 'New registration type'}</DialogTitle>
+        </DialogHeader>
+        <FieldGroup>
+          <Field>
+            <FieldLabel htmlFor="type-name">Name</FieldLabel>
+            <Input
+              id="type-name"
+              value={form.name}
+              onChange={(e) => setForm({ ...form, name: e.target.value })}
+              placeholder="General Admission"
+              required
+            />
           </Field>
-          <Field label="Sort order">
-            <Input type="number" value={form.sortOrder} onChange={(e) => setForm({ ...form, sortOrder: Number(e.target.value) })} />
+          <Field>
+            <FieldLabel htmlFor="type-description">Description</FieldLabel>
+            <Textarea
+              id="type-description"
+              rows={2}
+              value={form.description}
+              onChange={(e) => setForm({ ...form, description: e.target.value })}
+              placeholder="What this type includes"
+            />
           </Field>
-        </div>
-        <Toggle checked={form.active} onChange={(v) => setForm({ ...form, active: v })} label="Active (available to attendees)" />
-      </div>
-    </Modal>
+          <div className="grid grid-cols-2 gap-4">
+            <Field>
+              <FieldLabel htmlFor="type-capacity">Capacity</FieldLabel>
+              <Input
+                id="type-capacity"
+                type="number"
+                min={1}
+                value={form.capacity}
+                onChange={(e) => setForm({ ...form, capacity: e.target.value })}
+                required
+              />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="type-sort">Sort order</FieldLabel>
+              <Input
+                id="type-sort"
+                type="number"
+                min={0}
+                value={form.sortOrder}
+                onChange={(e) => setForm({ ...form, sortOrder: e.target.value })}
+              />
+            </Field>
+          </div>
+          <Field orientation="horizontal">
+            <Switch id="type-active" checked={form.active} onCheckedChange={(active) => setForm({ ...form, active })} />
+            <FieldLabel htmlFor="type-active">Active (available to attendees)</FieldLabel>
+          </Field>
+        </FieldGroup>
+        <DialogFooter>
+          <Button variant="ghost" onClick={onClose} disabled={busy}>
+            Cancel
+          </Button>
+          <Button onClick={save} disabled={busy}>
+            {busy ? <Spinner aria-hidden /> : null}
+            {existing ? 'Save' : 'Add type'}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 
 /* ---------------------------------------------------- registration questions */
 function QuestionsSection() {
   const { event } = useEventContext();
-  const toast = useToast();
-  const { data, loading, error, reload } = useApi((s) => organizerApi.questions(event.id, s), [event.id]);
+  const { data, initialLoading, error, reload } = useApi((s) => organizerApi.questions(event.id, s), [event.id]);
+  // Setup is frozen at publish (ADR 0004); the API answers 409 after that.
+  const editable = event.status === 'DRAFT';
   const [editing, setEditing] = useState<RegistrationQuestion | null>(null);
   const [creating, setCreating] = useState(false);
   const [removing, setRemoving] = useState<RegistrationQuestion | null>(null);
@@ -216,65 +281,68 @@ function QuestionsSection() {
   const remove = async () => {
     if (!removing) return;
     try {
-      await organizerApi.deleteQuestion(event.id, removing.id);
+      const { questionText, questionType, required, sortOrder } = removing;
+      await organizerApi.updateQuestion(event.id, removing.id, { questionText, questionType, required, sortOrder, active: false });
       toast.success('Question removed.');
       reload();
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Could not remove question.');
+      toast.error(errorMessage(err, 'Could not remove question.'));
     }
   };
 
   return (
-    <section>
-      <SectionHeading
-        title="Registration questions"
-        description="Collect extra info from attendees during registration."
-        action={
-          <Button size="sm" onClick={() => setCreating(true)} leftIcon={<Plus className="h-4 w-4" />}>
+    <ResourceSection
+      title="Registration questions"
+      description="Collect extra info from attendees during registration."
+      action={
+        editable ? (
+          <Button size="sm" onClick={() => setCreating(true)}>
+            <Plus />
             Add question
           </Button>
-        }
-      />
-      {loading ? (
-        <LoadingBlock />
-      ) : error ? (
-        <ErrorState message={error} onRetry={reload} />
-      ) : list.length === 0 ? (
-        <EmptyState
-          title="No questions yet"
-          description="Add questions to gather dietary needs, t-shirt sizes, or anything else."
-          action={<Button size="sm" onClick={() => setCreating(true)}>Add your first question</Button>}
-        />
-      ) : (
-        <div className="space-y-2.5">
-          {list.map((q) => (
-            <Card key={q.id} className="flex items-center justify-between gap-4 p-4">
-              <div className="flex items-start gap-3">
-                <GripVertical className="mt-0.5 h-4 w-4 shrink-0 text-zinc-300" />
-                <div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <p className="font-medium text-ink">{q.questionText}</p>
-                    {q.required && <Badge className="border-accent/40 bg-accent-soft text-accent-ink">Required</Badge>}
-                    {!q.active && <Badge className="border-zinc-300 bg-zinc-100 text-zinc-500">Inactive</Badge>}
-                  </div>
-                  <p className="text-[13px] text-zinc-500">{questionTypeLabel[q.questionType]}</p>
-                </div>
-              </div>
-              <div className="flex items-center gap-1">
-                <button onClick={() => setEditing(q)} className="rounded-lg p-2 text-zinc-400 hover:bg-zinc-100 hover:text-ink" aria-label="Edit">
-                  <Pencil className="h-4 w-4" />
-                </button>
-                <button onClick={() => setRemoving(q)} className="rounded-lg p-2 text-zinc-400 hover:bg-red-50 hover:text-red-700" aria-label="Remove">
-                  <Trash2 className="h-4 w-4" />
-                </button>
-              </div>
-            </Card>
-          ))}
-        </div>
-      )}
+        ) : null
+      }
+      loading={initialLoading}
+      error={error}
+      onRetry={reload}
+      isEmpty={list.length === 0}
+      emptyTitle="No questions yet"
+      emptyDescription="Add questions to gather dietary needs, t-shirt sizes, or anything else."
+      emptyAction={
+        editable ? (
+          <Button size="sm" onClick={() => setCreating(true)}>
+            Add your first question
+          </Button>
+        ) : null
+      }
+    >
+      <ItemGroup className="gap-2">
+        {list.map((q) => (
+          <Item key={q.id} variant="outline">
+            <ItemContent>
+              <ItemTitle>
+                {q.questionText}
+                {q.required ? <Badge variant="secondary">Required</Badge> : null}
+                {!q.active ? <Badge variant="outline">Inactive</Badge> : null}
+              </ItemTitle>
+              <ItemDescription>{questionTypeLabel[q.questionType]}</ItemDescription>
+            </ItemContent>
+            {editable ? (
+              <ItemActions>
+                <Button variant="ghost" size="icon-sm" aria-label={`Edit ${q.questionText}`} onClick={() => setEditing(q)}>
+                  <Pencil />
+                </Button>
+                <Button variant="ghost" size="icon-sm" aria-label={`Remove ${q.questionText}`} onClick={() => setRemoving(q)}>
+                  <Trash2 />
+                </Button>
+              </ItemActions>
+            ) : null}
+          </Item>
+        ))}
+      </ItemGroup>
 
-      {(creating || editing) && (
-        <QuestionModal
+      {creating || editing ? (
+        <QuestionDialog
           eventId={event.id}
           existing={editing}
           nextSort={list.length}
@@ -284,7 +352,7 @@ function QuestionsSection() {
           }}
           onSaved={reload}
         />
-      )}
+      ) : null}
       <ConfirmDialog
         open={!!removing}
         onClose={() => setRemoving(null)}
@@ -294,11 +362,11 @@ function QuestionsSection() {
         confirmLabel="Remove question"
         destructive
       />
-    </section>
+    </ResourceSection>
   );
 }
 
-function QuestionModal({
+function QuestionDialog({
   eventId,
   existing,
   nextSort,
@@ -311,68 +379,97 @@ function QuestionModal({
   onClose: () => void;
   onSaved: () => void;
 }) {
-  const toast = useToast();
-  const [form, setForm] = useState<RegistrationQuestionRequest>({
+  const [form, setForm] = useState({
     questionText: existing?.questionText ?? '',
     questionType: existing?.questionType ?? 'TEXT',
     required: existing?.required ?? false,
-    sortOrder: existing?.sortOrder ?? nextSort,
+    sortOrder: String(existing?.sortOrder ?? nextSort),
     active: existing?.active ?? true,
   });
-  const [busy, setBusy] = useState(false);
+  const { busy, run } = useSave(
+    () => {
+      const body: RegistrationQuestionRequest = { ...form, sortOrder: Number(form.sortOrder) };
+      return existing
+        ? organizerApi.updateQuestion(eventId, existing.id, body)
+        : organizerApi.createQuestion(eventId, body);
+    },
+    existing ? 'Question updated.' : 'Question added.',
+    'Could not save question.',
+  );
 
   const save = async () => {
-    if (!form.questionText.trim()) {
-      toast.error('Question text is required.');
-      return;
-    }
-    setBusy(true);
-    try {
-      if (existing) await organizerApi.updateQuestion(eventId, existing.id, form);
-      else await organizerApi.createQuestion(eventId, form);
-      toast.success(existing ? 'Question updated.' : 'Question added.');
+    if (!form.questionText.trim()) return toast.error('Question text is required.');
+    if (parseWholeNumber(form.sortOrder, 0) === null) return toast.error('Sort order must be a whole number, 0 or more.');
+    if (await run()) {
       onSaved();
       onClose();
-    } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : 'Could not save question.');
-    } finally {
-      setBusy(false);
     }
   };
 
   return (
-    <Modal
-      open
-      onClose={onClose}
-      title={existing ? 'Edit question' : 'New question'}
-      footer={
-        <>
-          <Button variant="ghost" onClick={onClose} disabled={busy}>Cancel</Button>
-          <Button onClick={save} loading={busy}>{existing ? 'Save' : 'Add question'}</Button>
-        </>
-      }
-    >
-      <div className="space-y-4">
-        <Field label="Question" required>
-          <Input value={form.questionText} onChange={(e) => setForm({ ...form, questionText: e.target.value })} placeholder="Any dietary restrictions?" />
-        </Field>
-        <div className="grid grid-cols-2 gap-4">
-          <Field label="Answer type" required>
-            <Select value={form.questionType} onChange={(e) => setForm({ ...form, questionType: e.target.value as QuestionType })}>
-              {QUESTION_TYPES.map((t) => (
-                <option key={t} value={t}>{questionTypeLabel[t]}</option>
-              ))}
-            </Select>
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{existing ? 'Edit question' : 'New question'}</DialogTitle>
+        </DialogHeader>
+        <FieldGroup>
+          <Field>
+            <FieldLabel htmlFor="question-text">Question</FieldLabel>
+            <Input
+              id="question-text"
+              value={form.questionText}
+              onChange={(e) => setForm({ ...form, questionText: e.target.value })}
+              placeholder="Any dietary restrictions?"
+              required
+            />
           </Field>
-          <Field label="Sort order">
-            <Input type="number" value={form.sortOrder} onChange={(e) => setForm({ ...form, sortOrder: Number(e.target.value) })} />
-          </Field>
-        </div>
-        <div className="flex flex-wrap items-center gap-6">
-          <Toggle checked={form.required} onChange={(v) => setForm({ ...form, required: v })} label="Required" />
-          <Toggle checked={form.active} onChange={(v) => setForm({ ...form, active: v })} label="Active" />
-        </div>
-      </div>
-    </Modal>
+          <div className="grid grid-cols-2 gap-4">
+            <Field>
+              <FieldLabel htmlFor="question-type">Answer type</FieldLabel>
+              <NativeSelect
+                id="question-type"
+                value={form.questionType}
+                onChange={(e) => isKeyOf(questionTypeLabel, e.target.value) && setForm({ ...form, questionType: e.target.value })}
+              >
+                {QUESTION_TYPES.map((t) => (
+                  <NativeSelectOption key={t} value={t}>
+                    {questionTypeLabel[t]}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="question-sort">Sort order</FieldLabel>
+              <Input
+                id="question-sort"
+                type="number"
+                min={0}
+                value={form.sortOrder}
+                onChange={(e) => setForm({ ...form, sortOrder: e.target.value })}
+              />
+            </Field>
+          </div>
+          <div className="flex flex-wrap gap-6">
+            <Field orientation="horizontal" className="w-auto">
+              <Switch id="question-required" checked={form.required} onCheckedChange={(required) => setForm({ ...form, required })} />
+              <FieldLabel htmlFor="question-required">Required</FieldLabel>
+            </Field>
+            <Field orientation="horizontal" className="w-auto">
+              <Switch id="question-active" checked={form.active} onCheckedChange={(active) => setForm({ ...form, active })} />
+              <FieldLabel htmlFor="question-active">Active</FieldLabel>
+            </Field>
+          </div>
+        </FieldGroup>
+        <DialogFooter>
+          <Button variant="ghost" onClick={onClose} disabled={busy}>
+            Cancel
+          </Button>
+          <Button onClick={save} disabled={busy}>
+            {busy ? <Spinner aria-hidden /> : null}
+            {existing ? 'Save' : 'Add question'}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
