@@ -244,7 +244,8 @@ class IdentityControllerIntegrationTests {
         mockMvc.perform(get("/api/auth/me"))
                 .andExpect(status().isUnauthorized())
                 .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
-                .andExpect(jsonPath("$.detail").value("Sign-in is required"));
+                .andExpect(jsonPath("$.detail").value("Sign-in is required"))
+                .andExpect(jsonPath("$.instance").value("/api/auth/me"));
     }
 
     @Test

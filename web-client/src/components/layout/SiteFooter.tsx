@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { Separator } from '@/components/ui/separator';
 import { Logo } from './Logo';
 

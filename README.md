@@ -7,7 +7,7 @@
 Organizers publish events. Attendees register. Capacity never oversells.
 
 ![Java](https://img.shields.io/badge/Java-21-orange)
-![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4-6DB33F)
+![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.2-6DB33F)
 ![React](https://img.shields.io/badge/React-19-61DAFB)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1)
@@ -118,14 +118,14 @@ qeue/
 
 ## Tech Stack
 
-- Java 21 and Spring Boot 4 for the backend services.
+- Java 21 and Spring Boot 4.2 for the backend services.
 - Spring MVC for the HTTP APIs.
-- Spring Security with the OAuth2 resource server (Nimbus JWT) at the gateway, and Spring Cloud Gateway for routing.
+- Spring Security with the OAuth2 resource server (Nimbus JWT) at the gateway, and Spring Cloud Gateway (Spring Cloud 2026.0) for routing.
 - Spring Data JPA and Flyway for relational persistence and migrations.
 - PostgreSQL 16 for the local service databases.
 - Testcontainers PostgreSQL for every database test; there is no H2.
 - RabbitMQ topic exchange plus transactional outbox tables for cross-service messages.
-- React 19, TypeScript, Vite, Tailwind CSS v4, shadcn/ui, and React Router for the UI.
+- React 19, TypeScript, Vite, Tailwind CSS v4, shadcn/ui, and React Router 7 for the UI.
 - Docker Compose for the full local developer stack.
 - Kubernetes manifests with Kustomize for local deployment shape validation.
 - Mailpit for local email inspection when notification delivery is enabled.

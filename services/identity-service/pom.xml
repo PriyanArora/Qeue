@@ -10,7 +10,6 @@
     </parent>
     <artifactId>identity-service</artifactId>
     <name>identity-service</name>
-    <description>identity-service</description>
 
     <dependencies>
         <dependency>
@@ -73,20 +72,9 @@
             <scope>test</scope>
         </dependency>
         <dependency>
-            <!-- Checks MockMvc requests and responses against contracts/openapi. -->
             <groupId>com.atlassian.oai</groupId>
             <artifactId>openapi-request-validator-mockmvc</artifactId>
-            <version>3.0.0</version>
             <scope>test</scope>
         </dependency>
     </dependencies>
-
-    <build>
-        <plugins>
-            <plugin>
-                <groupId>org.springframework.boot</groupId>
-                <artifactId>spring-boot-maven-plugin</artifactId>
-            </plugin>
-        </plugins>
-    </build>
 </project>

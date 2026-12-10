@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { CalendarDays, MapPin, Users } from 'lucide-react';
 import type { EventSummary } from '../../lib/types';
 import { eventFormatLabel, formatDate, formatTime } from '../../lib/format';
