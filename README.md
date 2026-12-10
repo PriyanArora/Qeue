@@ -216,6 +216,8 @@ The other services follow the same pattern. Every variable they need is in `.env
 
 ## Verification
 
+[CI](#ci) runs every check below on each pull request and each push to `main`.
+
 Backend tests for all five services, from the repository root (Docker must be running for Testcontainers):
 
 ```sh
@@ -245,7 +247,7 @@ kubectl kustomize deploy/k8s/overlays/local
 - Registration API: `contracts/openapi/registration-api.yaml`
 - Platform messages: `contracts/asyncapi/event-platform-events.yaml`
 
-After editing an OpenAPI file, run `npm run gen:api` in `web-client/` to regenerate `src/lib/api-types.ts`; the CI workflow fails if it is stale once CI is wired in (see [CI](#ci)).
+After editing an OpenAPI file, run `npm run gen:api` in `web-client/` to regenerate `src/lib/api-types.ts`; CI fails if it is stale (see [CI](#ci)).
 
 Manual request examples live in `api-requests/`.
 
@@ -264,4 +266,16 @@ To run the stack on kind, follow [deploy/k8s/README.md](deploy/k8s/README.md).
 
 ## CI
 
-CI is not wired in yet: `.github/` is gitignored, so the GitHub Actions workflow stays local. It runs the backend tests per service, the web client tests, build and `gen:api` drift check, the Docker builds and the Kubernetes render.
+Two GitHub Actions workflows run on each pull request and each push to `main`; any failure fails the run.
+
+- `.github/workflows/ci.yml`: `./mvnw verify`, the web client's `npm run gen:api` drift check, lint, tests, build and `npm audit`, the Docker image builds, the Kubernetes render, and actionlint.
+- `.github/workflows/gitleaks.yml`: a gitleaks scan of the full history. `.gitleaksignore` lists the reviewed false positives.
+
+Dependabot (`.github/dependabot.yml`) opens weekly updates for Maven, npm, Docker base images and the actions.
+
+Run the two scanners locally with Docker:
+
+```sh
+docker run --rm -v "$PWD":/repo -w /repo rhysd/actionlint:1.7.12 -color
+docker run --rm -v "$PWD":/repo -w /repo ghcr.io/gitleaks/gitleaks:v8.30.1 git --redact --verbose .
+```
