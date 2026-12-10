@@ -288,17 +288,6 @@ spec:
               cpu: 750m
               memory: 512Mi
 ---
-apiVersion: v1
-kind: Service
-metadata:
-  name: notification-worker
-spec:
-  selector:
-    app: notification-worker
-  ports:
-    - port: 4003
-      targetPort: 4003
----
 apiVersion: apps/v1
 kind: Deployment
 metadata:
