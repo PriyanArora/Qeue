@@ -19,7 +19,6 @@ import com.pm.registrationservice.repository.RegistrationRepository;
 import com.pm.registrationservice.repository.RegistrationTypeInventoryRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.util.StringUtils;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
@@ -176,19 +175,16 @@ public class RegistrationService {
     private void validateAnswers(UUID eventId, List<RegistrationAnswerDTO> answers) {
         Map<UUID, Boolean> requiredById = questionInventoryRepository.findByEventId(eventId).stream()
                 .collect(Collectors.toMap(RegistrationQuestionInventory::getQuestionId, RegistrationQuestionInventory::isRequired));
-        AnswerRules.requireAnswersMatchQuestions(answers == null ? List.of() : answers, RegistrationAnswerDTO::questionId,
-                answer -> StringUtils.hasText(answer.answerText()), requiredById, "this event");
+        AnswerRules.requireAnswersMatchQuestions(answers, RegistrationAnswerDTO::questionId,
+                answer -> answer.answerText() != null, requiredById, "this event");
     }
 
     private void saveRegistrationAnswers(UUID registrationId, List<RegistrationAnswerDTO> answers, Instant createdAt) {
-        if (answers == null) {
-            return;
-        }
         for (RegistrationAnswerDTO answer : answers) {
             RegistrationAnswer entity = new RegistrationAnswer();
             entity.setRegistrationId(registrationId);
             entity.setQuestionId(answer.questionId());
-            entity.setAnswerText(answer.answerText() == null ? "" : answer.answerText());
+            entity.setAnswerText(answer.answerText());
             entity.setCreatedAt(createdAt);
             answerRepository.save(entity);
         }

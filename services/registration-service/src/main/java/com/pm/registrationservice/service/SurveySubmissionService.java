@@ -98,9 +98,6 @@ public class SurveySubmissionService {
     }
 
     private void saveSurveyAnswers(UUID submissionId, List<SurveyAnswerDTO> answers) {
-        if (answers == null) {
-            return;
-        }
         for (SurveyAnswerDTO answer : answers) {
             SurveyAnswer entity = new SurveyAnswer();
             entity.setSubmissionId(submissionId);

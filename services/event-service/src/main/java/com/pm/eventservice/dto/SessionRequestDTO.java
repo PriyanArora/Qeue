@@ -11,9 +11,11 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
+@EndsAfterStart
 public record SessionRequestDTO(
         @NotBlank(message = "Title is required")
         @Size(max = 160, message = "Title cannot exceed 160 characters")
+        @SingleLine
         String title,
 
         @NotBlank(message = "Description is required")
@@ -30,6 +32,7 @@ public record SessionRequestDTO(
 
         @NotBlank(message = "Room name is required")
         @Size(max = 120, message = "Room name cannot exceed 120 characters")
+        @SingleLine
         String roomName,
 
         @NotNull(message = "Capacity is required")
@@ -41,5 +44,5 @@ public record SessionRequestDTO(
 
         @Size(max = 50, message = "A session cannot have more than 50 speakers")
         List<@NotNull(message = "Speaker id cannot be null") UUID> speakerIds
-) {
+) implements EndsAfterStart.TimeRange {
 }

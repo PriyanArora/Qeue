@@ -813,38 +813,53 @@ components:
       properties:
         title:
           type: string
+          minLength: 1
           maxLength: 120
+          pattern: '^[^\x00-\x1F\x7F-\x9F]*$'
         description:
           type: string
+          minLength: 1
           maxLength: 4000
         eventFormat:
           type: string
           enum: [IN_PERSON, ONLINE, HYBRID]
         category:
           type: string
+          minLength: 1
           maxLength: 80
+          pattern: '^[^\x00-\x1F\x7F-\x9F]*$'
         bannerImageUrl:
           type: [string, "null"]
           maxLength: 500
           pattern: '^(https://\S+)?$'
         venueName:
           type: string
+          minLength: 1
           maxLength: 160
+          pattern: '^[^\x00-\x1F\x7F-\x9F]*$'
         venueCity:
           type: string
+          minLength: 1
           maxLength: 120
+          pattern: '^[^\x00-\x1F\x7F-\x9F]*$'
         venueAddress:
           type: string
+          minLength: 1
           maxLength: 240
+          pattern: '^[^\x00-\x1F\x7F-\x9F]*$'
         timezone:
           type: string
+          minLength: 1
           maxLength: 80
+          description: IANA time zone id, for example Europe/London. An offset such as +02:00 is rejected.
         startsAt:
           type: string
           format: date-time
+          description: Must be in the future.
         endsAt:
           type: string
           format: date-time
+          description: Must be after startsAt.
         capacity:
           type: integer
           minimum: 1
@@ -934,7 +949,9 @@ components:
       properties:
         questionText:
           type: string
+          minLength: 1
           maxLength: 500
+          pattern: '^[^\x00-\x1F\x7F-\x9F]*$'
         questionType:
           type: string
           enum: [TEXT, LONG_TEXT, YES_NO, RATING_1_TO_5]
@@ -972,9 +989,12 @@ components:
       properties:
         name:
           type: string
+          minLength: 1
           maxLength: 120
+          pattern: '^[^\x00-\x1F\x7F-\x9F]*$'
         description:
           type: string
+          minLength: 1
           maxLength: 2000
         capacity:
           type: integer
@@ -1011,15 +1031,22 @@ components:
       properties:
         name:
           type: string
+          minLength: 1
           maxLength: 160
+          pattern: '^[^\x00-\x1F\x7F-\x9F]*$'
         title:
           type: string
+          minLength: 1
           maxLength: 160
+          pattern: '^[^\x00-\x1F\x7F-\x9F]*$'
         organization:
           type: string
+          minLength: 1
           maxLength: 160
+          pattern: '^[^\x00-\x1F\x7F-\x9F]*$'
         bio:
           type: string
+          minLength: 1
           maxLength: 4000
         photoUrl:
           type: [string, "null"]
@@ -1051,19 +1078,26 @@ components:
       properties:
         title:
           type: string
+          minLength: 1
           maxLength: 160
+          pattern: '^[^\x00-\x1F\x7F-\x9F]*$'
         description:
           type: string
+          minLength: 1
           maxLength: 4000
         startsAt:
           type: string
           format: date-time
+          description: Must be in the future.
         endsAt:
           type: string
           format: date-time
+          description: Must be in the future and after startsAt.
         roomName:
           type: string
+          minLength: 1
           maxLength: 120
+          pattern: '^[^\x00-\x1F\x7F-\x9F]*$'
         capacity:
           type: integer
           minimum: 1
@@ -1114,7 +1148,9 @@ components:
       properties:
         title:
           type: string
+          minLength: 1
           maxLength: 160
+          pattern: '^[^\x00-\x1F\x7F-\x9F]*$'
         questions:
           type: array
           minItems: 1
@@ -1127,7 +1163,9 @@ components:
       properties:
         questionText:
           type: string
+          minLength: 1
           maxLength: 500
+          pattern: '^[^\x00-\x1F\x7F-\x9F]*$'
         questionType:
           type: string
           enum: [TEXT, LONG_TEXT, YES_NO, RATING_1_TO_5]

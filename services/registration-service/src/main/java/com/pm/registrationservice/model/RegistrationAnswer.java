@@ -18,7 +18,7 @@ public class RegistrationAnswer {
     @Column(nullable = false)
     private UUID questionId;
 
-    @Column(nullable = false, columnDefinition = "TEXT")
+    @Column(columnDefinition = "TEXT")
     private String answerText;
 
     @Column(nullable = false)

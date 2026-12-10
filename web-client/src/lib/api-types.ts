@@ -55,7 +55,10 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         RegisterRequest: {
-            /** Format: email */
+            /**
+             * Format: email
+             * @description Printable ASCII; stored lower-case.
+             */
             email: string;
             /** @description 8 to 72 characters and at most 72 UTF-8 bytes (BCrypt limit). */
             password: string;
@@ -64,7 +67,10 @@ export interface components {
             role: "ORGANIZER" | "ATTENDEE";
         };
         LoginRequest: {
-            /** Format: email */
+            /**
+             * Format: email
+             * @description Printable ASCII; stored lower-case.
+             */
             email: string;
             password: string;
         };
@@ -578,10 +584,17 @@ export interface components {
             venueName: string;
             venueCity: string;
             venueAddress: string;
+            /** @description IANA time zone id, for example Europe/London. An offset such as +02:00 is rejected. */
             timezone: string;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description Must be in the future.
+             */
             startsAt: string;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description Must be after startsAt.
+             */
             endsAt: string;
             capacity: number;
         };
@@ -689,9 +702,15 @@ export interface components {
         SessionRequest: {
             title: string;
             description: string;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description Must be in the future.
+             */
             startsAt: string;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description Must be in the future and after startsAt.
+             */
             endsAt: string;
             roomName: string;
             capacity: number;
@@ -1773,6 +1792,7 @@ export interface components {
         RegistrationAnswer: {
             /** Format: uuid */
             questionId: string;
+            /** @description Blank is stored and returned as null. */
             answerText?: string | null;
         };
         Registration: {

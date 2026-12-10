@@ -7,14 +7,17 @@ import jakarta.validation.constraints.Size;
 public record SpeakerRequestDTO(
         @NotBlank(message = "Name is required")
         @Size(max = 160, message = "Name cannot exceed 160 characters")
+        @SingleLine
         String name,
 
         @NotBlank(message = "Title is required")
         @Size(max = 160, message = "Title cannot exceed 160 characters")
+        @SingleLine
         String title,
 
         @NotBlank(message = "Organization is required")
         @Size(max = 160, message = "Organization cannot exceed 160 characters")
+        @SingleLine
         String organization,
 
         @NotBlank(message = "Bio is required")

@@ -14,13 +14,11 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
-import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
 
 import static com.pm.eventservice.config.EventRabbitConfig.EVENT_CANCELLED_ROUTING_KEY;
 import static com.pm.eventservice.config.EventRabbitConfig.EVENT_PUBLISHED_ROUTING_KEY;
-import static org.springframework.http.HttpStatus.BAD_REQUEST;
 import static org.springframework.http.HttpStatus.CONFLICT;
 
 /** Event drafts, publish and cancel, plus the public and organizer event reads. */
@@ -69,7 +67,6 @@ public class EventLifecycleService {
 
     @Transactional
     public EventDetailResponseDTO createDraft(UUID organizerId, EventRequestDTO request) {
-        validateEventRequest(request.startsAt(), request.endsAt(), request.timezone());
         Event event = new Event();
         event.setOrganizerId(organizerId);
         applyEventRequest(event, request);
@@ -79,7 +76,6 @@ public class EventLifecycleService {
 
     @Transactional
     public EventDetailResponseDTO updateDraft(UUID organizerId, UUID eventId, EventRequestDTO request) {
-        validateEventRequest(request.startsAt(), request.endsAt(), request.timezone());
         Event event = access.lockOwnedEvent(organizerId, eventId);
         if (event.getStatus() != EventStatus.DRAFT) {
             throw new ResponseStatusException(CONFLICT, "Only draft events can be updated");
@@ -139,16 +135,5 @@ public class EventLifecycleService {
         event.setStartsAt(request.startsAt());
         event.setEndsAt(request.endsAt());
         event.setCapacity(request.capacity());
-    }
-
-    private void validateEventRequest(Instant startsAt, Instant endsAt, String timezone) {
-        if (!endsAt.isAfter(startsAt)) {
-            throw new ResponseStatusException(BAD_REQUEST, "End time must be after start time");
-        }
-        try {
-            ZoneId.of(timezone);
-        } catch (RuntimeException ex) {
-            throw new ResponseStatusException(BAD_REQUEST, "Timezone is invalid");
-        }
     }
 }

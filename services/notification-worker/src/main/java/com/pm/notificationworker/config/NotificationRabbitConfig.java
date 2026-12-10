@@ -5,6 +5,7 @@ import org.springframework.boot.rabbitmq.autoconfigure.RabbitListenerRetrySettin
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import jakarta.validation.ValidationException;
 import tools.jackson.core.JacksonException;
 
 import java.util.List;
@@ -72,6 +73,6 @@ public class NotificationRabbitConfig {
     // instead of holding up the messages behind it for the whole backoff (OUT-10).
     @Bean
     RabbitListenerRetrySettingsCustomizer badMessagesAreNotRetried() {
-        return settings -> settings.setExceptionExcludes(List.of(IllegalArgumentException.class, JacksonException.class));
+        return settings -> settings.setExceptionExcludes(List.of(IllegalArgumentException.class, JacksonException.class, ValidationException.class));
     }
 }

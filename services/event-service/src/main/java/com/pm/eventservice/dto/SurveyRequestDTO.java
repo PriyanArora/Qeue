@@ -11,6 +11,7 @@ import java.util.List;
 public record SurveyRequestDTO(
         @NotBlank(message = "Title is required")
         @Size(max = 160, message = "Title cannot exceed 160 characters")
+        @SingleLine
         String title,
 
         @NotEmpty(message = "A survey needs at least one question")

@@ -28,7 +28,6 @@ public class NotificationService {
     @Transactional(noRollbackFor = NotificationDeliveryFailedException.class)
     public void handleRegistrationMessage(RegistrationNotificationMessage message) {
         NotificationType notificationType = notificationTypeFor(message);
-        validate(message);
 
         NotificationLog notificationLog = notificationLogRepository
                 .findByRegistrationIdAndNotificationType(message.registrationId(), notificationType)
@@ -87,20 +86,5 @@ public class NotificationService {
             case "EVENT_CANCELLED" -> NotificationType.EVENT_CANCELLED;
             case null, default -> throw new IllegalArgumentException("Unsupported cancellation reason " + reason);
         };
-    }
-
-    private void validate(RegistrationNotificationMessage message) {
-        if (message.registrationId() == null) {
-            throw new IllegalArgumentException("Registration notification requires registrationId");
-        }
-        if (message.eventId() == null) {
-            throw new IllegalArgumentException("Registration notification requires eventId");
-        }
-        if (message.eventTitle() == null || message.eventTitle().isBlank()) {
-            throw new IllegalArgumentException("Registration notification requires eventTitle");
-        }
-        if (message.attendeeEmail() == null || message.attendeeEmail().isBlank()) {
-            throw new IllegalArgumentException("Registration notification requires attendeeEmail");
-        }
     }
 }

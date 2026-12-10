@@ -163,6 +163,33 @@ class EventControllerIntegrationTests {
                 .andExpect(jsonPath("$.fields.title").value("Title is required"));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"\r", "\n", "\t", "\u0000", "\u0085"})
+    void eventTitleRejectsControlCharacters_EVT1(String controlCharacter) throws Exception {
+        mockMvc.perform(post("/api/organizer/events")
+                        .headers(organizerHeaders())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(eventRequest("Line" + controlCharacter + "break", 10)))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.fields.title").value("Must be a single line without control characters"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"+02:00", "UTC+2", "GMT+2", "europe/london"})
+    void rejectsFixedOffsetTimezone_EVT2(String timezone) throws Exception {
+        Map<String, Object> body = new HashMap<>(objectMapper.readValue(eventRequest("Offset Event", 10), Map.class));
+        body.put("timezone", timezone);
+
+        mockMvc.perform(post("/api/organizer/events")
+                        .headers(organizerHeaders())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(body)))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.fields.timezone").value("Timezone must be an IANA time zone id"));
+    }
+
     @Test
     void rejectsCapacityLessThanOne() throws Exception {
         mockMvc.perform(post("/api/organizer/events")
@@ -173,10 +200,11 @@ class EventControllerIntegrationTests {
                 .andExpect(jsonPath("$.fields.capacity").value("Capacity must be at least 1"));
     }
 
-    @Test
-    void rejectsEndBeforeStart() throws Exception {
+    @ParameterizedTest
+    @ValueSource(longs = {-86400, 0})
+    void endBeforeStartIsReportedUnderEndsAt_ERR11(long endOffsetSeconds) throws Exception {
         Instant startsAt = Instant.now().plusSeconds(172800);
-        Instant endsAt = Instant.now().plusSeconds(86400);
+        Instant endsAt = startsAt.plusSeconds(endOffsetSeconds);
 
         mockMvc.perform(post("/api/organizer/events")
                         .headers(organizerHeaders())
@@ -196,7 +224,7 @@ class EventControllerIntegrationTests {
                                 Map.entry("capacity", 10)
                         ))))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.detail").value("End time must be after start time"));
+                .andExpect(jsonPath("$.fields.endsAt").value("End time must be after start time"));
     }
 
     @Test
@@ -397,6 +425,30 @@ class EventControllerIntegrationTests {
                 .andExpect(status().isOk())
                 .andExpect(MATCHES_CONTRACT)
                 .andExpect(jsonPath("$.title").value("Post-event feedback"));
+    }
+
+    @Test
+    void sessionEndBeforeStartIsReportedUnderEndsAt_ERR11() throws Exception {
+        String eventResponse = createDraftEvent("Session Order " + UUID.randomUUID(), 20);
+        String eventId = objectMapper.readTree(eventResponse).get("id").asText();
+        Instant eventStart = Instant.parse(objectMapper.readTree(eventResponse).get("startsAt").asText());
+
+        mockMvc.perform(post("/api/organizer/events/{eventId}/sessions", eventId)
+                        .headers(organizerHeaders())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "title", "Backwards Session",
+                                "description", "Ends before it starts",
+                                "startsAt", eventStart.plusSeconds(1800),
+                                "endsAt", eventStart.plusSeconds(600),
+                                "roomName", "Main room",
+                                "capacity", 20,
+                                "status", "PUBLISHED",
+                                "speakerIds", List.of()
+                        ))))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.fields.endsAt").value("End time must be after start time"));
     }
 
     @Test
@@ -670,6 +722,19 @@ class EventControllerIntegrationTests {
                 .andExpect(jsonPath("$.title").value("Unauthorized"))
                 .andExpect(jsonPath("$.status").value(401))
                 .andExpect(jsonPath("$.instance").value("/api/organizer/events"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ADMIN", "organizer"})
+    void unknownRoleHeaderIsUnauthorized_AUTH10(String role) throws Exception {
+        mockMvc.perform(get("/api/organizer/events")
+                        .header("X-User-Id", UUID.randomUUID().toString())
+                        .header("X-User-Email", "caller@example.com")
+                        .header("X-User-Name", "Caller")
+                        .header("X-User-Role", role))
+                .andExpect(status().isUnauthorized())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.detail").value("Sign-in is required"));
     }
 
     @Test
@@ -979,6 +1044,46 @@ class EventControllerIntegrationTests {
                         .content(objectMapper.writeValueAsString(body)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.fields['" + errorField + "']").exists());
+    }
+
+    @ParameterizedTest(name = "{0} {2}")
+    @MethodSource("singleLineSetupFields")
+    void setupTextRejectsControlCharacters_EVT1(String resource, String field, String errorField, Object value) throws Exception {
+        String created = createDraftEvent("Single line " + resource + " " + UUID.randomUUID(), 20);
+        String eventId = objectMapper.readTree(created).get("id").asText();
+        Map<String, Object> body = new HashMap<>(objectMapper.readValue(
+                setupBody(resource, Instant.parse(objectMapper.readTree(created).get("startsAt").asText())), Map.class));
+        body.put(field, value);
+
+        mockMvc.perform((resource.isEmpty()
+                        ? put("/api/organizer/events/{eventId}", eventId)
+                        : post("/api/organizer/events/{eventId}/" + resource, eventId))
+                        .headers(organizerHeaders())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(body)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fields['" + errorField + "']").exists());
+    }
+
+    static Stream<Arguments> singleLineSetupFields() {
+        String twoLines = "Line\nbreak";
+        Map<String, Object> twoLineQuestion = new HashMap<>(SURVEY_QUESTION);
+        twoLineQuestion.put("questionText", twoLines);
+        return Stream.of(
+                Arguments.of("", "category", "category", twoLines),
+                Arguments.of("", "venueName", "venueName", twoLines),
+                Arguments.of("", "venueCity", "venueCity", twoLines),
+                Arguments.of("", "venueAddress", "venueAddress", twoLines),
+                Arguments.of("registration-types", "name", "name", twoLines),
+                Arguments.of("registration-questions", "questionText", "questionText", twoLines),
+                Arguments.of("speakers", "name", "name", twoLines),
+                Arguments.of("speakers", "title", "title", twoLines),
+                Arguments.of("speakers", "organization", "organization", twoLines),
+                Arguments.of("sessions", "title", "title", twoLines),
+                Arguments.of("sessions", "roomName", "roomName", twoLines),
+                Arguments.of("surveys", "title", "title", twoLines),
+                Arguments.of("surveys", "questions", "questions[0].questionText", List.of(twoLineQuestion))
+        );
     }
 
     static Stream<Arguments> invalidSetupFields() {

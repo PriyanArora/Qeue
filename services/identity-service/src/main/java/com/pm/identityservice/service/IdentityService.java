@@ -15,7 +15,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
-import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -37,10 +36,9 @@ public class IdentityService {
 
     @Transactional
     public AuthResponseDTO register(RegisterRequestDTO request) {
-        String email = normalizeEmail(request.email());
         Instant now = Instant.now();
         User user = new User();
-        user.setEmail(email);
+        user.setEmail(request.email());
         user.setPasswordHash(passwordEncoder.encode(request.password()));
         user.setDisplayName(request.displayName().trim());
         user.setRole(request.role());
@@ -53,8 +51,7 @@ public class IdentityService {
 
     @Transactional(readOnly = true)
     public AuthResponseDTO login(LoginRequestDTO request) {
-        String email = normalizeEmail(request.email());
-        Optional<User> user = userRepository.findByEmail(email);
+        Optional<User> user = userRepository.findByEmail(request.email());
         // Unknown emails still run BCrypt so response time does not reveal which emails exist.
         String passwordHash = user.map(User::getPasswordHash).orElse(dummyPasswordHash);
         boolean passwordMatches = passwordEncoder.matches(request.password(), passwordHash);
@@ -82,9 +79,5 @@ public class IdentityService {
                 token.getTokenValue(),
                 token.getExpiresAt()
         );
-    }
-
-    private String normalizeEmail(String email) {
-        return email.trim().toLowerCase(Locale.ROOT);
     }
 }

@@ -160,6 +160,22 @@ class NotificationRetryIntegrationTests {
                 registrationId, NotificationType.REGISTRATION_CONFIRMED)).isEmpty();
     }
 
+    @Test
+    void nullBodyIsParkedWithoutRetry_NTF4() throws Exception {
+        String json = "null";
+
+        rabbitTemplate.convertAndSend(
+                NotificationRabbitConfig.EXCHANGE,
+                NotificationRabbitConfig.REGISTRATION_CONFIRMED_ROUTING_KEY,
+                json);
+
+        Message deadLettered = rabbitTemplate.receive(NotificationRabbitConfig.DEAD_LETTER_QUEUE, 15_000);
+        assertThat(deadLettered).isNotNull();
+        assertThat(new String(deadLettered.getBody(), StandardCharsets.UTF_8)).isEqualTo(json);
+        // The message is read once: a bad message is not retried.
+        verify(objectMapper, times(1)).readValue(eq(json), eq(RegistrationNotificationMessage.class));
+    }
+
     private NotificationLog confirmedLog(UUID registrationId) {
         return notificationLogRepository
                 .findByRegistrationIdAndNotificationType(registrationId, NotificationType.REGISTRATION_CONFIRMED)

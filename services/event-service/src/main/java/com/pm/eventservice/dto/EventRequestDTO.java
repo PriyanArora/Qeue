@@ -10,9 +10,11 @@ import com.pm.eventservice.model.EventFormat;
 
 import java.time.Instant;
 
+@EndsAfterStart
 public record EventRequestDTO(
         @NotBlank(message = "Title is required")
         @Size(max = 120, message = "Title cannot exceed 120 characters")
+        @SingleLine
         String title,
 
         @NotBlank(message = "Description is required")
@@ -24,6 +26,7 @@ public record EventRequestDTO(
 
         @NotBlank(message = "Category is required")
         @Size(max = 80, message = "Category cannot exceed 80 characters")
+        @SingleLine
         String category,
 
         @Size(max = 500, message = "Banner image URL cannot exceed 500 characters")
@@ -32,18 +35,22 @@ public record EventRequestDTO(
 
         @NotBlank(message = "Venue name is required")
         @Size(max = 160, message = "Venue name cannot exceed 160 characters")
+        @SingleLine
         String venueName,
 
         @NotBlank(message = "Venue city is required")
         @Size(max = 120, message = "Venue city cannot exceed 120 characters")
+        @SingleLine
         String venueCity,
 
         @NotBlank(message = "Venue address is required")
         @Size(max = 240, message = "Venue address cannot exceed 240 characters")
+        @SingleLine
         String venueAddress,
 
         @NotBlank(message = "Timezone is required")
         @Size(max = 80, message = "Timezone cannot exceed 80 characters")
+        @IanaTimezone
         String timezone,
 
         @NotNull(message = "Start time is required")
@@ -51,11 +58,10 @@ public record EventRequestDTO(
         Instant startsAt,
 
         @NotNull(message = "End time is required")
-        @Future(message = "End time must be in the future")
         Instant endsAt,
 
         @NotNull(message = "Capacity is required")
         @Min(value = 1, message = "Capacity must be at least 1")
         Integer capacity
-) {
+) implements EndsAfterStart.TimeRange {
 }

@@ -44,8 +44,8 @@ public class CurrentUserResolver implements HandlerMethodArgumentResolver, WebMv
             throw new ResponseStatusException(UNAUTHORIZED, "Sign-in is required");
         }
         try {
-            // The gateway URL-encodes the name (AUTH-7).
-            return new CurrentUser(UUID.fromString(id), email, URLDecoder.decode(name, StandardCharsets.UTF_8), role);
+            // The gateway URL-encodes the name, and an unknown role fails like a bad id
+            return new CurrentUser(UUID.fromString(id), email, URLDecoder.decode(name, StandardCharsets.UTF_8), CurrentUser.Role.valueOf(role));
         } catch (IllegalArgumentException ex) {
             throw new ResponseStatusException(UNAUTHORIZED, "Sign-in is required");
         }

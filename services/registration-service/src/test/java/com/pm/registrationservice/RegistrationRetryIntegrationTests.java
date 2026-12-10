@@ -4,6 +4,9 @@ import com.pm.registrationservice.config.RegistrationRabbitConfig;
 import com.pm.registrationservice.service.EventInventoryMessage;
 import com.pm.registrationservice.repository.EventInventoryRepository;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -16,8 +19,10 @@ import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.testcontainers.rabbitmq.RabbitMQContainer;
 import tools.jackson.databind.ObjectMapper;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -88,6 +93,52 @@ class RegistrationRetryIntegrationTests {
         // Five attempts at the production backoff take 15 s, so a dead letter inside 10 s means there was no retry.
         Message deadLettered = rabbitTemplate.receive(RegistrationRabbitConfig.INVENTORY_DEAD_LETTER_QUEUE, 10_000);
         assertThat(deadLettered).isNotNull();
+        verify(objectMapper, times(1)).readValue(eq(payload), eq(EventInventoryMessage.class));
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = "EventUpdated")
+    void messageWithoutKnownEventTypeIsParkedWithoutRetry_OUT13(String eventType) throws Exception {
+        UUID eventId = UUID.randomUUID();
+        Map<String, Object> message = new HashMap<>(Map.ofEntries(
+                Map.entry("eventId", eventId),
+                Map.entry("organizerId", UUID.randomUUID()),
+                Map.entry("title", "No Type Lab"),
+                Map.entry("startsAt", Instant.now().plusSeconds(86400)),
+                Map.entry("venueName", "Test Hall"),
+                Map.entry("timezone", "UTC"),
+                Map.entry("capacity", 10),
+                Map.entry("registrationTypes", List.of()),
+                Map.entry("registrationQuestions", List.of())
+        ));
+
+        if (eventType != null) {
+            message.put("eventType", eventType);
+        }
+
+        String payload = objectMapper.writeValueAsString(message);
+
+        rabbitTemplate.convertAndSend(RegistrationRabbitConfig.EXCHANGE, RegistrationRabbitConfig.EVENT_PUBLISHED_ROUTING_KEY, payload);
+
+        // Five attempts at the production backoff take 15 s, so a dead letter inside 10 s means there was no retry.
+        Message deadLettered = rabbitTemplate.receive(RegistrationRabbitConfig.INVENTORY_DEAD_LETTER_QUEUE, 10_000);
+        assertThat(deadLettered).isNotNull();
+        assertThat(new String(deadLettered.getBody(), StandardCharsets.UTF_8)).isEqualTo(payload);
+        verify(objectMapper, times(1)).readValue(eq(payload), eq(EventInventoryMessage.class));
+        assertThat(inventoryRepository.findById(eventId)).isEmpty();
+    }
+
+    @Test
+    void nullBodyIsParkedWithoutRetry_OUT13() throws Exception {
+        String payload = "null";
+
+        rabbitTemplate.convertAndSend(RegistrationRabbitConfig.EXCHANGE, RegistrationRabbitConfig.EVENT_PUBLISHED_ROUTING_KEY, payload);
+
+        // Five attempts at the production backoff take 15 s, so a dead letter inside 10 s means there was no retry.
+        Message deadLettered = rabbitTemplate.receive(RegistrationRabbitConfig.INVENTORY_DEAD_LETTER_QUEUE, 10_000);
+        assertThat(deadLettered).isNotNull();
+        assertThat(new String(deadLettered.getBody(), StandardCharsets.UTF_8)).isEqualTo(payload);
         verify(objectMapper, times(1)).readValue(eq(payload), eq(EventInventoryMessage.class));
     }
 }

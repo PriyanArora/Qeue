@@ -17,9 +17,11 @@ import com.pm.registrationservice.repository.SurveyQuestionInventoryRepository;
 import com.pm.registrationservice.service.RegistrationService;
 import com.pm.registrationservice.service.TicketService;
 import com.pm.registrationservice.service.TicketCodes;
+import jakarta.validation.ConstraintViolationException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.stubbing.Answer;
@@ -69,6 +71,7 @@ import java.util.stream.IntStream;
 
 import static com.atlassian.oai.validator.mockmvc.OpenApiValidationMatchers.openApi;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.nullValue;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.*;
@@ -185,6 +188,19 @@ class RegistrationControllerIntegrationTests {
                 .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.status").value(401))
                 .andExpect(jsonPath("$.instance").value("/api/me/registrations"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ADMIN", "organizer"})
+    void unknownRoleHeaderIsUnauthorized_AUTH10(String role) throws Exception {
+        mockMvc.perform(get("/api/me/registrations")
+                        .header("X-User-Id", UUID.randomUUID().toString())
+                        .header("X-User-Email", "caller@example.com")
+                        .header("X-User-Name", "Caller")
+                        .header("X-User-Role", role))
+                .andExpect(status().isUnauthorized())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.detail").value("Sign-in is required"));
     }
 
     @Test
@@ -1080,6 +1096,44 @@ class RegistrationControllerIntegrationTests {
                 .andExpect(jsonPath("$.fields['answers[0]']").value("Answer cannot be null"));
     }
 
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = {"", "   "})
+    void blankOptionalAnswerRoundTripsAsNull_CAP22(String answerText) throws Exception {
+        UUID eventId = UUID.randomUUID();
+        UUID organizerId = UUID.randomUUID();
+        UUID attendeeId = UUID.randomUUID();
+        UUID questionId = UUID.randomUUID();
+        eventInventoryConsumer.consumeEventMessage(eventMessage("EventPublished", eventId, "Blank Answer Lab", 10, Map.of(
+                "organizerId", organizerId,
+                "registrationQuestions", List.of(Map.of("questionId", questionId, "required", false)))), null);
+        Map<String, Object> answer = new HashMap<>();
+        answer.put("questionId", questionId);
+        answer.put("answerText", answerText);
+
+        mockMvc.perform(post("/api/events/{eventId}/registrations", eventId)
+                        .headers(attendeeHeaders(attendeeId, "blank-answer@example.com"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "idempotencyKey", UUID.randomUUID().toString(), "answers", List.of(answer)))))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(get("/api/me/registrations")
+                        .headers(attendeeHeaders(attendeeId, "blank-answer@example.com")))
+                .andExpect(status().isOk())
+                .andExpect(MATCHES_CONTRACT)
+                .andExpect(jsonPath("$[0].answers[0].answerText").value(nullValue()));
+        assertThat(jdbcTemplate.queryForList("select answer_text from registration_answers where question_id = ?", String.class, questionId))
+                .containsExactly((String) null);
+        String csv = mockMvc.perform(get("/api/organizer/events/{eventId}/registrations/export.csv", eventId)
+                        .headers(organizerHeaders(organizerId)))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+        assertThat(csv).contains(questionId + "=").doesNotContain(questionId + "=null");
+    }
+
     @Test
     void csvExportNeutralisesFormulaCells() throws Exception {
         UUID eventId = UUID.randomUUID();
@@ -1174,8 +1228,8 @@ class RegistrationControllerIntegrationTests {
                 "registrationQuestions", List.of(Map.of("questionId", UUID.randomUUID()))));
 
         assertThatThrownBy(() -> eventInventoryConsumer.consumeEventMessage(message, null))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Event inventory question requires questionId and required");
+                .isInstanceOf(ConstraintViolationException.class)
+                .hasMessageContaining("registrationQuestions[0].required: must not be null");
         assertThat(inventoryRepository.findById(eventId)).isEmpty();
     }
 
@@ -1187,8 +1241,8 @@ class RegistrationControllerIntegrationTests {
                 "eventType", "SurveyPublished", "eventId", eventId, "surveyId", UUID.randomUUID()));
 
         assertThatThrownBy(() -> eventInventoryConsumer.consumeEventMessage(message, null))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("SurveyPublished message requires questions");
+                .isInstanceOf(ConstraintViolationException.class)
+                .hasMessageContaining("questions: must not be null");
         assertThat(inventoryRepository.findById(eventId).orElseThrow().getActiveSurveyId()).isNull();
     }
 

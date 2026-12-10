@@ -134,6 +134,8 @@ components:
           type: string
           format: email
           maxLength: 320
+          pattern: '^[\x21-\x7E]+$'
+          description: Printable ASCII; stored lower-case.
         password:
           type: string
           minLength: 8
@@ -141,6 +143,7 @@ components:
           description: 8 to 72 characters and at most 72 UTF-8 bytes (BCrypt limit).
         displayName:
           type: string
+          minLength: 1
           maxLength: 120
         role:
           type: string
@@ -153,8 +156,11 @@ components:
           type: string
           format: email
           maxLength: 320
+          pattern: '^[\x21-\x7E]+$'
+          description: Printable ASCII; stored lower-case.
         password:
           type: string
+          minLength: 1
           maxLength: 128
     AuthResponse:
       type: object

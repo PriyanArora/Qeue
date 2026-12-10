@@ -13,6 +13,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -78,7 +79,7 @@ public class OrganizerRegistrationService {
             csv.append(',').append(csv(registration.cancelledAt()));
             csv.append(',').append(csv(registration.checkedInAt()));
             csv.append(',').append(csv(registration.answers().stream()
-                    .map(answer -> answer.questionId() + "=" + answer.answerText())
+                    .map(answer -> answer.questionId() + "=" + Objects.toString(answer.answerText(), ""))
                     .collect(Collectors.joining("; "))));
             csv.append('\n');
         }
