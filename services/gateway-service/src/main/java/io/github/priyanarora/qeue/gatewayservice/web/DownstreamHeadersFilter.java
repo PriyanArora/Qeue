@@ -13,7 +13,7 @@ import java.nio.charset.StandardCharsets;
 
 // Services trust X-User-*, so client copies are dropped and only the verified token's values go downstream (AUTH-7, AUTH-8).
 @Component
-public class DownstreamHeadersFilter implements HttpHeadersFilter.RequestHttpHeadersFilter {
+class DownstreamHeadersFilter implements HttpHeadersFilter.RequestHttpHeadersFilter {
     @Override
     public HttpHeaders apply(HttpHeaders input, ServerRequest request) {
         HttpHeaders headers = new HttpHeaders();

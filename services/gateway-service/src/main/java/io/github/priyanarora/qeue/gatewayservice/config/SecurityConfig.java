@@ -20,7 +20,7 @@ import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
 @Configuration
-public class SecurityConfig {
+class SecurityConfig {
     // Boot adds this to its timestamp and audience checks, issuer-uri would switch it to OIDC discovery
     @Bean
     public OAuth2TokenValidator<Jwt> tokenClaimsValidator(GatewayJwtProperties jwt) {

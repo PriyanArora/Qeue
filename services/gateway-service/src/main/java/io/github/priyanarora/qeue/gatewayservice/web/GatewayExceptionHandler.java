@@ -13,7 +13,7 @@ import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 @RestControllerAdvice
-public class GatewayExceptionHandler extends ResponseEntityExceptionHandler {
+class GatewayExceptionHandler extends ResponseEntityExceptionHandler {
     // A request without credentials gets no error code in its challenge
     @ExceptionHandler(AuthenticationException.class)
     public ResponseEntity<ProblemDetail> unauthorized() {
