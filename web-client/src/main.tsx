@@ -11,7 +11,7 @@ createRoot(document.getElementById('root')!).render(
     <BrowserRouter>
       <AuthProvider>
         <App />
-        <Toaster theme="dark" />
+        <Toaster />
       </AuthProvider>
     </BrowserRouter>
   </StrictMode>
