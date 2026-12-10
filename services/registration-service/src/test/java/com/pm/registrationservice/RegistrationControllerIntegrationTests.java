@@ -187,6 +187,19 @@ class RegistrationControllerIntegrationTests {
                 .andExpect(jsonPath("$.instance").value("/api/me/registrations"));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"ADMIN", "organizer"})
+    void unknownRoleHeaderIsUnauthorized_AUTH10(String role) throws Exception {
+        mockMvc.perform(get("/api/me/registrations")
+                        .header("X-User-Id", UUID.randomUUID().toString())
+                        .header("X-User-Email", "caller@example.com")
+                        .header("X-User-Name", "Caller")
+                        .header("X-User-Role", role))
+                .andExpect(status().isUnauthorized())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.detail").value("Sign-in is required"));
+    }
+
     @Test
     void frameworkErrorsAreClientErrorsNotServerErrors() throws Exception {
         UUID organizerId = UUID.randomUUID();

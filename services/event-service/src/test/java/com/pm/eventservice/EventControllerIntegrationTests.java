@@ -672,6 +672,19 @@ class EventControllerIntegrationTests {
                 .andExpect(jsonPath("$.instance").value("/api/organizer/events"));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"ADMIN", "organizer"})
+    void unknownRoleHeaderIsUnauthorized_AUTH10(String role) throws Exception {
+        mockMvc.perform(get("/api/organizer/events")
+                        .header("X-User-Id", UUID.randomUUID().toString())
+                        .header("X-User-Email", "caller@example.com")
+                        .header("X-User-Name", "Caller")
+                        .header("X-User-Role", role))
+                .andExpect(status().isUnauthorized())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.detail").value("Sign-in is required"));
+    }
+
     @Test
     void badEventIdIsBadRequest() throws Exception {
         mockMvc.perform(get("/api/events/not-a-uuid"))
