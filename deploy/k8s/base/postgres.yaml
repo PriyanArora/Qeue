@@ -17,9 +17,82 @@ spec:
           image: postgres:16-alpine
           ports:
             - containerPort: 5432
-          envFrom:
-            - secretRef:
-                name: qeue-secret
+          env:
+            - name: POSTGRES_DB
+              valueFrom:
+                secretKeyRef:
+                  name: qeue-secret
+                  key: POSTGRES_DB
+            - name: POSTGRES_USER
+              valueFrom:
+                secretKeyRef:
+                  name: qeue-secret
+                  key: POSTGRES_USER
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: qeue-secret
+                  key: POSTGRES_PASSWORD
+            - name: IDENTITY_DB_NAME
+              valueFrom:
+                secretKeyRef:
+                  name: qeue-secret
+                  key: IDENTITY_DB_NAME
+            - name: IDENTITY_DB_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: qeue-secret
+                  key: IDENTITY_DB_USERNAME
+            - name: IDENTITY_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: qeue-secret
+                  key: IDENTITY_DB_PASSWORD
+            - name: EVENT_DB_NAME
+              valueFrom:
+                secretKeyRef:
+                  name: qeue-secret
+                  key: EVENT_DB_NAME
+            - name: EVENT_DB_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: qeue-secret
+                  key: EVENT_DB_USERNAME
+            - name: EVENT_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: qeue-secret
+                  key: EVENT_DB_PASSWORD
+            - name: REGISTRATION_DB_NAME
+              valueFrom:
+                secretKeyRef:
+                  name: qeue-secret
+                  key: REGISTRATION_DB_NAME
+            - name: REGISTRATION_DB_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: qeue-secret
+                  key: REGISTRATION_DB_USERNAME
+            - name: REGISTRATION_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: qeue-secret
+                  key: REGISTRATION_DB_PASSWORD
+            - name: NOTIFICATION_DB_NAME
+              valueFrom:
+                secretKeyRef:
+                  name: qeue-secret
+                  key: NOTIFICATION_DB_NAME
+            - name: NOTIFICATION_DB_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: qeue-secret
+                  key: NOTIFICATION_DB_USERNAME
+            - name: NOTIFICATION_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: qeue-secret
+                  key: NOTIFICATION_DB_PASSWORD
           volumeMounts:
             - name: postgres-data
               mountPath: /var/lib/postgresql/data

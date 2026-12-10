@@ -18,14 +18,10 @@ spec:
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 4001
+          envFrom:
+            - configMapRef:
+                name: identity-config
           env:
-            - name: IDENTITY_SERVICE_PORT
-              value: "4001"
-            - name: IDENTITY_DB_URL
-              valueFrom:
-                configMapKeyRef:
-                  name: qeue-config
-                  key: IDENTITY_DB_URL
             - name: IDENTITY_DB_USERNAME
               valueFrom:
                 secretKeyRef:
@@ -41,11 +37,6 @@ spec:
                 secretKeyRef:
                   name: qeue-secret
                   key: IDENTITY_JWT_PRIVATE_KEY
-            - name: IDENTITY_JWT_ISSUER
-              valueFrom:
-                configMapKeyRef:
-                  name: qeue-config
-                  key: IDENTITY_JWT_ISSUER
           readinessProbe:
             httpGet:
               path: /actuator/health/readiness
@@ -99,10 +90,8 @@ spec:
             - containerPort: 4000
           envFrom:
             - configMapRef:
-                name: qeue-config
+                name: event-config
           env:
-            - name: EVENT_SERVICE_PORT
-              value: "4000"
             - name: EVENT_DB_USERNAME
               valueFrom:
                 secretKeyRef:
@@ -171,10 +160,8 @@ spec:
             - containerPort: 4002
           envFrom:
             - configMapRef:
-                name: qeue-config
+                name: registration-config
           env:
-            - name: REGISTRATION_SERVICE_PORT
-              value: "4002"
             - name: REGISTRATION_DB_USERNAME
               valueFrom:
                 secretKeyRef:
@@ -249,10 +236,8 @@ spec:
             - containerPort: 4003
           envFrom:
             - configMapRef:
-                name: qeue-config
+                name: notification-config
           env:
-            - name: NOTIFICATION_WORKER_PORT
-              value: "4003"
             - name: NOTIFICATION_DB_USERNAME
               valueFrom:
                 secretKeyRef:
@@ -308,34 +293,15 @@ spec:
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8080
+          envFrom:
+            - configMapRef:
+                name: gateway-config
           env:
-            - name: GATEWAY_PORT
-              value: "8080"
-            - name: IDENTITY_SERVICE_URL
-              valueFrom:
-                configMapKeyRef:
-                  name: qeue-config
-                  key: IDENTITY_SERVICE_URL
-            - name: EVENT_SERVICE_URL
-              valueFrom:
-                configMapKeyRef:
-                  name: qeue-config
-                  key: EVENT_SERVICE_URL
-            - name: REGISTRATION_SERVICE_URL
-              valueFrom:
-                configMapKeyRef:
-                  name: qeue-config
-                  key: REGISTRATION_SERVICE_URL
             - name: IDENTITY_JWT_PUBLIC_KEY
               valueFrom:
                 secretKeyRef:
                   name: qeue-secret
                   key: IDENTITY_JWT_PUBLIC_KEY
-            - name: IDENTITY_JWT_ISSUER
-              valueFrom:
-                configMapKeyRef:
-                  name: qeue-config
-                  key: IDENTITY_JWT_ISSUER
           readinessProbe:
             httpGet:
               path: /actuator/health/readiness
