@@ -1,5 +1,5 @@
 # Build context is the repo root: the services share the root parent pom.
-FROM maven:3.9.12-eclipse-temurin-21 AS builder
+FROM maven:3.10.2-eclipse-temurin-25 AS builder
 
 WORKDIR /app
 
@@ -9,7 +9,7 @@ COPY services services
 RUN --mount=type=cache,target=/root/.m2 \
     mvn -B -q -pl services/identity-service clean package -DskipTests
 
-FROM eclipse-temurin:21.0.13.1_2-jre AS runner
+FROM eclipse-temurin:25.0.5.1_2-jre AS runner
 
 WORKDIR /app
 

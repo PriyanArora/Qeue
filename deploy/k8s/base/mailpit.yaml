@@ -17,7 +17,7 @@ spec:
         runAsGroup: 65534
       containers:
         - name: mailpit
-          image: axllent/mailpit:v1.32
+          image: axllent/mailpit:v1.34
           ports:
             - containerPort: 1025
             - containerPort: 8025

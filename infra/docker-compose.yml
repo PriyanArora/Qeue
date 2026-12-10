@@ -1,6 +1,6 @@
 services:
   postgres:
-    image: postgres:16-alpine
+    image: postgres:18-alpine
     container_name: qeue-postgres
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-qeue_admin}
@@ -21,7 +21,7 @@ services:
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
-      - qeue-postgres-data:/var/lib/postgresql/data
+      - qeue-postgres-data:/var/lib/postgresql
       - ../deploy/k8s/base/01-create-databases.sh:/docker-entrypoint-initdb.d/01-create-databases.sh:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
@@ -52,7 +52,7 @@ services:
       start_period: 15s
 
   mailpit:
-    image: axllent/mailpit:v1.32
+    image: axllent/mailpit:v1.34
     container_name: qeue-mailpit
     ports:
       - "127.0.0.1:${SMTP_PORT:-1025}:1025"
@@ -78,7 +78,8 @@ services:
       IDENTITY_JWT_PRIVATE_KEY: ${IDENTITY_JWT_PRIVATE_KEY:?IDENTITY_JWT_PRIVATE_KEY must be set (see README Configuration Notes)}
       IDENTITY_JWT_ISSUER: ${IDENTITY_JWT_ISSUER:-qeue-identity}
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://localhost:4001/actuator/health/readiness"]
+      # The Java 25 runtime image has no curl, so bash asks for readiness over a plain socket
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/localhost/4001 && printf 'GET /actuator/health/readiness HTTP/1.0\\r\\n\\r\\n' >&3 && head -n1 <&3 | grep -q ' 200 '"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -103,7 +104,7 @@ services:
       RABBITMQ_USERNAME: qeue_event
       RABBITMQ_PASSWORD: ${RABBITMQ_EVENT_PASSWORD:-change-me-local-only}
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://localhost:4000/actuator/health/readiness"]
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/localhost/4000 && printf 'GET /actuator/health/readiness HTTP/1.0\\r\\n\\r\\n' >&3 && head -n1 <&3 | grep -q ' 200 '"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -131,7 +132,7 @@ services:
       RABBITMQ_PASSWORD: ${RABBITMQ_REGISTRATION_PASSWORD:-change-me-local-only}
       REGISTRATION_TICKET_SECRET: ${REGISTRATION_TICKET_SECRET:?REGISTRATION_TICKET_SECRET must be set (openssl rand -base64 48)}
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://localhost:4002/actuator/health/readiness"]
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/localhost/4002 && printf 'GET /actuator/health/readiness HTTP/1.0\\r\\n\\r\\n' >&3 && head -n1 <&3 | grep -q ' 200 '"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -160,7 +161,7 @@ services:
       SMTP_HOST: mailpit
       SMTP_PORT: 1025
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://localhost:4003/actuator/health/readiness"]
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/localhost/4003 && printf 'GET /actuator/health/readiness HTTP/1.0\\r\\n\\r\\n' >&3 && head -n1 <&3 | grep -q ' 200 '"]
       interval: 10s
       timeout: 5s
       retries: 10
@@ -188,7 +189,7 @@ services:
     ports:
       - "127.0.0.1:${GATEWAY_PORT:-8080}:8080"
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://localhost:8080/actuator/health/readiness"]
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/localhost/8080 && printf 'GET /actuator/health/readiness HTTP/1.0\\r\\n\\r\\n' >&3 && head -n1 <&3 | grep -q ' 200 '"]
       interval: 10s
       timeout: 5s
       retries: 10
