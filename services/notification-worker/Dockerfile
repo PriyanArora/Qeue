@@ -1,5 +1,5 @@
 # Build context is the repo root: the services share the root parent pom.
-FROM maven:3.9.12-eclipse-temurin-21 AS builder
+FROM maven:3.10.0-eclipse-temurin-27 AS builder
 
 WORKDIR /app
 
