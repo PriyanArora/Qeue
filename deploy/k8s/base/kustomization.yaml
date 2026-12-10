@@ -99,3 +99,21 @@ patches:
         value:
           - name: tmp
             emptyDir: {}
+  # web-client reads its trusted ingress hop from an optional ConfigMap, which only prod creates
+  - target:
+      kind: Deployment
+      name: web-client
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/volumeMounts/-
+        value:
+          name: trusted-proxy
+          mountPath: /etc/nginx/trusted-proxy
+          readOnly: true
+      - op: add
+        path: /spec/template/spec/volumes/-
+        value:
+          name: trusted-proxy
+          configMap:
+            name: web-client-trusted-proxy
+            optional: true
