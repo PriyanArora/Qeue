@@ -4,6 +4,7 @@ import org.springframework.amqp.core.*;
 import org.springframework.boot.rabbitmq.autoconfigure.RabbitListenerRetrySettingsCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import jakarta.validation.ValidationException;
 import tools.jackson.core.JacksonException;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
@@ -72,6 +73,6 @@ public class RegistrationRabbitConfig {
     // instead of holding up the messages behind it for the whole backoff (OUT-10).
     @Bean
     RabbitListenerRetrySettingsCustomizer badMessagesAreNotRetried() {
-        return settings -> settings.setExceptionExcludes(List.of(IllegalArgumentException.class, JacksonException.class));
+        return settings -> settings.setExceptionExcludes(List.of(IllegalArgumentException.class, JacksonException.class, ValidationException.class));
     }
 }

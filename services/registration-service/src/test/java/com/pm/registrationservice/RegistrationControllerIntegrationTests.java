@@ -17,6 +17,7 @@ import com.pm.registrationservice.repository.SurveyQuestionInventoryRepository;
 import com.pm.registrationservice.service.RegistrationService;
 import com.pm.registrationservice.service.TicketService;
 import com.pm.registrationservice.service.TicketCodes;
+import jakarta.validation.ConstraintViolationException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -1187,8 +1188,8 @@ class RegistrationControllerIntegrationTests {
                 "registrationQuestions", List.of(Map.of("questionId", UUID.randomUUID()))));
 
         assertThatThrownBy(() -> eventInventoryConsumer.consumeEventMessage(message, null))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("Event inventory question requires questionId and required");
+                .isInstanceOf(ConstraintViolationException.class)
+                .hasMessageContaining("registrationQuestions[0].required: must not be null");
         assertThat(inventoryRepository.findById(eventId)).isEmpty();
     }
 
@@ -1200,8 +1201,8 @@ class RegistrationControllerIntegrationTests {
                 "eventType", "SurveyPublished", "eventId", eventId, "surveyId", UUID.randomUUID()));
 
         assertThatThrownBy(() -> eventInventoryConsumer.consumeEventMessage(message, null))
-                .isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("SurveyPublished message requires questions");
+                .isInstanceOf(ConstraintViolationException.class)
+                .hasMessageContaining("questions: must not be null");
         assertThat(inventoryRepository.findById(eventId).orElseThrow().getActiveSurveyId()).isNull();
     }
 

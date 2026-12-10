@@ -47,7 +47,6 @@ public class InventoryProjectionService {
 
     @Transactional
     public void handlePublished(EventInventoryMessage message) {
-        validateEventMessage(message);
         EventInventory inventory = lockInventory(message);
         if (inventory.getEventStatus() == EventStatus.CANCELLED) {
             // CANCELLED is terminal: a late or replayed EventPublished must not reopen it (CAP-17).
@@ -63,7 +62,6 @@ public class InventoryProjectionService {
     /** Cancels the inventory, its types and every CONFIRMED registration, under the CAP-2 lock order (CXL-6 to CXL-9). */
     @Transactional
     public void handleCancelled(EventInventoryMessage message) {
-        validateEventMessage(message);
         EventInventory inventory = lockInventory(message);
         projectInventory(inventory, message, EventStatus.CANCELLED);
         inventory.setConfirmedCount(0);
@@ -78,9 +76,6 @@ public class InventoryProjectionService {
     /** The latest SurveyPublished is the survey that takes answers (CAP-18). */
     @Transactional
     public void handleSurveyPublished(EventInventoryMessage message) {
-        if (message.surveyId() == null) {
-            throw new IllegalArgumentException("SurveyPublished message requires surveyId");
-        }
         // SurveyPublished leaves the outbox after EventPublished, so a missing row is a real fault: retry, then dead-letter.
         EventInventory inventory = inventoryRepository.findByEventIdForUpdate(message.eventId())
                 .orElseThrow(() -> new IllegalStateException("No event inventory for SurveyPublished eventId=" + message.eventId()));
@@ -102,21 +97,6 @@ public class InventoryProjectionService {
             outbox.add(registration, inventory, "RegistrationCancelled", RegistrationRabbitConfig.REGISTRATION_CANCELLED_ROUTING_KEY, "EVENT_CANCELLED");
         }
         return confirmed.size();
-    }
-
-    private void validateEventMessage(EventInventoryMessage message) {
-        if (message.title() == null || message.title().isBlank()) {
-            throw new IllegalArgumentException("Event inventory message requires title");
-        }
-        if (message.organizerId() == null) {
-            throw new IllegalArgumentException("Event inventory message requires organizerId");
-        }
-        if (message.startsAt() == null) {
-            throw new IllegalArgumentException("Event inventory message requires startsAt");
-        }
-        if (message.capacity() == null || message.capacity() < 1) {
-            throw new IllegalArgumentException("Event inventory message requires positive capacity");
-        }
     }
 
     // Same lock order as register and cancel (CAP-2), so a message waits instead of failing on @Version.
@@ -142,13 +122,7 @@ public class InventoryProjectionService {
     }
 
     private void upsertRegistrationTypes(EventInventoryMessage message) {
-        if (message.registrationTypes() == null) {
-            throw new IllegalArgumentException("EventPublished message requires registrationTypes");
-        }
         for (EventInventoryMessage.RegistrationTypeProjection projection : message.registrationTypes()) {
-            if (projection.registrationTypeId() == null || projection.name() == null || projection.capacity() == null) {
-                throw new IllegalArgumentException("Event inventory registration type requires registrationTypeId, name and capacity");
-            }
             RegistrationTypeInventory inventory = typeInventoryRepository.findByRegistrationTypeIdForUpdate(projection.registrationTypeId())
                     .orElseGet(RegistrationTypeInventory::new);
             boolean newInventory = inventory.getRegistrationTypeId() == null;
@@ -164,26 +138,14 @@ public class InventoryProjectionService {
 
     // Setup is frozen at publish (ADR 0004), so a replay carries the same questions and an upsert is enough.
     private void upsertQuestions(EventInventoryMessage message) {
-        if (message.registrationQuestions() == null) {
-            throw new IllegalArgumentException("EventPublished message requires registrationQuestions");
-        }
         for (EventInventoryMessage.QuestionProjection question : message.registrationQuestions()) {
-            if (question.questionId() == null || question.required() == null) {
-                throw new IllegalArgumentException("Event inventory question requires questionId and required");
-            }
             questionInventoryRepository.insertIfAbsent(question.questionId(), message.eventId(), question.required());
         }
     }
 
     // A survey cannot be edited after creation, so a replay carries the same questions and an upsert is enough.
     private void upsertSurveyQuestions(EventInventoryMessage message) {
-        if (message.questions() == null) {
-            throw new IllegalArgumentException("SurveyPublished message requires questions");
-        }
         for (EventInventoryMessage.SurveyQuestionProjection question : message.questions()) {
-            if (question.questionId() == null || question.required() == null || question.questionType() == null) {
-                throw new IllegalArgumentException("Survey question requires questionId, required and questionType");
-            }
             surveyQuestionInventoryRepository.insertIfAbsent(
                     question.questionId(), message.surveyId(), question.required(), question.questionType().name());
         }
