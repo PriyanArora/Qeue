@@ -8,7 +8,7 @@ Create the secret file first. Kustomize turns it into `qeue-secret`; `local.env`
 cp deploy/k8s/overlays/local/local.env.example deploy/k8s/overlays/local/local.env
 ```
 
-Fill in fresh values for every key; the two required secrets are described in the [root README](../../README.md#configuration-notes). Then create the cluster, build, load, apply and port-forward:
+Fill in fresh values for every key; the JWT key pair and the ticket secret are described in the [root README](../../README.md#configuration-notes). Then create the cluster, build, load, apply and port-forward:
 
 ```sh
 kind create cluster

@@ -152,11 +152,11 @@ From the repository root:
 
 ```sh
 cp .env.example .env
-# Set IDENTITY_JWT_SECRET and REGISTRATION_TICKET_SECRET in .env first (see Configuration Notes below).
+# Generate the JWT key pair into .env and set REGISTRATION_TICKET_SECRET first (see Configuration Notes below).
 docker compose --env-file .env -f infra/docker-compose.yml up --build
 ```
 
-Compose reads the root `.env` only through `--env-file`, and will not start until both secrets are set ([Configuration Notes](#configuration-notes)).
+Compose reads the root `.env` only through `--env-file`, and will not start until the key pair and the ticket secret are set ([Configuration Notes](#configuration-notes)).
 
 Local URLs:
 
@@ -259,7 +259,16 @@ To run the stack on kind, follow [deploy/k8s/README.md](deploy/k8s/README.md).
 
 - `.env.example` contains local-only dummy credentials and ports.
 - Keep real secrets out of Git.
-- `IDENTITY_JWT_SECRET` is required and must be at least 32 bytes. Identity signs with it and the gateway verifies with it.
+- `IDENTITY_JWT_PRIVATE_KEY` and `IDENTITY_JWT_PUBLIC_KEY` are required: the base64 of a PEM RSA key pair of at least 2048 bits. Identity signs with the private key; the gateway verifies with the public key. Generate them into the gitignored `secrets/` folder and `.env`:
+
+  ```sh
+  mkdir -p secrets
+  openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out secrets/jwt-private.pem
+  openssl pkey -in secrets/jwt-private.pem -pubout -out secrets/jwt-public.pem
+  echo "IDENTITY_JWT_PRIVATE_KEY=$(openssl base64 -A -in secrets/jwt-private.pem)" >> .env
+  echo "IDENTITY_JWT_PUBLIC_KEY=$(openssl base64 -A -in secrets/jwt-public.pem)" >> .env
+  ```
+
 - `REGISTRATION_TICKET_SECRET` is required and must be at least 32 bytes. Registration derives ticket codes from it, so changing it changes every ticket code.
 - Listeners and outbox publishers always run; tests turn them off. `RABBITMQ_USERNAME` and `RABBITMQ_PASSWORD` are required, with no default.
 - `SMTP_ENABLED=true` sends rendered notification emails to Mailpit. Otherwise notification logs are still recorded with status `SKIPPED`.
