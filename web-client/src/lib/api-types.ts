@@ -55,7 +55,10 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         RegisterRequest: {
-            /** Format: email */
+            /**
+             * Format: email
+             * @description Printable ASCII; stored lower-case.
+             */
             email: string;
             /** @description 8 to 72 characters and at most 72 UTF-8 bytes (BCrypt limit). */
             password: string;
@@ -64,7 +67,10 @@ export interface components {
             role: "ORGANIZER" | "ATTENDEE";
         };
         LoginRequest: {
-            /** Format: email */
+            /**
+             * Format: email
+             * @description Printable ASCII; stored lower-case.
+             */
             email: string;
             password: string;
         };

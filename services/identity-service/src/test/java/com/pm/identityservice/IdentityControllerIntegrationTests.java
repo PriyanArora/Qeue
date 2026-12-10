@@ -4,6 +4,8 @@ import com.atlassian.oai.validator.OpenApiInteractionValidator;
 import com.atlassian.oai.validator.report.LevelResolver;
 import com.atlassian.oai.validator.report.ValidationReport;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.health.actuate.endpoint.HealthEndpointGroups;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -146,6 +148,63 @@ class IdentityControllerIntegrationTests {
                 .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.detail").value("Validation failed"))
                 .andExpect(jsonPath("$.fields.password").value("Password must be between 8 and 72 characters"));
+    }
+
+    @Test
+    void signUpRejectsNonAsciiEmail_AUTH12() throws Exception {
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(registerRequest("名前@example.com", "Non Ascii User", "ATTENDEE")))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.fields.email").exists());
+    }
+
+    @Test
+    void mixedCaseEmailLogsInAsSameAccount_AUTH12() throws Exception {
+        String localPart = "mixed.case-" + UUID.randomUUID();
+        String storedEmail = localPart + "@example.com";
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(registerRequest(" " + localPart.toUpperCase() + "@Example.COM ", "Mixed Case User", "ATTENDEE")))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.email").value(storedEmail));
+
+        mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(loginRequest(localPart + "@EXAMPLE.com", "ValidPassword1!")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.email").value(storedEmail));
+
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(registerRequest(storedEmail.toUpperCase(), "Mixed Case User", "ATTENDEE")))
+                .andExpect(status().isConflict());
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "7, 10, ATTENDEE, $.fields.password",
+            "8, 121, ATTENDEE, $.fields.displayName",
+            "8, 10, ADMIN, $.detail"
+    })
+    void rejectsPasswordUnderMinimumDisplayNameOverMaximumAndUnknownRole_AUTH12(int passwordLength,
+                                                                                 int displayNameLength,
+                                                                                 String role,
+                                                                                 String reportedAt) throws Exception {
+        String request = objectMapper.writeValueAsString(Map.of(
+                "email", randomEmail("limits"),
+                "password", "p".repeat(passwordLength),
+                "displayName", "n".repeat(displayNameLength),
+                "role", role
+        ));
+
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(request))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath(reportedAt).exists());
     }
 
     @Test
