@@ -89,6 +89,17 @@ class GatewayRoutingIntegrationTests {
     private static final String PATH_PARAMETER = "\\{[^}]+}";
     private static final String PATH_ID = "22222222-2222-2222-2222-222222222002";
     private static final List<String> ROLES_TO_TRY = Arrays.asList(null, "ATTENDEE", "ORGANIZER");
+    private static final String NOT_ADMITTED = "nobody";
+    private static final Set<String> PUBLIC_OPERATIONS = Set.of(
+            "POST /api/auth/register",
+            "POST /api/auth/login",
+            "GET /api/events",
+            "GET /api/events/{eventId}",
+            "GET /api/events/{eventId}/registration-questions",
+            "GET /api/events/{eventId}/registration-types",
+            "GET /api/events/{eventId}/speakers",
+            "GET /api/events/{eventId}/sessions",
+            "GET /api/events/{eventId}/surveys/active");
 
     private static final BlockingQueue<Received> received = new LinkedBlockingQueue<>();
     private static final HttpServer identity = downstream("identity");
@@ -328,12 +339,21 @@ class GatewayRoutingIntegrationTests {
 
     static Stream<Arguments> contractOperations() throws IOException {
         List<Arguments> operations = new ArrayList<>();
+
         for (String service : CONTRACT_SERVICES) {
             Map<?, ?> paths = (Map<?, ?>) readContract(service).get("paths");
-            paths.forEach((template, methods) -> ((Map<?, ?>) methods).keySet().stream()
-                    .map(String::valueOf)
-                    .filter(HTTP_METHODS::contains)
-                    .forEach(method -> operations.add(Arguments.of(service, method.toUpperCase(), template))));
+
+            for (Map.Entry<?, ?> path : paths.entrySet()) {
+                Map<?, ?> methods = (Map<?, ?>) path.getValue();
+
+                for (Object method : methods.keySet()) {
+                    String name = String.valueOf(method);
+
+                    if (HTTP_METHODS.contains(name)) {
+                        operations.add(Arguments.of(service, name.toUpperCase(), path.getKey()));
+                    }
+                }
+            }
         }
 
         assertThat(operations).as("operations read from the contracts").hasSize(CONTRACT_OPERATIONS);
@@ -344,16 +364,18 @@ class GatewayRoutingIntegrationTests {
     @MethodSource("contractOperations")
     void everyContractOperationReachesItsService_AUTH5(String service, String method, String template) throws Exception {
         String path = template.replaceAll(PATH_PARAMETER, PATH_ID);
-        boolean forwarded = false;
+        String admittedAs = NOT_ADMITTED;
+
         for (String role : ROLES_TO_TRY) {
             int status = mockMvc.perform(operation(method, path, role)).andReturn().getResponse().getStatus();
+
             if (status / 100 == 2) {
-                forwarded = true;
+                admittedAs = role;
                 break;
             }
         }
 
-        assertThat(forwarded).as("some caller reaches %s %s", method, path).isTrue();
+        assertThat(admittedAs).as("first role admitted to %s %s", method, path).isEqualTo(firstAdmittedRole(method, template));
         Received reached = nextReceived();
         assertThat(reached.service()).isEqualTo(service);
         assertThat(reached.uri()).isEqualTo(path);
@@ -426,10 +448,24 @@ class GatewayRoutingIntegrationTests {
         }
     }
 
+    // Roles are tried lowest first, so the first one admitted is the lowest the access table allows
+    private static String firstAdmittedRole(String method, String template) {
+        if (template.startsWith("/api/organizer/")) {
+            return "ORGANIZER";
+        }
+
+        if (PUBLIC_OPERATIONS.contains(method + " " + template)) {
+            return null;
+        }
+
+        return "ATTENDEE";
+    }
+
     private static MockHttpServletRequestBuilder operation(String method, String path, String role) {
         MockHttpServletRequestBuilder builder = request(HttpMethod.valueOf(method), path)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{}");
+
         if (role != null) {
             builder.header("Authorization", "Bearer " + validToken(role));
         }
