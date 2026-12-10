@@ -295,6 +295,21 @@ class GatewayRoutingIntegrationTests {
     }
 
     @Test
+    void gatewayDropsClientForwardedHeaders_AUTH22() throws Exception {
+        mockMvc.perform(get("/api/events")
+                        .header("Forwarded", "for=6.6.6.6;proto=https")
+                        .header("X-Forwarded-For", "6.6.6.6")
+                        .header("X-Forwarded-Proto", "https")
+                        .header("X-Forwarded-Host", "evil.example")
+                        .header("X-Forwarded-Port", "443")
+                        .header("X-Forwarded-Prefix", "/evil"))
+                .andExpect(status().isOk());
+
+        assertThat(nextReceived().headers().keySet())
+                .noneMatch(name -> name.equalsIgnoreCase("forwarded") || name.toLowerCase().startsWith("x-forwarded-"));
+    }
+
+    @Test
     void forwardsClientRequestId() throws Exception {
         mockMvc.perform(get("/api/events").header("X-Request-ID", "abc-123"))
                 .andExpect(header().string("X-Request-ID", "abc-123"));
