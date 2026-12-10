@@ -6,11 +6,11 @@
 
 Organizers publish events. Attendees register. Capacity never oversells.
 
-![Java](https://img.shields.io/badge/Java-21-orange)
+![Java](https://img.shields.io/badge/Java-25-orange)
 ![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.2-6DB33F)
 ![React](https://img.shields.io/badge/React-19-61DAFB)
 ![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6)
-![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-18-4169E1)
 ![RabbitMQ](https://img.shields.io/badge/RabbitMQ-topic%20exchange-FF6600)
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED)
 
@@ -118,14 +118,14 @@ qeue/
 
 ## Tech Stack
 
-- Java 21 and Spring Boot 4.2 for the backend services.
+- Java 25 and Spring Boot 4.2 for the backend services.
 - Spring MVC for the HTTP APIs.
 - Spring Security with the OAuth2 resource server (Nimbus JWT) at the gateway, and Spring Cloud Gateway (Spring Cloud 2026.0) for routing.
 - Spring Data JPA and Flyway for relational persistence and migrations.
-- PostgreSQL 16 for the local service databases.
+- PostgreSQL 18 for the local service databases.
 - Testcontainers PostgreSQL for every database test; there is no H2.
 - RabbitMQ topic exchange plus transactional outbox tables for cross-service messages.
-- React 19, TypeScript, Vite, Tailwind CSS v4, shadcn/ui, and React Router 7 for the UI.
+- React 19, TypeScript, Vite, Tailwind CSS v4, shadcn/ui, and React Router 8 for the UI.
 - Docker Compose for the full local developer stack.
 - Kubernetes manifests with Kustomize for local deployment shape validation.
 - Mailpit for local email inspection when notification delivery is enabled.
@@ -140,9 +140,9 @@ Why these tools:
 
 ## Prerequisites
 
-- Java 21.
+- Java 25.
 - Docker with Docker Compose.
-- Node 22 LTS or newer, and npm.
+- Node 26 LTS or newer, and npm.
 - `kubectl`, only if validating or applying Kubernetes manifests.
 - `kind`, only if running the Kubernetes walkthrough.
 
@@ -157,6 +157,8 @@ docker compose --env-file .env -f infra/docker-compose.yml up --build
 ```
 
 Compose reads the root `.env` only through `--env-file`, and will not start until the key pair and the ticket secret are set ([Configuration Notes](#configuration-notes)).
+
+A stack first started on PostgreSQL 16 needs `docker compose -f infra/docker-compose.yml down -v` once, because PostgreSQL 18 cannot open a 16 data folder. This wipes the local data. The seed data returns on the next `up`.
 
 Local URLs:
 
