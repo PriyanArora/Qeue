@@ -1,4 +1,4 @@
-package com.pm.notificationworker.model;
+package io.github.priyanarora.qeue.notificationworker.notification;
 
 public enum NotificationType {
     REGISTRATION_CONFIRMED,

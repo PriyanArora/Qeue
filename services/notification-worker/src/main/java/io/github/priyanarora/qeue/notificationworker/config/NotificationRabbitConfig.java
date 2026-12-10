@@ -1,4 +1,4 @@
-package com.pm.notificationworker.config;
+package io.github.priyanarora.qeue.notificationworker.config;
 
 import org.springframework.amqp.core.*;
 import org.springframework.boot.rabbitmq.autoconfigure.RabbitListenerRetrySettingsCustomizer;

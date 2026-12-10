@@ -1,10 +1,11 @@
-package com.pm.notificationworker;
+package io.github.priyanarora.qeue.notificationworker;
 
-import com.pm.notificationworker.messaging.RegistrationNotificationConsumer;
-import com.pm.notificationworker.model.NotificationLog;
-import com.pm.notificationworker.model.NotificationStatus;
-import com.pm.notificationworker.model.NotificationType;
-import com.pm.notificationworker.repository.NotificationLogRepository;
+import io.github.priyanarora.qeue.notificationworker.notification.NotificationLog;
+import io.github.priyanarora.qeue.notificationworker.notification.NotificationLogRepository;
+import io.github.priyanarora.qeue.notificationworker.notification.NotificationStatus;
+import io.github.priyanarora.qeue.notificationworker.notification.NotificationType;
+import io.github.priyanarora.qeue.notificationworker.notification.RegistrationNotificationConsumer;
+
 import jakarta.validation.ConstraintViolationException;
 import org.junit.jupiter.api.Test;
 import org.slf4j.MDC;

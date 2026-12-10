@@ -1,4 +1,4 @@
-package com.pm.notificationworker;
+package io.github.priyanarora.qeue.notificationworker;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;

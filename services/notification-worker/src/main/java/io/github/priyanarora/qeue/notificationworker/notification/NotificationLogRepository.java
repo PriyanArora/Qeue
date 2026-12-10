@@ -1,7 +1,5 @@
-package com.pm.notificationworker.repository;
+package io.github.priyanarora.qeue.notificationworker.notification;
 
-import com.pm.notificationworker.model.NotificationLog;
-import com.pm.notificationworker.model.NotificationType;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.Optional;

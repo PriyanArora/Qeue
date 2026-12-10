@@ -1,6 +1,4 @@
-package com.pm.notificationworker.service;
-
-import com.pm.notificationworker.model.NotificationStatus;
+package io.github.priyanarora.qeue.notificationworker.notification;
 
 public record NotificationDeliveryResult(
         NotificationStatus status,

@@ -1,4 +1,4 @@
-package com.pm.notificationworker;
+package io.github.priyanarora.qeue.notificationworker;
 
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;

@@ -1,4 +1,4 @@
-package com.pm.notificationworker.service;
+package io.github.priyanarora.qeue.notificationworker.notification;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;

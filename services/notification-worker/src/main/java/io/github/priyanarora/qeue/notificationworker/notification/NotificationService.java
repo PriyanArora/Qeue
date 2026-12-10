@@ -1,10 +1,5 @@
-package com.pm.notificationworker.service;
+package io.github.priyanarora.qeue.notificationworker.notification;
 
-import com.pm.notificationworker.exception.NotificationDeliveryFailedException;
-import com.pm.notificationworker.model.NotificationLog;
-import com.pm.notificationworker.model.NotificationStatus;
-import com.pm.notificationworker.model.NotificationType;
-import com.pm.notificationworker.repository.NotificationLogRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;

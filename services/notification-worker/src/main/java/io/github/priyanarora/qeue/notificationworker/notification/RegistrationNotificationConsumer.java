@@ -1,8 +1,7 @@
-package com.pm.notificationworker.messaging;
+package io.github.priyanarora.qeue.notificationworker.notification;
 
-import com.pm.notificationworker.config.NotificationRabbitConfig;
-import com.pm.notificationworker.service.NotificationService;
-import com.pm.notificationworker.service.RegistrationNotificationMessage;
+import io.github.priyanarora.qeue.notificationworker.config.NotificationRabbitConfig;
+
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Validator;

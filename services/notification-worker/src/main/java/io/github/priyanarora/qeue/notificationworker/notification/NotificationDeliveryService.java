@@ -1,8 +1,7 @@
-package com.pm.notificationworker.service;
+package io.github.priyanarora.qeue.notificationworker.notification;
 
-import com.pm.notificationworker.config.NotificationProperties;
-import com.pm.notificationworker.model.NotificationStatus;
-import com.pm.notificationworker.model.NotificationType;
+import io.github.priyanarora.qeue.notificationworker.config.NotificationProperties;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.mail.MailException;

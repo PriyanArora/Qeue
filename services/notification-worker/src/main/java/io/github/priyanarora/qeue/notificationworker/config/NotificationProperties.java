@@ -1,4 +1,4 @@
-package com.pm.notificationworker.config;
+package io.github.priyanarora.qeue.notificationworker.config;
 
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
