@@ -14,7 +14,7 @@ import java.util.UUID;
 
 /** EventPublished, EventCancelled and SurveyPublished share this shape, and the type picks which fields are required. */
 @GroupSequenceProvider(EventInventoryMessage.TypeGroups.class)
-public record EventInventoryMessage(
+record EventInventoryMessage(
         @NotNull Type eventType,
         @NotNull UUID eventId,
         @NotNull(groups = EventSnapshot.class) UUID organizerId,
