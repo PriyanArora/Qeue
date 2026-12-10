@@ -333,7 +333,7 @@ class EventSetupIntegrationTests extends EventIntegrationTest {
         );
     }
 
-    // The event itself is changed with PUT on its own path; a setup item is created with POST on its sub-path.
+    // The event itself is changed with PUT on its own path. A setup item is created with POST on its sub-path.
     private static Arguments eventRow(Object... row) {
         return Arguments.of(Stream.concat(Stream.of("", HttpMethod.PUT, ""), Stream.of(row)).toArray());
     }
