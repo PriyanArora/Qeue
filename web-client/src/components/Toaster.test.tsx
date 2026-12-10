@@ -1,7 +1,7 @@
 import { act, render } from '@testing-library/react';
 import { toast } from 'sonner';
 import { describe, expect, it } from 'vitest';
-import { Toaster } from './sonner';
+import { Toaster } from '@/components/ui/sonner';
 
 describe('Toaster', () => {
   it('renders toasts in the dark theme without a theme provider (PLT-26)', async () => {
