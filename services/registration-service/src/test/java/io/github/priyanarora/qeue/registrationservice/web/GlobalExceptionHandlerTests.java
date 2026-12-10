@@ -2,38 +2,34 @@ package io.github.priyanarora.qeue.registrationservice.web;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
-import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
 
 class GlobalExceptionHandlerTests {
+    private final MockMvcTester mvc = MockMvcTester.of(List.of(new ThrowingController()),
+            builder -> builder.setControllerAdvice(new GlobalExceptionHandler()).build());
 
     @Test
-    void uniqueConstraintHitIsConflictNot500() throws Exception {
-        MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new ThrowingController())
-                .setControllerAdvice(new GlobalExceptionHandler())
-                .build();
-
-        mockMvc.perform(get("/conflict"))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.detail").value("Registration conflicts with an existing record"));
+    void uniqueConstraintHitIsConflictNot500() {
+        assertThat(mvc.get().uri("/conflict"))
+                .hasStatus(HttpStatus.CONFLICT)
+                .bodyJson()
+                .extractingPath("$.detail").isEqualTo("Registration conflicts with an existing record");
     }
 
     @Test
-    void staleRegistrationVersionIsConflictNot500() throws Exception {
-        MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new ThrowingController())
-                .setControllerAdvice(new GlobalExceptionHandler())
-                .build();
-
-        mockMvc.perform(get("/stale"))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.detail").value("Registration was changed by another request, try again"));
+    void staleRegistrationVersionIsConflictNot500() {
+        assertThat(mvc.get().uri("/stale"))
+                .hasStatus(HttpStatus.CONFLICT)
+                .bodyJson()
+                .extractingPath("$.detail").isEqualTo("Registration was changed by another request, try again");
     }
 
     @RestController

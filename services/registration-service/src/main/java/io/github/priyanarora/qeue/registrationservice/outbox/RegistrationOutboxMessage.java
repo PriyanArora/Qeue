@@ -48,6 +48,10 @@ public class RegistrationOutboxMessage {
         this.requestId = requestId;
     }
 
+    public Long getSeq() {
+        return seq;
+    }
+
     public UUID getId() {
         return id;
     }

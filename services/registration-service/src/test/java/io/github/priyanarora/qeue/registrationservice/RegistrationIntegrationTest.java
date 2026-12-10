@@ -1,0 +1,272 @@
+package io.github.priyanarora.qeue.registrationservice;
+
+import io.github.priyanarora.qeue.registrationservice.analytics.AnalyticsRepository;
+import io.github.priyanarora.qeue.registrationservice.inventory.EventInventory;
+import io.github.priyanarora.qeue.registrationservice.inventory.EventInventoryConsumer;
+import io.github.priyanarora.qeue.registrationservice.inventory.EventInventoryRepository;
+import io.github.priyanarora.qeue.registrationservice.inventory.EventStatus;
+import io.github.priyanarora.qeue.registrationservice.inventory.RegistrationQuestionInventoryRepository;
+import io.github.priyanarora.qeue.registrationservice.inventory.RegistrationTypeInventory;
+import io.github.priyanarora.qeue.registrationservice.inventory.RegistrationTypeInventoryRepository;
+import io.github.priyanarora.qeue.registrationservice.inventory.SurveyQuestionInventoryRepository;
+import io.github.priyanarora.qeue.registrationservice.outbox.RegistrationOutboxMessage;
+import io.github.priyanarora.qeue.registrationservice.outbox.RegistrationOutboxPublisher;
+import io.github.priyanarora.qeue.registrationservice.outbox.RegistrationOutboxRepository;
+import io.github.priyanarora.qeue.registrationservice.registration.CheckInStatus;
+import io.github.priyanarora.qeue.registrationservice.registration.Registration;
+import io.github.priyanarora.qeue.registrationservice.registration.RegistrationRepository;
+import io.github.priyanarora.qeue.registrationservice.registration.RegistrationRequestDTO;
+import io.github.priyanarora.qeue.registrationservice.registration.RegistrationService;
+import io.github.priyanarora.qeue.registrationservice.registration.RegistrationStatus;
+import io.github.priyanarora.qeue.registrationservice.registration.TicketCodes;
+import io.github.priyanarora.qeue.registrationservice.ticket.TicketService;
+
+import com.atlassian.oai.validator.OpenApiInteractionValidator;
+import com.atlassian.oai.validator.report.LevelResolver;
+import com.atlassian.oai.validator.report.ValidationReport;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.ResultMatcher;
+import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import org.springframework.test.web.servlet.assertj.MvcTestResult;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.ObjectMapper;
+
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+import static com.atlassian.oai.validator.mockmvc.OpenApiValidationMatchers.openApi;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+
+/** One fixture for every registration integration test, so Spring builds one cached context. */
+@SpringBootTest
+@AutoConfigureMockMvc
+@Import(TestcontainersConfiguration.class)
+public abstract class RegistrationIntegrationTest {
+    protected static final UUID ATTENDEE_ID = UUID.fromString("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb1");
+    protected static final String ATTENDEE_EMAIL = "attendee@qeue.local";
+    protected static final String ATTENDEE_NAME = "Zoë 李";
+    // Security: the gateway checks the bearer token and services trust the X-User-* headers it forwards.
+    // format.email: the CSV test registers a formula-like email on purpose.
+    protected static final ResultMatcher MATCHES_CONTRACT = openApi().isValid(OpenApiInteractionValidator
+            .createForSpecificationUrl("../../contracts/openapi/registration-api.yaml")
+            .withLevelResolver(LevelResolver.create()
+                    .withLevel("validation.request.security", ValidationReport.Level.IGNORE)
+                    .withLevel("validation.response.body.schema.format.email", ValidationReport.Level.IGNORE)
+                    .build())
+            .build());
+
+    @Autowired
+    protected MockMvcTester mvc;
+
+    @Autowired
+    protected ObjectMapper objectMapper;
+
+    @Autowired
+    protected EventInventoryRepository inventoryRepository;
+
+    @Autowired
+    protected RegistrationRepository registrationRepository;
+
+    @Autowired
+    protected AnalyticsRepository analyticsRepository;
+
+    @Autowired
+    protected RegistrationOutboxRepository outboxRepository;
+
+    @Autowired
+    protected RegistrationTypeInventoryRepository typeInventoryRepository;
+
+    @Autowired
+    protected RegistrationQuestionInventoryRepository questionInventoryRepository;
+
+    @Autowired
+    protected SurveyQuestionInventoryRepository surveyQuestionInventoryRepository;
+
+    @Autowired
+    protected RegistrationService registrationService;
+
+    @Autowired
+    protected TicketService ticketService;
+
+    @Autowired
+    protected EventInventoryConsumer eventInventoryConsumer;
+
+    @Autowired
+    protected RegistrationOutboxPublisher outboxPublisher;
+
+    @Autowired
+    protected TicketCodes ticketCodes;
+
+    @Autowired
+    protected JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    protected TransactionTemplate transactionTemplate;
+
+    @MockitoBean
+    protected RabbitTemplate rabbitTemplate;
+
+    protected LockRaces lockRaces() {
+        return new LockRaces(transactionTemplate, jdbcTemplate);
+    }
+
+    protected String readTicketCode(UUID registrationId, UUID attendeeId, String email) throws Exception {
+        String response = assertThat(mvc.perform(get("/api/me/registrations/{registrationId}/ticket", registrationId)
+                        .headers(attendeeHeaders(attendeeId, email))))
+                .hasStatusOk()
+                .matches(MATCHES_CONTRACT)
+                .hasHeader(HttpHeaders.CACHE_CONTROL, "no-store")
+                .actual().getResponse().getContentAsString();
+        return objectMapper.readTree(response).get("ticketCode").asText();
+    }
+
+    protected void lockEvent(UUID eventId) {
+        jdbcTemplate.queryForList("select event_id from event_inventory where event_id = ? for update", eventId);
+    }
+
+    protected Optional<RegistrationOutboxMessage> outboxMessage(UUID aggregateId, String eventType) {
+        return outboxRepository.findAll().stream()
+                .filter(row -> row.getAggregateId().equals(aggregateId) && row.getEventType().equals(eventType))
+                .findFirst();
+    }
+
+    protected long outboxRows(UUID aggregateId, String eventType) {
+        return outboxRepository.findAll().stream()
+                .filter(message -> message.getAggregateId().equals(aggregateId) && message.getEventType().equals(eventType))
+                .count();
+    }
+
+    protected boolean tryRegister(UUID eventId, UUID attendeeId, String email, String idempotencyKey, UUID registrationTypeId) {
+        try {
+            registrationService.register(eventId, attendeeId, email, email, new RegistrationRequestDTO(idempotencyKey, registrationTypeId, List.of()));
+            return true;
+        } catch (ResponseStatusException ex) {
+            assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+            return false;
+        }
+    }
+
+    protected HttpHeaders attendeeHeaders(UUID attendeeId, String attendeeEmail) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.add("X-User-Id", attendeeId.toString());
+        headers.add("X-User-Email", attendeeEmail);
+        headers.add("X-User-Name", URLEncoder.encode(ATTENDEE_NAME, StandardCharsets.UTF_8));
+        headers.add("X-User-Role", "ATTENDEE");
+        return headers;
+    }
+
+    protected HttpHeaders organizerHeaders(UUID organizerId) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.add("X-User-Id", organizerId.toString());
+        headers.add("X-User-Email", organizerId + "@example.com");
+        headers.add("X-User-Name", "Organizer");
+        headers.add("X-User-Role", "ORGANIZER");
+        return headers;
+    }
+
+    protected String registrationRequest(String idempotencyKey) throws Exception {
+        return objectMapper.writeValueAsString(Map.of("idempotencyKey", idempotencyKey));
+    }
+
+    protected String eventMessage(String eventType, UUID eventId, String title, int capacity) throws Exception {
+        return eventMessage(eventType, eventId, title, capacity, Map.of());
+    }
+
+    protected String eventMessage(String eventType, UUID eventId, String title, int capacity, Map<String, Object> extra) throws Exception {
+        Map<String, Object> message = new HashMap<>(Map.of(
+                "eventType", eventType,
+                "eventId", eventId,
+                "organizerId", UUID.randomUUID(),
+                "title", title,
+                "startsAt", Instant.now().plusSeconds(86400),
+                "venueName", "Test Hall",
+                "timezone", "UTC",
+                "capacity", capacity
+        ));
+        message.put("registrationTypes", List.of());
+        message.put("registrationQuestions", List.of());
+        message.putAll(extra);
+        return objectMapper.writeValueAsString(message);
+    }
+
+    protected String surveyMessage(UUID eventId, UUID surveyId, List<Map<String, Object>> questions) throws Exception {
+        return objectMapper.writeValueAsString(Map.of("eventType", "SurveyPublished", "eventId", eventId, "surveyId", surveyId, "questions", questions));
+    }
+
+    protected Map<String, Object> surveyQuestion(UUID questionId, boolean required, String questionType) {
+        return Map.of("questionId", questionId, "required", required, "questionType", questionType);
+    }
+
+    protected static void assertBadRequest(MvcTestResult result, String detail) {
+        assertThat(result).hasStatus(HttpStatus.BAD_REQUEST).bodyJson().extractingPath("$.detail").isEqualTo(detail);
+    }
+
+    protected UUID registerAndReadId(UUID eventId, UUID attendeeId, String email, String idempotencyKey) throws Exception {
+        MvcTestResult result = register(eventId, attendeeId, email, idempotencyKey, List.of());
+        assertThat(result).hasStatus(HttpStatus.CREATED).matches(MATCHES_CONTRACT);
+        return UUID.fromString(objectMapper.readTree(result.getResponse().getContentAsString()).get("registrationId").asText());
+    }
+
+    protected MvcTestResult register(UUID eventId, UUID attendeeId, String email, String idempotencyKey, List<Map<String, Object>> answers) {
+        return mvc.perform(post("/api/events/{eventId}/registrations", eventId)
+                .headers(attendeeHeaders(attendeeId, email))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("idempotencyKey", idempotencyKey, "answers", answers))));
+    }
+
+    protected EventInventory inventory(UUID eventId, UUID organizerId, int capacity, int confirmedCount, EventStatus status) {
+        EventInventory inventory = new EventInventory();
+        inventory.setEventId(eventId);
+        inventory.setTitle("Inventory " + eventId);
+        inventory.setOrganizerId(organizerId);
+        inventory.setStartsAt(Instant.now().plusSeconds(86400));
+        inventory.setVenueName("Test Hall");
+        inventory.setTimezone("UTC");
+        inventory.setCapacity(capacity);
+        inventory.setConfirmedCount(confirmedCount);
+        inventory.setEventStatus(status);
+        return inventory;
+    }
+
+    protected Registration registration(UUID eventId, UUID attendeeId, String idempotencyKey) {
+        Registration registration = new Registration();
+        registration.setEventId(eventId);
+        registration.setAttendeeId(attendeeId);
+        registration.setAttendeeEmail(attendeeId + "@example.com");
+        registration.setAttendeeDisplayNameSnapshot(attendeeId + "@example.com");
+        registration.setStatus(RegistrationStatus.CONFIRMED);
+        registration.setCheckInStatus(CheckInStatus.NOT_CHECKED_IN);
+        registration.setIdempotencyKey(idempotencyKey);
+        registration.setCreatedAt(Instant.now());
+        return registration;
+    }
+
+    protected RegistrationTypeInventory typeInventory(UUID eventId, UUID typeId, String name, int capacity) {
+        RegistrationTypeInventory inventory = new RegistrationTypeInventory();
+        inventory.setRegistrationTypeId(typeId);
+        inventory.setEventId(eventId);
+        inventory.setName(name);
+        inventory.setCapacity(capacity);
+        inventory.setConfirmedCount(0);
+        inventory.setActive(true);
+        return inventory;
+    }
+}

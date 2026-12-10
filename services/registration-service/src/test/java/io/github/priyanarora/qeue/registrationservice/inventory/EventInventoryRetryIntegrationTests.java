@@ -1,8 +1,8 @@
-package io.github.priyanarora.qeue.registrationservice;
+package io.github.priyanarora.qeue.registrationservice.inventory;
 
+import io.github.priyanarora.qeue.registrationservice.RabbitTestcontainersConfiguration;
+import io.github.priyanarora.qeue.registrationservice.TestcontainersConfiguration;
 import io.github.priyanarora.qeue.registrationservice.config.RegistrationRabbitConfig;
-import io.github.priyanarora.qeue.registrationservice.inventory.EventInventoryMessage;
-import io.github.priyanarora.qeue.registrationservice.inventory.EventInventoryRepository;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -12,12 +12,8 @@ import org.springframework.amqp.core.Message;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
-import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
-import org.testcontainers.rabbitmq.RabbitMQContainer;
 import tools.jackson.databind.ObjectMapper;
 
 import java.nio.charset.StandardCharsets;
@@ -26,6 +22,7 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -35,21 +32,9 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
-@SpringBootTest(properties = {
-        "qeue.ticket.secret=test-ticket-secret-with-at-least-32-bytes",
-        "spring.rabbitmq.listener.simple.auto-startup=true"
-})
-@Import({TestcontainersConfiguration.class, RegistrationRetryIntegrationTests.RabbitConfiguration.class})
-class RegistrationRetryIntegrationTests {
-
-    @TestConfiguration(proxyBeanMethods = false)
-    static class RabbitConfiguration {
-        @Bean
-        @ServiceConnection
-        RabbitMQContainer rabbit() {
-            return new RabbitMQContainer("rabbitmq:4.4-management-alpine");
-        }
-    }
+@SpringBootTest(properties = "spring.rabbitmq.listener.simple.auto-startup=true")
+@Import({TestcontainersConfiguration.class, RabbitTestcontainersConfiguration.class})
+class EventInventoryRetryIntegrationTests {
 
     @MockitoSpyBean
     private ObjectMapper objectMapper;
@@ -114,10 +99,7 @@ class RegistrationRetryIntegrationTests {
                 Map.entry("registrationQuestions", List.of())
         ));
 
-        if (eventType != null) {
-            message.put("eventType", eventType);
-        }
-
+        Optional.ofNullable(eventType).ifPresent(type -> message.put("eventType", type));
         String payload = objectMapper.writeValueAsString(message);
 
         rabbitTemplate.convertAndSend(RegistrationRabbitConfig.EXCHANGE, RegistrationRabbitConfig.EVENT_PUBLISHED_ROUTING_KEY, payload);
