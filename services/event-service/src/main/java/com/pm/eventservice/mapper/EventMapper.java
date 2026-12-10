@@ -13,7 +13,6 @@ public final class EventMapper {
     public static EventSummaryResponseDTO toSummary(Event event) {
         return new EventSummaryResponseDTO(
                 event.getId(),
-                event.getOrganizerId(),
                 event.getTitle(),
                 event.getEventFormat(),
                 event.getCategory(),
@@ -32,7 +31,6 @@ public final class EventMapper {
     public static EventDetailResponseDTO toDetail(Event event) {
         return new EventDetailResponseDTO(
                 event.getId(),
-                event.getOrganizerId(),
                 event.getTitle(),
                 event.getDescription(),
                 event.getEventFormat(),

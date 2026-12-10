@@ -577,8 +577,6 @@ export interface components {
         EventSummary: {
             /** Format: uuid */
             id: string;
-            /** Format: uuid */
-            organizerId: string;
             title: string;
             /** @enum {string} */
             eventFormat: "IN_PERSON" | "ONLINE" | "HYBRID";
@@ -599,8 +597,6 @@ export interface components {
         EventDetail: {
             /** Format: uuid */
             id: string;
-            /** Format: uuid */
-            organizerId: string;
             title: string;
             /** @enum {string} */
             eventFormat: "IN_PERSON" | "ONLINE" | "HYBRID";

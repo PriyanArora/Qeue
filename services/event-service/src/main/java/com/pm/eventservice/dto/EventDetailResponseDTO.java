@@ -8,7 +8,6 @@ import java.util.UUID;
 
 public record EventDetailResponseDTO(
         UUID id,
-        UUID organizerId,
         String title,
         String description,
         EventFormat eventFormat,
