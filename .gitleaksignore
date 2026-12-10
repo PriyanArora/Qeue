@@ -1,0 +1,4 @@
+# routing key name, not a secret
+ce51ec4f178230e0ff52bc813e93612f2db65765:services/event-service/src/main/java/com/pm/eventservice/config/EventRabbitConfig.java:generic-api-key:14
+# routing key name, not a secret
+ce51ec4f178230e0ff52bc813e93612f2db65765:services/registration-service/src/main/java/com/pm/registrationservice/config/RegistrationRabbitConfig.java:generic-api-key:15
