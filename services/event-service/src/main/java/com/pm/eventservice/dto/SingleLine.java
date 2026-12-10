@@ -16,7 +16,7 @@ import static java.lang.annotation.ElementType.PARAMETER;
 import static java.lang.annotation.ElementType.TYPE_USE;
 import static java.lang.annotation.RetentionPolicy.RUNTIME;
 
-/** Text that rejects C0, DEL and C1 control characters, so it stays on one line (EVT-1). */
+/** Text that rejects C0, DEL and C1 control characters, so it stays on one line. */
 @Pattern(regexp = "[^\\x00-\\x1F\\x7F-\\x9F]*")
 @ReportAsSingleViolation
 @Constraint(validatedBy = {})

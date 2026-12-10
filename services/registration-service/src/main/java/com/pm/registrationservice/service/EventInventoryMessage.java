@@ -13,7 +13,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
-/** EventPublished, EventCancelled and SurveyPublished share this shape, and the type picks which fields are required (OUT-13). */
+/** EventPublished, EventCancelled and SurveyPublished share this shape, and the type picks which fields are required. */
 @GroupSequenceProvider(EventInventoryMessage.TypeGroups.class)
 public record EventInventoryMessage(
         @NotNull Type eventType,
@@ -33,7 +33,6 @@ public record EventInventoryMessage(
         List<@NotNull(groups = SurveySnapshot.class) @Valid SurveyQuestionProjection> questions
 ) {
 
-    /** The message types on the wire. */
     public enum Type {
         @JsonProperty("EventPublished")
         EVENT_PUBLISHED,

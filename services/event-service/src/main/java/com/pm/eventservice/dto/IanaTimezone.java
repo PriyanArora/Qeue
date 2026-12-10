@@ -18,7 +18,7 @@ import static java.lang.annotation.ElementType.PARAMETER;
 import static java.lang.annotation.ElementType.TYPE_USE;
 import static java.lang.annotation.RetentionPolicy.RUNTIME;
 
-/** An IANA tz database id such as Europe/London, never a fixed offset (EVT-2). */
+/** An IANA tz database id such as Europe/London, never a fixed offset. */
 @Constraint(validatedBy = IanaTimezone.Validator.class)
 @Target({METHOD, FIELD, ANNOTATION_TYPE, CONSTRUCTOR, PARAMETER, TYPE_USE})
 @Retention(RUNTIME)

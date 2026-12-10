@@ -12,7 +12,7 @@ import java.time.Instant;
 import static java.lang.annotation.ElementType.TYPE;
 import static java.lang.annotation.RetentionPolicy.RUNTIME;
 
-/** A request whose end is strictly after its start, reported under endsAt (ERR-11). */
+/** A request whose end is strictly after its start, reported under endsAt. */
 @Constraint(validatedBy = EndsAfterStart.Validator.class)
 @Target(TYPE)
 @Retention(RUNTIME)
@@ -24,7 +24,6 @@ public @interface EndsAfterStart {
 
     Class<? extends Payload>[] payload() default {};
 
-    /** A request with a start and an end. */
     interface TimeRange {
 
         Instant startsAt();

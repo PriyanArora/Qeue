@@ -6,7 +6,7 @@ import jakarta.validation.constraints.NotNull;
 import java.time.Instant;
 import java.util.UUID;
 
-/** A registration-service message, checked once by the consumer before the type lookup (OUT-13). */
+/** A registration-service message, checked once by the consumer before the type lookup. */
 public record RegistrationNotificationMessage(
         @NotNull String eventType,
         @NotNull UUID registrationId,

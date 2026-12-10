@@ -15,7 +15,7 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.util.Set;
 
-/** Parses and validates an event-service message once, then hands it to the projection; each handler owns its transaction. */
+/** Parses and validates an event-service message once, then hands it to the projection. Each handler owns its transaction. */
 @Component
 public class EventInventoryConsumer {
     private final InventoryProjectionService projection;
