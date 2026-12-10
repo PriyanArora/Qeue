@@ -155,9 +155,6 @@ public class EventAgendaService {
     }
 
     private void validateSessionRequest(Event event, SessionRequestDTO request) {
-        if (request.endsAt() == null || request.startsAt() == null || !request.endsAt().isAfter(request.startsAt())) {
-            throw new ResponseStatusException(BAD_REQUEST, "Session end time must be after start time");
-        }
         if (request.startsAt().isBefore(event.getStartsAt()) || request.endsAt().isAfter(event.getEndsAt())) {
             throw new ResponseStatusException(BAD_REQUEST, "Session must be inside event time range");
         }

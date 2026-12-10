@@ -855,9 +855,11 @@ components:
         startsAt:
           type: string
           format: date-time
+          description: Must be in the future.
         endsAt:
           type: string
           format: date-time
+          description: Must be after startsAt.
         capacity:
           type: integer
           minimum: 1
@@ -1086,9 +1088,11 @@ components:
         startsAt:
           type: string
           format: date-time
+          description: Must be in the future.
         endsAt:
           type: string
           format: date-time
+          description: Must be in the future and after startsAt.
         roomName:
           type: string
           minLength: 1

@@ -586,9 +586,15 @@ export interface components {
             venueAddress: string;
             /** @description IANA time zone id, for example Europe/London. Fixed offsets are rejected. */
             timezone: string;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description Must be in the future.
+             */
             startsAt: string;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description Must be after startsAt.
+             */
             endsAt: string;
             capacity: number;
         };
@@ -696,9 +702,15 @@ export interface components {
         SessionRequest: {
             title: string;
             description: string;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description Must be in the future.
+             */
             startsAt: string;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description Must be in the future and after startsAt.
+             */
             endsAt: string;
             roomName: string;
             capacity: number;

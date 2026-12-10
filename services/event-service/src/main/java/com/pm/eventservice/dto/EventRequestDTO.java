@@ -10,6 +10,7 @@ import com.pm.eventservice.model.EventFormat;
 
 import java.time.Instant;
 
+@EndsAfterStart
 public record EventRequestDTO(
         @NotBlank(message = "Title is required")
         @Size(max = 120, message = "Title cannot exceed 120 characters")
@@ -57,11 +58,10 @@ public record EventRequestDTO(
         Instant startsAt,
 
         @NotNull(message = "End time is required")
-        @Future(message = "End time must be in the future")
         Instant endsAt,
 
         @NotNull(message = "Capacity is required")
         @Min(value = 1, message = "Capacity must be at least 1")
         Integer capacity
-) {
+) implements EndsAfterStart.TimeRange {
 }

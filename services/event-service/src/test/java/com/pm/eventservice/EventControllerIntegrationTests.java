@@ -200,10 +200,11 @@ class EventControllerIntegrationTests {
                 .andExpect(jsonPath("$.fields.capacity").value("Capacity must be at least 1"));
     }
 
-    @Test
-    void rejectsEndBeforeStart() throws Exception {
+    @ParameterizedTest
+    @ValueSource(longs = {-86400, 0})
+    void endBeforeStartIsReportedUnderEndsAt_ERR11(long endOffsetSeconds) throws Exception {
         Instant startsAt = Instant.now().plusSeconds(172800);
-        Instant endsAt = Instant.now().plusSeconds(86400);
+        Instant endsAt = startsAt.plusSeconds(endOffsetSeconds);
 
         mockMvc.perform(post("/api/organizer/events")
                         .headers(organizerHeaders())
@@ -223,7 +224,7 @@ class EventControllerIntegrationTests {
                                 Map.entry("capacity", 10)
                         ))))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.detail").value("End time must be after start time"));
+                .andExpect(jsonPath("$.fields.endsAt").value("End time must be after start time"));
     }
 
     @Test
@@ -424,6 +425,30 @@ class EventControllerIntegrationTests {
                 .andExpect(status().isOk())
                 .andExpect(MATCHES_CONTRACT)
                 .andExpect(jsonPath("$.title").value("Post-event feedback"));
+    }
+
+    @Test
+    void sessionEndBeforeStartIsReportedUnderEndsAt_ERR11() throws Exception {
+        String eventResponse = createDraftEvent("Session Order " + UUID.randomUUID(), 20);
+        String eventId = objectMapper.readTree(eventResponse).get("id").asText();
+        Instant eventStart = Instant.parse(objectMapper.readTree(eventResponse).get("startsAt").asText());
+
+        mockMvc.perform(post("/api/organizer/events/{eventId}/sessions", eventId)
+                        .headers(organizerHeaders())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "title", "Backwards Session",
+                                "description", "Ends before it starts",
+                                "startsAt", eventStart.plusSeconds(1800),
+                                "endsAt", eventStart.plusSeconds(600),
+                                "roomName", "Main room",
+                                "capacity", 20,
+                                "status", "PUBLISHED",
+                                "speakerIds", List.of()
+                        ))))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.fields.endsAt").value("End time must be after start time"));
     }
 
     @Test
