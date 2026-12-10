@@ -1,6 +1,6 @@
 package com.pm.registrationservice.service;
 
-import org.springframework.beans.factory.annotation.Value;
+import com.pm.registrationservice.config.TicketProperties;
 import org.springframework.stereotype.Component;
 
 import javax.crypto.Mac;
@@ -17,15 +17,12 @@ import java.util.UUID;
 public class TicketCodes {
     private static final char[] BASE32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".toCharArray();
     private static final int CODE_BYTES = 10; // 80 bits, exactly 16 base32 characters
+    private static final String HMAC_ALGORITHM = "HmacSHA256";
 
     private final SecretKeySpec key;
 
-    public TicketCodes(@Value("${qeue.ticket.secret}") String secret) {
-        byte[] secretBytes = secret.getBytes(StandardCharsets.UTF_8);
-        if (secretBytes.length < 32) {
-            throw new IllegalStateException("REGISTRATION_TICKET_SECRET must be at least 32 bytes");
-        }
-        this.key = new SecretKeySpec(secretBytes, "HmacSHA256");
+    public TicketCodes(TicketProperties properties) {
+        this.key = new SecretKeySpec(properties.secret().getBytes(StandardCharsets.UTF_8), HMAC_ALGORITHM);
     }
 
     public String codeFor(UUID registrationId) {
@@ -56,7 +53,7 @@ public class TicketCodes {
 
     private byte[] hmac(byte[] input) {
         try {
-            Mac mac = Mac.getInstance("HmacSHA256");
+            Mac mac = Mac.getInstance(HMAC_ALGORITHM);
             mac.init(key);
             return mac.doFinal(input);
         } catch (GeneralSecurityException ex) {

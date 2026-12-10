@@ -15,6 +15,7 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
@@ -23,6 +24,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import tools.jackson.databind.json.JsonMapper;
 
 import javax.crypto.spec.SecretKeySpec;
 import java.io.IOException;
@@ -33,7 +35,14 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.security.KeyPair;
+import java.security.interfaces.RSAPrivateKey;
+import java.security.interfaces.RSAPublicKey;
 import java.time.Instant;
+import java.util.Base64;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
@@ -50,16 +59,19 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 // RANDOM_PORT: MockMvc skips the servlet ERROR dispatch, which the ERR-5 test needs a real server for.
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
-        "gateway.jwt.secret=" + GatewayRoutingIntegrationTests.SECRET,
         "gateway.jwt.issuer=" + GatewayRoutingIntegrationTests.ISSUER
 })
 @AutoConfigureMockMvc
 class GatewayRoutingIntegrationTests {
-    static final String SECRET = "test-gateway-secret-minimum-32-characters";
     static final String ISSUER = "test-issuer";
+    // The default audience in application.properties
+    private static final String AUDIENCE = "qeue-gateway";
+    private static final String OLD_SHARED_SECRET = "test-gateway-secret-minimum-32-characters";
+    private static final KeyPair ANOTHER_KEY = TestKeys.generate();
     private static final UUID USER_ID = UUID.fromString("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1");
     private static final String NAME = "Zoë 李";
     private static final String EVENT_ID = "11111111-1111-1111-1111-111111111001";
+    private static final JsonMapper JSON = new JsonMapper();
 
     private static final BlockingQueue<Received> received = new LinkedBlockingQueue<>();
     private static final HttpServer identity = downstream("identity");
@@ -77,6 +89,7 @@ class GatewayRoutingIntegrationTests {
         registry.add("IDENTITY_SERVICE_URL", () -> url(identity));
         registry.add("EVENT_SERVICE_URL", () -> url(event));
         registry.add("REGISTRATION_SERVICE_URL", () -> url(registration));
+        registry.add("IDENTITY_JWT_PUBLIC_KEY", TestKeys::base64PublicPem);
     }
 
     @AfterAll
@@ -173,11 +186,11 @@ class GatewayRoutingIntegrationTests {
         Instant later = Instant.now().plusSeconds(3600);
         return Stream.of(
                 Arguments.of("malformed", "invalid-token"),
-                Arguments.of("expired", token(SECRET, ISSUER, "ORGANIZER", NAME, Instant.now().minusSeconds(3600))),
-                Arguments.of("wrong issuer", token(SECRET, "someone-else", "ORGANIZER", NAME, later)),
-                Arguments.of("re-signed with another key", token("another-secret-that-is-also-32-bytes-long", ISSUER, "ORGANIZER", NAME, later)),
-                Arguments.of("unknown role", token(SECRET, ISSUER, "ADMIN", NAME, later)),
-                Arguments.of("blank name", token(SECRET, ISSUER, "ORGANIZER", " ", later)));
+                Arguments.of("expired", sign(TestKeys.PAIR, claims(ISSUER, "ORGANIZER", NAME, Instant.now().minusSeconds(3600)))),
+                Arguments.of("wrong issuer", sign(TestKeys.PAIR, claims("someone-else", "ORGANIZER", NAME, later))),
+                Arguments.of("re-signed with another key", sign(ANOTHER_KEY, claims(ISSUER, "ORGANIZER", NAME, later))),
+                Arguments.of("unknown role", sign(TestKeys.PAIR, claims(ISSUER, "ADMIN", NAME, later))),
+                Arguments.of("blank name", sign(TestKeys.PAIR, claims(ISSUER, "ORGANIZER", " ", later))));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -188,6 +201,65 @@ class GatewayRoutingIntegrationTests {
                 .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
 
         assertThat(received).isEmpty();
+    }
+
+    static Stream<Arguments> nonRs256Tokens() {
+        JwtClaimsSet claims = claims(ISSUER, "ORGANIZER", NAME, Instant.now().plusSeconds(3600)).build();
+        return Stream.of(
+                Arguments.of("HS256 under the old shared secret", hs256(OLD_SHARED_SECRET.getBytes(StandardCharsets.UTF_8), claims)),
+                Arguments.of("HS256 keyed with the public key", hs256(TestKeys.publicPem().getBytes(StandardCharsets.US_ASCII), claims)),
+                Arguments.of("alg none", unsigned(claims)));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("nonRs256Tokens")
+    void gatewayRejectsHs256AndUnsignedTokens_AUTH4(String reason, String token) throws Exception {
+        mockMvc.perform(get("/api/events").header("Authorization", "Bearer " + token))
+                .andExpect(status().isUnauthorized())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
+
+        assertThat(received).isEmpty();
+    }
+
+    static Stream<Arguments> otherAudiences() {
+        Instant later = Instant.now().plusSeconds(3600);
+        return Stream.of(
+                Arguments.of("another audience", sign(TestKeys.PAIR, claims(ISSUER, "ORGANIZER", NAME, later).audience(List.of("another-api")))),
+                Arguments.of("no audience", sign(TestKeys.PAIR, claims(ISSUER, "ORGANIZER", NAME, later).claims(all -> all.remove("aud")))));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("otherAudiences")
+    void gatewayRejectsTokenForAnotherAudience_AUTH17(String reason, String token) throws Exception {
+        mockMvc.perform(get("/api/events").header("Authorization", "Bearer " + token))
+                .andExpect(status().isUnauthorized())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON));
+
+        assertThat(received).isEmpty();
+    }
+
+    static Stream<Arguments> invalidTokens() {
+        Instant later = Instant.now().plusSeconds(3600);
+        return Stream.of(
+                Arguments.of("malformed", "invalid-token"),
+                Arguments.of("expired", sign(TestKeys.PAIR, claims(ISSUER, "ORGANIZER", NAME, Instant.now().minusSeconds(3600)))),
+                Arguments.of("wrong audience", sign(TestKeys.PAIR, claims(ISSUER, "ORGANIZER", NAME, later).audience(List.of("another-api")))));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("invalidTokens")
+    void badTokenChallengeCarriesInvalidTokenError_AUTH19(String reason, String token) throws Exception {
+        mockMvc.perform(post("/api/organizer/events")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string("WWW-Authenticate", "Bearer error=\"invalid_token\""))
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.title").value("Unauthorized"))
+                .andExpect(jsonPath("$.detail").value("Missing, invalid or expired token"))
+                .andExpect(jsonPath("$.instance").value("/api/organizer/events"));
     }
 
     @Test
@@ -252,23 +324,48 @@ class GatewayRoutingIntegrationTests {
     }
 
     private static String validToken(String role) {
-        return token(SECRET, ISSUER, role, NAME, Instant.now().plusSeconds(3600));
+        return sign(TestKeys.PAIR, claims(ISSUER, role, NAME, Instant.now().plusSeconds(3600)));
     }
 
-    private static String token(String secret, String issuer, String role, String name, Instant expiresAt) {
-        NimbusJwtEncoder encoder = NimbusJwtEncoder
-                .withSecretKey(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"))
-                .build();
-        JwtClaimsSet claims = JwtClaimsSet.builder()
+    private static JwtClaimsSet.Builder claims(String issuer, String role, String name, Instant expiresAt) {
+        return JwtClaimsSet.builder()
                 .issuer(issuer)
+                .audience(List.of(AUDIENCE))
                 .subject(USER_ID.toString())
                 .claim("email", "organizer@example.com")
                 .claim("name", name)
                 .claim("role", role)
                 .issuedAt(expiresAt.minusSeconds(7200))
-                .expiresAt(expiresAt)
+                .expiresAt(expiresAt);
+    }
+
+    // Signs the way identity does: RS256 with the private key
+    private static String sign(KeyPair keys, JwtClaimsSet.Builder claims) {
+        NimbusJwtEncoder encoder = NimbusJwtEncoder
+                .withKeyPair((RSAPublicKey) keys.getPublic(), (RSAPrivateKey) keys.getPrivate())
                 .build();
+        JwsHeader header = JwsHeader.with(SignatureAlgorithm.RS256).build();
+        return encoder.encode(JwtEncoderParameters.from(header, claims.build())).getTokenValue();
+    }
+
+    private static String hs256(byte[] secret, JwtClaimsSet claims) {
+        NimbusJwtEncoder encoder = NimbusJwtEncoder.withSecretKey(new SecretKeySpec(secret, "HmacSHA256")).build();
         return encoder.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims)).getTokenValue();
+    }
+
+    // header.payload. with an empty signature, which no encoder will produce
+    private static String unsigned(JwtClaimsSet claims) {
+        Base64.Encoder base64Url = Base64.getUrlEncoder().withoutPadding();
+        String header = base64Url.encodeToString("{\"alg\":\"none\"}".getBytes(StandardCharsets.UTF_8));
+        String payload = base64Url.encodeToString(JSON.writeValueAsBytes(claimsAsJson(claims)));
+        return header + "." + payload + ".";
+    }
+
+    private static Map<String, Object> claimsAsJson(JwtClaimsSet claims) {
+        Map<String, Object> json = new LinkedHashMap<>(claims.getClaims());
+        json.put("iat", claims.getIssuedAt().getEpochSecond());
+        json.put("exp", claims.getExpiresAt().getEpochSecond());
+        return json;
     }
 
     private static Received nextReceived() throws InterruptedException {

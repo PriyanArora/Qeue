@@ -1,6 +1,8 @@
 package com.pm.identityservice.config;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
@@ -13,18 +15,19 @@ class JwtPropertiesTests {
 
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
             .withUserConfiguration(Config.class)
-            .withPropertyValues("identity.jwt.issuer=qeue-identity", "identity.jwt.expiration-minutes=60");
+            .withPropertyValues("identity.jwt.issuer=qeue-identity", "identity.jwt.audience=qeue-gateway");
 
-    @Test
-    void secretShorterThan32BytesFailsStartup() {
-        runner.withPropertyValues("identity.jwt.secret=" + "a".repeat(31))
+    @ParameterizedTest
+    @ValueSource(longs = {0, -1})
+    void startupFailsOnNonPositiveExpiry_AUTH18(long minutes) {
+        runner.withPropertyValues("identity.jwt.expiration-minutes=" + minutes)
                 .run(context -> assertThat(context).getFailure()
-                        .rootCause().hasMessage("IDENTITY_JWT_SECRET must be at least 32 bytes"));
+                        .rootCause().hasMessage("IDENTITY_JWT_EXPIRATION_MINUTES must be at least 1"));
     }
 
     @Test
-    void secretOf32BytesStarts() {
-        runner.withPropertyValues("identity.jwt.secret=" + "a".repeat(32))
+    void expiryOfOneMinuteStarts_AUTH18() {
+        runner.withPropertyValues("identity.jwt.expiration-minutes=1")
                 .run(context -> assertThat(context).hasNotFailed());
     }
 }

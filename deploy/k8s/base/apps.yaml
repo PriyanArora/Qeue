@@ -36,11 +36,11 @@ spec:
                 secretKeyRef:
                   name: qeue-secret
                   key: IDENTITY_DB_PASSWORD
-            - name: IDENTITY_JWT_SECRET
+            - name: IDENTITY_JWT_PRIVATE_KEY
               valueFrom:
                 secretKeyRef:
                   name: qeue-secret
-                  key: IDENTITY_JWT_SECRET
+                  key: IDENTITY_JWT_PRIVATE_KEY
             - name: IDENTITY_JWT_ISSUER
               valueFrom:
                 configMapKeyRef:
@@ -326,11 +326,11 @@ spec:
                 configMapKeyRef:
                   name: qeue-config
                   key: REGISTRATION_SERVICE_URL
-            - name: IDENTITY_JWT_SECRET
+            - name: IDENTITY_JWT_PUBLIC_KEY
               valueFrom:
                 secretKeyRef:
                   name: qeue-secret
-                  key: IDENTITY_JWT_SECRET
+                  key: IDENTITY_JWT_PUBLIC_KEY
             - name: IDENTITY_JWT_ISSUER
               valueFrom:
                 configMapKeyRef:

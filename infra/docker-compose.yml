@@ -72,7 +72,7 @@ services:
       IDENTITY_DB_URL: jdbc:postgresql://postgres:5432/${IDENTITY_DB_NAME:-qeue_identity}
       IDENTITY_DB_USERNAME: ${IDENTITY_DB_USERNAME:-qeue_identity_user}
       IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD:-change-me-local-only}
-      IDENTITY_JWT_SECRET: ${IDENTITY_JWT_SECRET:?IDENTITY_JWT_SECRET must be set (openssl rand -base64 48)}
+      IDENTITY_JWT_PRIVATE_KEY: ${IDENTITY_JWT_PRIVATE_KEY:?IDENTITY_JWT_PRIVATE_KEY must be set (see README Configuration Notes)}
       IDENTITY_JWT_ISSUER: ${IDENTITY_JWT_ISSUER:-qeue-identity}
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:4001/actuator/health/readiness"]
@@ -180,7 +180,7 @@ services:
       IDENTITY_SERVICE_URL: http://identity-service:4001
       EVENT_SERVICE_URL: http://event-service:4000
       REGISTRATION_SERVICE_URL: http://registration-service:4002
-      IDENTITY_JWT_SECRET: ${IDENTITY_JWT_SECRET:?IDENTITY_JWT_SECRET must be set (openssl rand -base64 48)}
+      IDENTITY_JWT_PUBLIC_KEY: ${IDENTITY_JWT_PUBLIC_KEY:?IDENTITY_JWT_PUBLIC_KEY must be set (see README Configuration Notes)}
       IDENTITY_JWT_ISSUER: ${IDENTITY_JWT_ISSUER:-qeue-identity}
     ports:
       - "127.0.0.1:${GATEWAY_PORT:-8080}:8080"
