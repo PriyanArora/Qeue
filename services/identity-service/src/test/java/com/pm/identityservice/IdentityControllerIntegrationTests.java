@@ -248,6 +248,13 @@ class IdentityControllerIntegrationTests {
     }
 
     @Test
+    void problemInstanceIsTheRequestPath() throws Exception {
+        mockMvc.perform(get("/api/auth/me"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.instance").value("/api/auth/me"));
+    }
+
+    @Test
     void badUserIdHeaderIsUnauthorizedNotServerError() throws Exception {
         mockMvc.perform(get("/api/auth/me")
                         .header("X-User-Id", "not-a-uuid")
