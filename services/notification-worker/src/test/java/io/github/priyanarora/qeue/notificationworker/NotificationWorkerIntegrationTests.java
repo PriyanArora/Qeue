@@ -63,6 +63,7 @@ class NotificationWorkerIntegrationTests {
     void servesOnlyActuatorHealthOverHttp() {
         assertThat(mvc.get().uri("/actuator/health/liveness")).hasStatusOk()
                 .bodyJson().extractingPath("$.status").isEqualTo("UP");
+        assertThat(mvc.get().uri("/api/internal/health")).hasStatus(404);
     }
 
     // The broker on port 1 is unreachable, so readiness (db, rabbit) is DOWN while liveness stays UP.

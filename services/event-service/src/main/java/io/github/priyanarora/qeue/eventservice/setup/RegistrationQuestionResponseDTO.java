@@ -4,7 +4,7 @@ import io.github.priyanarora.qeue.eventservice.event.QuestionType;
 
 import java.util.UUID;
 
-public record RegistrationQuestionResponseDTO(
+record RegistrationQuestionResponseDTO(
         UUID id,
         UUID eventId,
         String questionText,
