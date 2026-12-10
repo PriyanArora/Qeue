@@ -1,28 +1,16 @@
 #!/usr/bin/env sh
 set -eu
 
+# Names and passwords reach psql as variables and are quoted as data, never pasted into SQL
 create_user_and_database() {
-  db_name="$1"
-  db_user="$2"
-  db_password="$3"
-
-  psql --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" <<-EOSQL
-DO
-\$do\$
-BEGIN
-   IF NOT EXISTS (
-      SELECT FROM pg_catalog.pg_roles
-      WHERE rolname = '${db_user}'
-   ) THEN
-      CREATE ROLE "${db_user}" LOGIN PASSWORD '${db_password}';
-   END IF;
-END
-\$do\$;
+  psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" \
+    -v name="$1" -v user="$2" -v pw="$3" <<-'EOSQL'
+SELECT format('CREATE ROLE %I LOGIN PASSWORD %L', :'user', :'pw')
+WHERE NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = :'user') \gexec
+SELECT format('CREATE DATABASE %I OWNER %I', :'name', :'user')
+WHERE NOT EXISTS (SELECT FROM pg_catalog.pg_database WHERE datname = :'name') \gexec
+SELECT format('REVOKE CONNECT ON DATABASE %I FROM PUBLIC', :'name') \gexec
 EOSQL
-
-  if ! psql --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" -tAc "SELECT 1 FROM pg_database WHERE datname = '${db_name}'" | grep -q 1; then
-    psql --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" -c "CREATE DATABASE \"${db_name}\" OWNER \"${db_user}\";"
-  fi
 }
 
 create_user_and_database "$IDENTITY_DB_NAME" "$IDENTITY_DB_USERNAME" "$IDENTITY_DB_PASSWORD"
