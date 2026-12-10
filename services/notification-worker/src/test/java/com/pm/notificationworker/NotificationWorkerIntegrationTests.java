@@ -5,6 +5,7 @@ import com.pm.notificationworker.model.NotificationLog;
 import com.pm.notificationworker.model.NotificationStatus;
 import com.pm.notificationworker.model.NotificationType;
 import com.pm.notificationworker.repository.NotificationLogRepository;
+import jakarta.validation.ConstraintViolationException;
 import org.junit.jupiter.api.Test;
 import org.slf4j.MDC;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -188,8 +189,8 @@ class NotificationWorkerIntegrationTests {
             payload.remove(field);
             assertThatThrownBy(() -> consumer.consumeRegistrationMessage(objectMapper.writeValueAsString(payload), null))
                     .as(field)
-                    .isInstanceOf(IllegalArgumentException.class)
-                    .hasMessageContaining(field);
+                    .isInstanceOf(ConstraintViolationException.class)
+                    .hasMessageContaining(field + ": must not be");
         }
         assertThat(notificationLogRepository.findAll())
                 .noneMatch(log -> log.getRegistrationId().equals(registrationId));
