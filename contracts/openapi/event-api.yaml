@@ -814,12 +814,9 @@ components:
           minimum: 1
     EventSummary:
       type: object
-      required: [id, organizerId, title, eventFormat, category, venueName, venueCity, venueAddress, timezone, startsAt, endsAt, capacity, status]
+      required: [id, title, eventFormat, category, venueName, venueCity, venueAddress, timezone, startsAt, endsAt, capacity, status]
       properties:
         id:
-          type: string
-          format: uuid
-        organizerId:
           type: string
           format: uuid
         title:
@@ -853,12 +850,9 @@ components:
           enum: [DRAFT, PUBLISHED, CANCELLED]
     EventDetail:
       type: object
-      required: [id, organizerId, title, eventFormat, category, venueName, venueCity, venueAddress, timezone, startsAt, endsAt, capacity, status, description, createdAt, updatedAt]
+      required: [id, title, eventFormat, category, venueName, venueCity, venueAddress, timezone, startsAt, endsAt, capacity, status, description, createdAt, updatedAt]
       properties:
         id:
-          type: string
-          format: uuid
-        organizerId:
           type: string
           format: uuid
         title:

@@ -59,7 +59,6 @@ export const organizer: User = {
 
 export const event: EventDetail = {
   id: 'e1',
-  organizerId: organizer.userId,
   title: 'Spring Summit',
   description: 'A day of talks.',
   eventFormat: 'IN_PERSON',

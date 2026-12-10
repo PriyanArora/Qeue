@@ -132,7 +132,23 @@ class EventControllerIntegrationTests {
                 .andExpect(MATCHES_CONTRACT)
                 .andExpect(jsonPath("$.title").value("Valid Draft Event"))
                 .andExpect(jsonPath("$.status").value("DRAFT"))
-                .andExpect(jsonPath("$.organizerId").value(ORGANIZER_ID.toString()));
+                .andExpect(jsonPath("$.organizerId").doesNotExist());
+    }
+
+    @Test
+    void publicEventResponsesHaveNoOrganizerId_AUTH20() throws Exception {
+        UUID eventId = UUID.fromString(objectMapper.readTree(createDraftEvent("No Organizer Id " + UUID.randomUUID(), 20)).get("id").asText());
+        publish(eventId);
+
+        mockMvc.perform(get("/api/events"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].id").isNotEmpty())
+                .andExpect(jsonPath("$[*].organizerId").doesNotExist());
+
+        mockMvc.perform(get("/api/events/{eventId}", eventId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(eventId.toString()))
+                .andExpect(jsonPath("$.organizerId").doesNotExist());
     }
 
     @Test

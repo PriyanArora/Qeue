@@ -29,7 +29,6 @@ coverage/
 logs/
 
 deploy/k8s/**/secret.yaml
-deploy/k8s/**/secrets/
 deploy/k8s/overlays/local/local.env
 
 secrets/

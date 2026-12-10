@@ -71,7 +71,7 @@ All active runtime code lives under `services/` and `web-client/`.
 | `services/notification-worker` | `4003` | RabbitMQ notification consumer, email rendering, notification logs, and optional SMTP delivery (Mailpit locally). |
 | `web-client` | Compose `3000`, Vite `5173` | React and Vite browser UI for public browsing, auth, organizer workflows, attendee registration, tickets, check-in, analytics, and surveys. |
 
-Backend services publish no ports; the gateway, Postgres, RabbitMQ and Mailpit bind to `127.0.0.1` ([infra/README.md](infra/README.md)).
+Backend services publish no ports; the web client, gateway, Postgres, RabbitMQ and Mailpit bind to `127.0.0.1` ([infra/README.md](infra/README.md)).
 
 ## How It Works
 
@@ -162,7 +162,7 @@ Local URLs:
 
 - Web UI: `http://localhost:3000`
 - Gateway API: `http://localhost:8080`
-- RabbitMQ management: `http://localhost:15672`
+- RabbitMQ management: `http://localhost:15672`, login `qeue_admin` with `RABBITMQ_ADMIN_PASSWORD`
 - Mailpit: `http://localhost:8025`
 
 Seed accounts (loaded only under the `local` Spring profile, never in production):
@@ -207,8 +207,8 @@ Then run a service from the repository root, with values from your `.env`. Examp
 EVENT_DB_URL=jdbc:postgresql://localhost:5432/qeue_event \
 EVENT_DB_USERNAME=qeue_event_user \
 EVENT_DB_PASSWORD=<from .env> \
-RABBITMQ_USERNAME=<from .env> \
-RABBITMQ_PASSWORD=<from .env> \
+RABBITMQ_USERNAME=qeue_event \
+RABBITMQ_PASSWORD=<RABBITMQ_EVENT_PASSWORD from .env> \
 ./mvnw -pl services/event-service spring-boot:run
 ```
 
@@ -270,7 +270,7 @@ To run the stack on kind, follow [deploy/k8s/README.md](deploy/k8s/README.md).
   ```
 
 - `REGISTRATION_TICKET_SECRET` is required and must be at least 32 bytes. Registration derives ticket codes from it, so changing it changes every ticket code.
-- Listeners and outbox publishers always run; tests turn them off. `RABBITMQ_USERNAME` and `RABBITMQ_PASSWORD` are required, with no default.
+- Listeners and outbox publishers always run; tests turn them off. `RABBITMQ_USERNAME` and `RABBITMQ_PASSWORD` are required, with no default. Each broker service has its own user (`qeue_event`, `qeue_registration`, `qeue_notification`), with its password in `RABBITMQ_EVENT_PASSWORD`, `RABBITMQ_REGISTRATION_PASSWORD` or `RABBITMQ_NOTIFICATION_PASSWORD`.
 - `SMTP_ENABLED=true` sends rendered notification emails to Mailpit. Otherwise notification logs are still recorded with status `SKIPPED`.
 
 ## CI

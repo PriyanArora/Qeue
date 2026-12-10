@@ -19,9 +19,11 @@ docker build -t qeue/web-client:local web-client
 kind load docker-image qeue/identity-service:local qeue/event-service:local qeue/registration-service:local qeue/notification-worker:local qeue/gateway-service:local qeue/web-client:local
 kubectl apply -k deploy/k8s/overlays/local
 kubectl -n qeue-local get pods
-kubectl -n qeue-local port-forward svc/web-client 3000:80
+kubectl -n qeue-local port-forward svc/web-client 3000:8080
 ```
 
 Open `http://localhost:3000`. Postgres uses `emptyDir`, so its data is lost when the pod restarts. Delete the cluster with `kind delete cluster`.
 
-Backend services are `ClusterIP` only. The `NetworkPolicy` that admits only gateway-service is not written yet, so any pod in the namespace can reach a service directly.
+Backend services are `ClusterIP` only. `network-policy.yaml` denies all ingress, then admits web-client from anywhere, the gateway from web-client, the services from the gateway, and postgres, rabbitmq and mailpit only from their clients. kind enforces it from v0.24. The namespace enforces the `restricted` Pod Security Standard, so every pod runs non-root.
+
+Each broker service logs in as its own user (`qeue_event`, `qeue_registration`, `qeue_notification`); `qeue_admin` is the management UI login. `local.env` holds their four passwords.

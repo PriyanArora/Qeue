@@ -6,12 +6,15 @@ spec:
   replicas: 1
   selector:
     matchLabels:
-      app: mailpit
+      app.kubernetes.io/name: mailpit
   template:
     metadata:
       labels:
-        app: mailpit
+        app.kubernetes.io/name: mailpit
     spec:
+      securityContext:
+        runAsUser: 65534
+        runAsGroup: 65534
       containers:
         - name: mailpit
           image: axllent/mailpit:v1.32
@@ -42,7 +45,7 @@ metadata:
   name: mailpit
 spec:
   selector:
-    app: mailpit
+    app.kubernetes.io/name: mailpit
   ports:
     - name: smtp
       port: 1025

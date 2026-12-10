@@ -34,13 +34,16 @@ services:
     image: rabbitmq:4.4-management-alpine
     container_name: qeue-rabbitmq
     environment:
-      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USERNAME:-qeue_local}
-      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-change-me-local-only}
+      RABBITMQ_ADMIN_PASSWORD: ${RABBITMQ_ADMIN_PASSWORD:-change-me-local-only}
+      RABBITMQ_EVENT_PASSWORD: ${RABBITMQ_EVENT_PASSWORD:-change-me-local-only}
+      RABBITMQ_REGISTRATION_PASSWORD: ${RABBITMQ_REGISTRATION_PASSWORD:-change-me-local-only}
+      RABBITMQ_NOTIFICATION_PASSWORD: ${RABBITMQ_NOTIFICATION_PASSWORD:-change-me-local-only}
     ports:
       - "127.0.0.1:${RABBITMQ_PORT:-5672}:5672"
       - "127.0.0.1:${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
     volumes:
       - qeue-rabbitmq-data:/var/lib/rabbitmq
+      - ../deploy/k8s/base/rabbitmq.conf:/etc/rabbitmq/conf.d/20-qeue.conf:ro
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
       interval: 10s
@@ -97,8 +100,8 @@ services:
       EVENT_DB_PASSWORD: ${EVENT_DB_PASSWORD:-change-me-local-only}
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_PORT: 5672
-      RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-qeue_local}
-      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-change-me-local-only}
+      RABBITMQ_USERNAME: qeue_event
+      RABBITMQ_PASSWORD: ${RABBITMQ_EVENT_PASSWORD:-change-me-local-only}
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:4000/actuator/health/readiness"]
       interval: 10s
@@ -124,8 +127,8 @@ services:
       REGISTRATION_DB_PASSWORD: ${REGISTRATION_DB_PASSWORD:-change-me-local-only}
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_PORT: 5672
-      RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-qeue_local}
-      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-change-me-local-only}
+      RABBITMQ_USERNAME: qeue_registration
+      RABBITMQ_PASSWORD: ${RABBITMQ_REGISTRATION_PASSWORD:-change-me-local-only}
       REGISTRATION_TICKET_SECRET: ${REGISTRATION_TICKET_SECRET:?REGISTRATION_TICKET_SECRET must be set (openssl rand -base64 48)}
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:4002/actuator/health/readiness"]
@@ -151,8 +154,8 @@ services:
       NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:-change-me-local-only}
       RABBITMQ_HOST: rabbitmq
       RABBITMQ_PORT: 5672
-      RABBITMQ_USERNAME: ${RABBITMQ_USERNAME:-qeue_local}
-      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-change-me-local-only}
+      RABBITMQ_USERNAME: qeue_notification
+      RABBITMQ_PASSWORD: ${RABBITMQ_NOTIFICATION_PASSWORD:-change-me-local-only}
       SMTP_ENABLED: "true"
       SMTP_HOST: mailpit
       SMTP_PORT: 1025
@@ -203,7 +206,7 @@ services:
       context: ../web-client
     container_name: qeue-web-client
     ports:
-      - "${WEB_CLIENT_PORT:-3000}:80"
+      - "127.0.0.1:${WEB_CLIENT_PORT:-3000}:8080"
     depends_on:
       gateway-service:
         condition: service_healthy
