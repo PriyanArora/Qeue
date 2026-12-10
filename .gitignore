@@ -5,12 +5,9 @@
 .agents/
 .claude/
 
-# GitHub Actions kept local until CI is wired in
-.github/
-
 target/
-build/
-out/
+/build/
+/out/
 *.class
 *.jar
 *.war
@@ -31,15 +28,6 @@ coverage/
 *.log
 logs/
 
-postgres-data/
-rabbitmq-data/
-local-data/
-data/
-tmp/
-
-*secret*.yaml
-*secret*.yml
-*-secret.yaml
-*-secret.yml
+deploy/k8s/**/secret.yaml
 deploy/k8s/**/secrets/
 deploy/k8s/overlays/local/local.env

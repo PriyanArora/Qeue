@@ -9,7 +9,7 @@ COPY services services
 RUN --mount=type=cache,target=/root/.m2 \
     mvn -B -q -pl services/event-service clean package -DskipTests
 
-FROM eclipse-temurin:21-jre AS runner
+FROM eclipse-temurin:21.0.13.1_2-jre AS runner
 
 WORKDIR /app
 
