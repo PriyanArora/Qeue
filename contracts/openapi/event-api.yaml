@@ -851,6 +851,7 @@ components:
           type: string
           minLength: 1
           maxLength: 80
+          description: IANA time zone id, for example Europe/London. Fixed offsets are rejected.
         startsAt:
           type: string
           format: date-time

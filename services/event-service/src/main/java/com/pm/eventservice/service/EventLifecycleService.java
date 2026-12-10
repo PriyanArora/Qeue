@@ -14,7 +14,6 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
-import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
 
@@ -69,7 +68,7 @@ public class EventLifecycleService {
 
     @Transactional
     public EventDetailResponseDTO createDraft(UUID organizerId, EventRequestDTO request) {
-        validateEventRequest(request.startsAt(), request.endsAt(), request.timezone());
+        validateEventRequest(request.startsAt(), request.endsAt());
         Event event = new Event();
         event.setOrganizerId(organizerId);
         applyEventRequest(event, request);
@@ -79,7 +78,7 @@ public class EventLifecycleService {
 
     @Transactional
     public EventDetailResponseDTO updateDraft(UUID organizerId, UUID eventId, EventRequestDTO request) {
-        validateEventRequest(request.startsAt(), request.endsAt(), request.timezone());
+        validateEventRequest(request.startsAt(), request.endsAt());
         Event event = access.lockOwnedEvent(organizerId, eventId);
         if (event.getStatus() != EventStatus.DRAFT) {
             throw new ResponseStatusException(CONFLICT, "Only draft events can be updated");
@@ -141,14 +140,9 @@ public class EventLifecycleService {
         event.setCapacity(request.capacity());
     }
 
-    private void validateEventRequest(Instant startsAt, Instant endsAt, String timezone) {
+    private void validateEventRequest(Instant startsAt, Instant endsAt) {
         if (!endsAt.isAfter(startsAt)) {
             throw new ResponseStatusException(BAD_REQUEST, "End time must be after start time");
-        }
-        try {
-            ZoneId.of(timezone);
-        } catch (RuntimeException ex) {
-            throw new ResponseStatusException(BAD_REQUEST, "Timezone is invalid");
         }
     }
 }

@@ -49,6 +49,7 @@ public record EventRequestDTO(
 
         @NotBlank(message = "Timezone is required")
         @Size(max = 80, message = "Timezone cannot exceed 80 characters")
+        @IanaTimezone
         String timezone,
 
         @NotNull(message = "Start time is required")

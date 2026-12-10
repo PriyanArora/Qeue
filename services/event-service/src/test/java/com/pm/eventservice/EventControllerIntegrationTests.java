@@ -175,6 +175,21 @@ class EventControllerIntegrationTests {
                 .andExpect(jsonPath("$.fields.title").value("Must be a single line without control characters"));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"+02:00", "UTC+2", "GMT+2", "europe/london"})
+    void rejectsFixedOffsetTimezone_EVT2(String timezone) throws Exception {
+        Map<String, Object> body = new HashMap<>(objectMapper.readValue(eventRequest("Offset Event", 10), Map.class));
+        body.put("timezone", timezone);
+
+        mockMvc.perform(post("/api/organizer/events")
+                        .headers(organizerHeaders())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(body)))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.fields.timezone").value("Timezone must be an IANA time zone id"));
+    }
+
     @Test
     void rejectsCapacityLessThanOne() throws Exception {
         mockMvc.perform(post("/api/organizer/events")

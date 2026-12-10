@@ -584,6 +584,7 @@ export interface components {
             venueName: string;
             venueCity: string;
             venueAddress: string;
+            /** @description IANA time zone id, for example Europe/London. Fixed offsets are rejected. */
             timezone: string;
             /** Format: date-time */
             startsAt: string;
