@@ -35,6 +35,8 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "409":
           $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         "502":
           $ref: "#/components/responses/BadGateway"
   /api/auth/login:
@@ -63,6 +65,8 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         "502":
           $ref: "#/components/responses/BadGateway"
   /api/auth/me:
@@ -99,6 +103,12 @@ components:
           description: 'The gateway''s challenge: `Bearer` when no token was sent, `Bearer error="invalid_token"` for a bad or expired token.'
           schema:
             type: string
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetail"
+    TooManyRequests:
+      description: nginx throttled this client IP.
       content:
         application/problem+json:
           schema:
