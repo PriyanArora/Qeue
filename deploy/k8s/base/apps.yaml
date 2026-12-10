@@ -106,7 +106,7 @@ spec:
               valueFrom:
                 secretKeyRef:
                   name: qeue-secret
-                  key: RABBITMQ_PASSWORD
+                  key: RABBITMQ_EVENT_PASSWORD
           readinessProbe:
             httpGet:
               path: /actuator/health/readiness
@@ -181,7 +181,7 @@ spec:
               valueFrom:
                 secretKeyRef:
                   name: qeue-secret
-                  key: RABBITMQ_PASSWORD
+                  key: RABBITMQ_REGISTRATION_PASSWORD
           readinessProbe:
             httpGet:
               path: /actuator/health/readiness
@@ -252,7 +252,7 @@ spec:
               valueFrom:
                 secretKeyRef:
                   name: qeue-secret
-                  key: RABBITMQ_PASSWORD
+                  key: RABBITMQ_NOTIFICATION_PASSWORD
           readinessProbe:
             httpGet:
               path: /actuator/health/readiness

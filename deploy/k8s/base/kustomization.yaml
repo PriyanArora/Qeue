@@ -10,6 +10,9 @@ configMapGenerator:
   - name: postgres-init
     files:
       - 01-create-databases.sh
+  - name: rabbitmq-config
+    files:
+      - rabbitmq.conf
   - name: identity-config
     literals:
       - IDENTITY_SERVICE_PORT=4001
@@ -21,21 +24,21 @@ configMapGenerator:
       - EVENT_DB_URL=jdbc:postgresql://postgres:5432/qeue_event
       - RABBITMQ_HOST=rabbitmq
       - RABBITMQ_PORT=5672
-      - RABBITMQ_USERNAME=qeue_local
+      - RABBITMQ_USERNAME=qeue_event
   - name: registration-config
     literals:
       - REGISTRATION_SERVICE_PORT=4002
       - REGISTRATION_DB_URL=jdbc:postgresql://postgres:5432/qeue_registration
       - RABBITMQ_HOST=rabbitmq
       - RABBITMQ_PORT=5672
-      - RABBITMQ_USERNAME=qeue_local
+      - RABBITMQ_USERNAME=qeue_registration
   - name: notification-config
     literals:
       - NOTIFICATION_WORKER_PORT=4003
       - NOTIFICATION_DB_URL=jdbc:postgresql://postgres:5432/qeue_notification
       - RABBITMQ_HOST=rabbitmq
       - RABBITMQ_PORT=5672
-      - RABBITMQ_USERNAME=qeue_local
+      - RABBITMQ_USERNAME=qeue_notification
       - SMTP_ENABLED=true
       - SMTP_HOST=mailpit
       - SMTP_PORT=1025

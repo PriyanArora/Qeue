@@ -19,13 +19,30 @@ spec:
             - containerPort: 5672
             - containerPort: 15672
           env:
-            - name: RABBITMQ_DEFAULT_USER
-              value: qeue_local
-            - name: RABBITMQ_DEFAULT_PASS
+            - name: RABBITMQ_ADMIN_PASSWORD
               valueFrom:
                 secretKeyRef:
                   name: qeue-secret
-                  key: RABBITMQ_PASSWORD
+                  key: RABBITMQ_ADMIN_PASSWORD
+            - name: RABBITMQ_EVENT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: qeue-secret
+                  key: RABBITMQ_EVENT_PASSWORD
+            - name: RABBITMQ_REGISTRATION_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: qeue-secret
+                  key: RABBITMQ_REGISTRATION_PASSWORD
+            - name: RABBITMQ_NOTIFICATION_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: qeue-secret
+                  key: RABBITMQ_NOTIFICATION_PASSWORD
+          volumeMounts:
+            - name: rabbitmq-config
+              mountPath: /etc/rabbitmq/conf.d/20-qeue.conf
+              subPath: rabbitmq.conf
           readinessProbe:
             tcpSocket:
               port: 5672
@@ -43,6 +60,10 @@ spec:
             limits:
               cpu: 500m
               memory: 512Mi
+      volumes:
+        - name: rabbitmq-config
+          configMap:
+            name: rabbitmq-config
 ---
 apiVersion: v1
 kind: Service
