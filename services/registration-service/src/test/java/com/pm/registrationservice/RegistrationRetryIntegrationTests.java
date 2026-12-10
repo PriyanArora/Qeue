@@ -4,6 +4,9 @@ import com.pm.registrationservice.config.RegistrationRabbitConfig;
 import com.pm.registrationservice.service.EventInventoryMessage;
 import com.pm.registrationservice.repository.EventInventoryRepository;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -19,6 +22,7 @@ import tools.jackson.databind.ObjectMapper;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -92,10 +96,12 @@ class RegistrationRetryIntegrationTests {
         verify(objectMapper, times(1)).readValue(eq(payload), eq(EventInventoryMessage.class));
     }
 
-    @Test
-    void messageWithoutEventTypeIsParkedWithoutRetry_OUT13() throws Exception {
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(strings = "EventUpdated")
+    void messageWithoutKnownEventTypeIsParkedWithoutRetry_OUT13(String eventType) throws Exception {
         UUID eventId = UUID.randomUUID();
-        String payload = objectMapper.writeValueAsString(Map.ofEntries(
+        Map<String, Object> message = new HashMap<>(Map.ofEntries(
                 Map.entry("eventId", eventId),
                 Map.entry("organizerId", UUID.randomUUID()),
                 Map.entry("title", "No Type Lab"),
@@ -106,6 +112,12 @@ class RegistrationRetryIntegrationTests {
                 Map.entry("registrationTypes", List.of()),
                 Map.entry("registrationQuestions", List.of())
         ));
+
+        if (eventType != null) {
+            message.put("eventType", eventType);
+        }
+
+        String payload = objectMapper.writeValueAsString(message);
 
         rabbitTemplate.convertAndSend(RegistrationRabbitConfig.EXCHANGE, RegistrationRabbitConfig.EVENT_PUBLISHED_ROUTING_KEY, payload);
 

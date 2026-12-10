@@ -184,7 +184,7 @@ class NotificationWorkerIntegrationTests {
 
         assertThatThrownBy(() -> consumer.consumeRegistrationMessage(registrationMessage("EventReminder", registrationId), null))
                 .isInstanceOf(IllegalArgumentException.class);
-        for (String field : new String[]{"registrationId", "eventId", "eventTitle", "attendeeEmail"}) {
+        for (String field : new String[]{"eventType", "registrationId", "eventId", "eventTitle", "attendeeEmail"}) {
             Map<String, Object> payload = payload("RegistrationConfirmed", registrationId);
             payload.remove(field);
             assertThatThrownBy(() -> consumer.consumeRegistrationMessage(objectMapper.writeValueAsString(payload), null))

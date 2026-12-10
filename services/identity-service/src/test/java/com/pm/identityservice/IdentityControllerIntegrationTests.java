@@ -186,13 +186,12 @@ class IdentityControllerIntegrationTests {
     @ParameterizedTest
     @CsvSource({
             "7, 10, ATTENDEE, $.fields.password",
-            "8, 121, ATTENDEE, $.fields.displayName",
-            "8, 10, ADMIN, $.detail"
+            "8, 121, ATTENDEE, $.fields.displayName"
     })
-    void rejectsPasswordUnderMinimumDisplayNameOverMaximumAndUnknownRole_AUTH12(int passwordLength,
-                                                                                 int displayNameLength,
-                                                                                 String role,
-                                                                                 String reportedAt) throws Exception {
+    void rejectsPasswordUnderMinimumAndDisplayNameOverMaximum_AUTH12(int passwordLength,
+                                                                      int displayNameLength,
+                                                                      String role,
+                                                                      String reportedAt) throws Exception {
         String request = objectMapper.writeValueAsString(Map.of(
                 "email", randomEmail("limits"),
                 "password", "p".repeat(passwordLength),
@@ -206,6 +205,19 @@ class IdentityControllerIntegrationTests {
                 .andExpect(status().isBadRequest())
                 .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath(reportedAt).exists());
+    }
+
+    @Test
+    void rejectsUnknownRoleAsUnreadableBody_AUTH12() throws Exception {
+        String request = registerRequest(randomEmail("role"), "Unknown Role User", "ADMIN");
+
+        mockMvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(request))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.detail").value("Failed to read request"))
+                .andExpect(jsonPath("$.fields").doesNotExist());
     }
 
     @Test
