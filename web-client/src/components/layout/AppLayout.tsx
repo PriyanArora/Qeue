@@ -1,5 +1,5 @@
 import { Suspense, useEffect } from 'react';
-import { Outlet, useLocation } from 'react-router-dom';
+import { Outlet, useLocation } from 'react-router';
 import { PageLoading } from './Page';
 import { SiteHeader } from './SiteHeader';
 import { SiteFooter } from './SiteFooter';

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router';
 import { AlertCircle, ArrowRight, Building2, ClipboardList, Ticket } from 'lucide-react';
 import { eventsApi } from '../lib/api';
 import { useApi } from '../hooks/useApi';

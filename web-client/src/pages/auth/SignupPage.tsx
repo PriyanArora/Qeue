@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router';
 import { AlertCircleIcon, CalendarCogIcon, TicketIcon } from 'lucide-react';
 import { AuthShell } from './AuthShell';
 import { Alert, AlertTitle } from '@/components/ui/alert';

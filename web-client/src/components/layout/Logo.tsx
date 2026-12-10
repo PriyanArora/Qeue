@@ -1,5 +1,5 @@
 import { useId } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 
 // Bitmap glyphs traced from image.png on an 8px grid; '#' is a filled cell. Row 10 holds the Q's tail.
 const GLYPHS = {

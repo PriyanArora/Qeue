@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router';
 import { AlertCircle, CheckCircle2, MessageSquareText } from 'lucide-react';
 import { toast } from 'sonner';
 import { eventsApi, registrationsApi, errorMessage } from '../lib/api';
