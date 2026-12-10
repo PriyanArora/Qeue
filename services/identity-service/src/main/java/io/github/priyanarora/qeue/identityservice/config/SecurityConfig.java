@@ -7,7 +7,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 
 // No filter chain: the gateway authenticates and forwards X-User-* (ADR 0002).
 @Configuration
-public class SecurityConfig {
+class SecurityConfig {
     @Bean
     public PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();

@@ -4,7 +4,7 @@ import io.github.priyanarora.qeue.identityservice.user.UserRole;
 
 import java.util.UUID;
 
-public record UserResponseDTO(
+record UserResponseDTO(
         UUID userId,
         String email,
         String displayName,

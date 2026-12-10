@@ -13,7 +13,7 @@ import java.util.Locale;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 
-public record RegisterRequestDTO(
+record RegisterRequestDTO(
         @NotBlank(message = "Email is required")
         @Email(message = "Email must be valid")
         @Size(max = 320, message = "Email must be 320 characters or fewer")

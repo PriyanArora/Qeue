@@ -6,7 +6,6 @@ import io.github.priyanarora.qeue.identityservice.user.UserRepository;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -16,7 +15,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 @Service
-public class IdentityService {
+class IdentityService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final TokenIssuer tokenIssuer;
@@ -62,19 +61,10 @@ public class IdentityService {
     public UserResponseDTO getCurrentUser(UUID userId) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Current user no longer exists"));
-        return new UserResponseDTO(user.getId(), user.getEmail(), user.getDisplayName(), user.getRole());
+        return AuthMapper.toUser(user);
     }
 
     private AuthResponseDTO toAuthResponse(User user) {
-        Jwt token = tokenIssuer.issue(user);
-        return new AuthResponseDTO(
-                user.getId(),
-                user.getEmail(),
-                user.getDisplayName(),
-                user.getRole(),
-                "Bearer",
-                token.getTokenValue(),
-                token.getExpiresAt()
-        );
+        return AuthMapper.toAuth(user, tokenIssuer.issue(user));
     }
 }

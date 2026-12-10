@@ -9,7 +9,7 @@ import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/api")
-public class AuthController {
+class AuthController {
     private final IdentityService identityService;
 
     public AuthController(IdentityService identityService) {
