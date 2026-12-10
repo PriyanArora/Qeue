@@ -10,6 +10,6 @@ class TestcontainersConfiguration {
     @Bean
     @ServiceConnection
     PostgreSQLContainer postgres() {
-        return new PostgreSQLContainer("postgres:16-alpine");
+        return new PostgreSQLContainer("postgres:18-alpine");
     }
 }
