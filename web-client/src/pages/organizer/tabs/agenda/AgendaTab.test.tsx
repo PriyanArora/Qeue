@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { event, organizer, renderApp } from '@/test/app';
@@ -69,5 +69,45 @@ describe('agenda dialogs', () => {
     await waitFor(() => expect(photo).toHaveAttribute('aria-invalid', 'true'));
     expect(photo.closest('[data-slot="field"]')).toHaveTextContent(badPhoto);
     expect(screen.getByRole('dialog', { name: 'New speaker' })).toBeInTheDocument();
+  });
+});
+
+describe('agenda main job', () => {
+  it('organizerAddsASession (PLT27)', async () => {
+    const base = `/api/organizer/events/${event.id}`;
+    const sessions: unknown[] = [];
+    const sent: unknown[] = [];
+    mockApi({
+      [`GET ${base}`]: () => ({ body: { ...event, status: 'DRAFT' as const } }),
+      [`GET ${base}/speakers`]: () => ({ body: [] }),
+      [`GET ${base}/sessions`]: () => ({ body: sessions }),
+      [`POST ${base}/sessions`]: (body) => {
+        sent.push(body);
+        sessions.push(session);
+        return { status: 201, body: session };
+      },
+    });
+    const user = userEvent.setup();
+    renderApp(`/organizer/events/${event.id}/agenda`, organizer);
+
+    await user.click(await screen.findByRole('button', { name: 'Add session' }));
+    const dialog = screen.getByRole('dialog', { name: 'New session' });
+    await user.type(within(dialog).getByLabelText('Title'), 'Opening talk');
+    fireEvent.change(within(dialog).getByLabelText('Starts at'), { target: { value: '2099-06-20T10:00' } });
+    fireEvent.change(within(dialog).getByLabelText('Ends at'), { target: { value: '2099-06-20T11:00' } });
+    await user.type(within(dialog).getByLabelText('Room'), 'Hall A');
+    await user.click(within(dialog).getByRole('button', { name: 'Add session' }));
+
+    expect(await screen.findByText('Opening talk')).toBeInTheDocument();
+    expect(sent).toEqual([{
+      title: 'Opening talk',
+      description: '',
+      startsAt: '2099-06-20T13:00:00.000Z',
+      endsAt: '2099-06-20T14:00:00.000Z',
+      roomName: 'Hall A',
+      capacity: 50,
+      status: 'DRAFT',
+      speakerIds: [],
+    }]);
   });
 });
