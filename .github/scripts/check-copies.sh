@@ -41,5 +41,8 @@ check main outbox/{Svc}OutboxMessage.java event registration
 check main outbox/{Svc}OutboxRepository.java event registration
 check main outbox/OutboxStatus.java event registration
 check test LockRaces.java event registration
+check test RabbitTestcontainersConfiguration.java event registration
+check test BrokerReadinessIntegrationTests.java event registration
+check test outbox/{Svc}OutboxBrokerIntegrationTests.java event registration
 
 exit "$status"
