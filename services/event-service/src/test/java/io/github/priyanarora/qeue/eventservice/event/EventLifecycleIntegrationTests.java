@@ -269,6 +269,35 @@ class EventLifecycleIntegrationTests extends EventIntegrationTest {
     }
 
     @Test
+    void repeatCancelOfCancelledEventChangesNothing_CXL1() throws Exception {
+        UUID eventId = createDraftEvent("Cancel Twice " + UUID.randomUUID(), 30).id();
+        publish(eventId);
+        String first = assertThat(cancel(eventId)).hasStatusOk().actual().getResponse().getContentAsString();
+        String firstUpdatedAt = objectMapper.readTree(first).get("updatedAt").asText();
+
+        assertThat(cancel(eventId))
+                .hasStatusOk()
+                .bodyJson()
+                .hasPathSatisfying("$.status", value -> assertThat(value).isEqualTo("CANCELLED"))
+                .hasPathSatisfying("$.updatedAt", value -> assertThat(value).isEqualTo(firstUpdatedAt));
+        assertThat(outboxRepository.findAll()).filteredOn(row -> row.getAggregateId().equals(eventId)
+                && row.getEventType().equals("EventCancelled")).hasSize(1);
+    }
+
+    @Test
+    void cancelledEventIsNotFoundOnPublicRead_CXL5() throws Exception {
+        UUID eventId = createDraftEvent("Cancelled Read " + UUID.randomUUID(), 30).id();
+        publish(eventId);
+        assertThat(cancel(eventId)).hasStatusOk();
+
+        assertThat(mvc.perform(get("/api/events/{eventId}", eventId)))
+                .hasStatus(HttpStatus.NOT_FOUND)
+                .bodyJson()
+                .hasPathSatisfying("$.detail",
+                        value -> assertThat(value).isEqualTo("Published event not found with id " + eventId));
+    }
+
+    @Test
     void endedEventCannotBeCancelled_CXL14() throws Exception {
         UUID published = createDraftEvent("Ended Published " + UUID.randomUUID(), 30).id();
         publish(published);
