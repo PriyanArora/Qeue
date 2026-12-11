@@ -78,7 +78,8 @@ class SecurityConfig {
                                 "/api/registrations/{registrationId}/cancel").hasRole(ATTENDEE)
                         .requestMatchers(HttpMethod.GET,
                                 "/api/me/registrations",
-                                "/api/me/registrations/{registrationId}/ticket").hasRole(ATTENDEE)
+                                "/api/me/registrations/{registrationId}/ticket",
+                                "/api/me/events/{eventId}/registration").hasRole(ATTENDEE)
                         .requestMatchers(HttpMethod.GET,
                                 "/api/organizer/events",
                                 "/api/organizer/events/{eventId}",

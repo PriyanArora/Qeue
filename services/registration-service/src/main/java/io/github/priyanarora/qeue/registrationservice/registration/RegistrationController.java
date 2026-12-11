@@ -39,6 +39,11 @@ class RegistrationController {
         return registrationService.listMyRegistrations(user.requireAttendeeId());
     }
 
+    @GetMapping("/me/events/{eventId}/registration")
+    public CallerRegistrationDTO callerRegistration(@PathVariable UUID eventId, CurrentUser user) {
+        return registrationService.callerRegistration(eventId, user.requireAttendeeId());
+    }
+
     @PostMapping("/events/{eventId}/registrations")
     @ResponseStatus(CREATED)
     public RegistrationResponseDTO register(

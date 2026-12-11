@@ -14,6 +14,9 @@ import java.util.UUID;
 public interface RegistrationRepository extends JpaRepository<Registration, UUID> {
     boolean existsByEventIdAndAttendeeIdAndStatus(UUID eventId, UUID attendeeId, RegistrationStatus status);
 
+    Optional<Registration> findByEventIdAndAttendeeIdAndStatus(UUID eventId, UUID attendeeId,
+            RegistrationStatus status);
+
     Optional<Registration> findByAttendeeIdAndIdempotencyKey(UUID attendeeId, String idempotencyKey);
 
     List<Registration> findByAttendeeIdOrderByCreatedAtDesc(UUID attendeeId);

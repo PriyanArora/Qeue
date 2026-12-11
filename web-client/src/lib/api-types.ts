@@ -1736,6 +1736,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/me/events/{eventId}/registration": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getMyEventRegistration"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/me/registrations/{registrationId}/ticket": {
         parameters: {
             query?: never;
@@ -1958,6 +1974,10 @@ export interface components {
             registrationTypeId: string;
             /** @description How many more registrations of this type the event can confirm now. */
             availableSeats: number;
+        };
+        CallerRegistration: {
+            /** Format: uuid */
+            registrationId: string | null;
         };
         SurveySubmissionRequest: {
             answers: components["schemas"]["SurveyAnswerRequest"][];
@@ -2213,6 +2233,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Registration"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            502: components["responses"]["BadGateway"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    getMyEventRegistration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: components["parameters"]["EventId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The caller's confirmed registration for the event, or null when they have none. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CallerRegistration"];
                 };
             };
             401: components["responses"]["Unauthorized"];

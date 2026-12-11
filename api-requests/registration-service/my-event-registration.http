@@ -1,0 +1,7 @@
+### My registration for the open seed event, or null
+GET {{baseUrl}}/api/me/events/11111111-1111-1111-1111-111111111001/registration
+Authorization: Bearer {{attendeeToken}}
+
+> {%
+    client.test("registration state read", () => client.assert(response.status === 200, response.status));
+%}

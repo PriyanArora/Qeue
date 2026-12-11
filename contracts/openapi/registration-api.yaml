@@ -112,6 +112,26 @@ paths:
           $ref: "common.yaml#/components/responses/BadGateway"
         default:
           $ref: "common.yaml#/components/responses/Problem"
+  /api/me/events/{eventId}/registration:
+    get:
+      operationId: getMyEventRegistration
+      parameters:
+        - $ref: "common.yaml#/components/parameters/EventId"
+      responses:
+        "200":
+          description: The caller's confirmed registration for the event, or null when they have none.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CallerRegistration"
+        "401":
+          $ref: "common.yaml#/components/responses/Unauthorized"
+        "403":
+          $ref: "common.yaml#/components/responses/Forbidden"
+        "502":
+          $ref: "common.yaml#/components/responses/BadGateway"
+        default:
+          $ref: "common.yaml#/components/responses/Problem"
   /api/me/registrations/{registrationId}/ticket:
     get:
       operationId: getTicket
@@ -558,6 +578,13 @@ components:
           type: integer
           minimum: 0
           description: How many more registrations of this type the event can confirm now.
+    CallerRegistration:
+      type: object
+      required: [registrationId]
+      properties:
+        registrationId:
+          type: [string, "null"]
+          format: uuid
     SurveySubmissionRequest:
       type: object
       required: [answers]

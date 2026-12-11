@@ -164,6 +164,15 @@ public class RegistrationService {
         return responses.toResponse(registration, inventory);
     }
 
+    @Transactional(readOnly = true)
+    public CallerRegistrationDTO callerRegistration(UUID eventId, UUID attendeeId) {
+        UUID registrationId = registrationRepository.findByEventIdAndAttendeeIdAndStatus(eventId, attendeeId,
+                        RegistrationStatus.CONFIRMED)
+                .map(Registration::getId)
+                .orElse(null);
+        return new CallerRegistrationDTO(registrationId);
+    }
+
     private RegistrationTypeInventory resolveRegistrationType(UUID eventId, UUID registrationTypeId) {
         if (registrationTypeId == null) {
             if (typeInventoryRepository.existsByEventIdAndActiveTrue(eventId)) {
