@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { Survey } from '@/lib/types';
 import { attendee, event, organizer, renderApp } from '@/test/app';
@@ -18,7 +18,7 @@ const survey: Survey = {
 describe('event survey page', () => {
   it('shows the empty state when no survey is open (404)', async () => {
     mockApi({ ...eventRoute, [apiPath]: () => ({ status: 404, body: { status: 404, detail: 'No active survey.' } }) });
-    renderApp(path);
+    renderApp(path, attendee);
 
     expect(await screen.findByText('No active survey')).toBeInTheDocument();
   });
@@ -26,26 +26,32 @@ describe('event survey page', () => {
   it('shows the empty state when the event is not public (404)', async () => {
     const notFound = () => ({ status: 404, body: { status: 404, detail: 'Event not found.' } });
     mockApi({ [`GET /api/events/${event.id}`]: notFound, [apiPath]: notFound });
-    renderApp(path);
+    renderApp(path, attendee);
 
     expect(await screen.findByText('No active survey')).toBeInTheDocument();
   });
 
   it('shows an error with Retry, not the empty state, when the server fails', async () => {
     mockApi({ ...eventRoute, [apiPath]: () => ({ status: 500, body: { status: 500, detail: 'Database is down.' } }) });
-    renderApp(path);
+    renderApp(path, attendee);
 
     expect(await screen.findByText('Database is down.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
     expect(screen.queryByText('No active survey')).not.toBeInTheDocument();
   });
 
-  it('disables submit for a signed-in organizer and says why', async () => {
-    mockApi({ ...eventRoute, [apiPath]: () => ({ body: survey }) });
-    renderApp(path, organizer);
+  it('signedOutVisitorIsAskedToSignInBeforeSurvey (WEB7)', async () => {
+    const router = renderApp(path);
 
-    expect(await screen.findByText('Sign in as an attendee to submit feedback.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Submit feedback' })).toBeDisabled();
+    expect(await screen.findByRole('button', { name: 'Sign in' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/login');
+    expect(router.state.location.state).toEqual({ from: path });
+  });
+
+  it('sends a signed-in organizer to Forbidden instead of the survey', async () => {
+    const router = renderApp(path, organizer);
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/forbidden'));
   });
 
   it('keeps submit enabled for an attendee', async () => {

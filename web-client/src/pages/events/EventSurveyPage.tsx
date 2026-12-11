@@ -1,9 +1,8 @@
 import { useState, type FormEvent } from 'react';
-import { generatePath, Link, useNavigate, useParams } from 'react-router';
+import { generatePath, Link, useParams } from 'react-router';
 import { AlertCircle, CheckCircle2, MessageSquareText } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, ApiError, errorMessage, publicApi } from '@/lib/api';
-import { useAuth } from '@/lib/auth';
 import type { SurveyAnswerRequest } from '@/lib/types';
 import { Container, PageHeader, PageLoading } from '@/components/layout/Page';
 import { QuestionField } from '@/pages/events/QuestionField';
@@ -16,8 +15,6 @@ import { PATHS } from '@/paths';
 
 export function EventSurveyPage() {
   const { eventId = '' } = useParams();
-  const navigate = useNavigate();
-  const { isAuthenticated, isAttendee } = useAuth();
 
   const byEvent = { params: { path: { eventId } } };
   const surveyLoad = publicApi.useQuery('get', '/api/events/{eventId}/surveys/active', byEvent);
@@ -115,11 +112,6 @@ export function EventSurveyPage() {
   const submit = async (e: FormEvent) => {
     e.preventDefault();
 
-    if (!isAuthenticated) {
-      void navigate(PATHS.login, { state: { from: generatePath(PATHS.eventSurvey, { eventId }) } });
-      return;
-    }
-
     const errs: Record<string, string> = {};
 
     for (const q of questions) {
@@ -187,12 +179,9 @@ export function EventSurveyPage() {
           </CardContent>
         </Card>
         <div className="mt-5 flex justify-end">
-          {isAuthenticated && !isAttendee ? (
-            <p className="mr-4 self-center text-sm text-muted-foreground">Sign in as an attendee to submit feedback.</p>
-          ) : null}
-          <Button type="submit" size="lg" disabled={submitting || (isAuthenticated && !isAttendee)}>
+          <Button type="submit" size="lg" disabled={submitting}>
             {submitting ? <Spinner data-icon="inline-start" aria-hidden /> : null}
-            {isAuthenticated ? 'Submit feedback' : 'Sign in to submit'}
+            Submit feedback
           </Button>
         </div>
       </form>

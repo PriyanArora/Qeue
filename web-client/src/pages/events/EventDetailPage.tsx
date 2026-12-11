@@ -172,9 +172,6 @@ export function EventDetailPage() {
           </Card>
 
           <div className="mt-4 flex flex-col items-center gap-2">
-            <Link to={generatePath(PATHS.eventSurvey, { eventId })} className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
-              Took part already? Leave feedback
-            </Link>
             <p className="font-mono text-xs text-muted-foreground">Updated {formatDateTime(event.updatedAt)}</p>
           </div>
         </div>

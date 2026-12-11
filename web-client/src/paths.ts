@@ -38,7 +38,7 @@ export const ROLE_HOME: Record<Role, string> = {
 
 /** The paths only one role may open, each guarding every path below it too. */
 export const GUARDED_PATHS = {
-  ATTENDEE: [PATHS.eventRegister, PATHS.myRegistrations],
+  ATTENDEE: [PATHS.eventRegister, PATHS.eventSurvey, PATHS.myRegistrations],
   ORGANIZER: [PATHS.organizer],
 } as const satisfies Record<Role, readonly string[]>;
 

@@ -7,7 +7,7 @@ import { api, ApiError, errorMessage, publicApi } from '@/lib/api';
 import { formatDate, formatTime } from '@/lib/datetime';
 import { eventPermissions } from '@/lib/eventPermissions';
 import { invalidateEventSeats } from '@/lib/query';
-import type { RegistrationAnswerRequest } from '@/lib/types';
+import type { Registration, RegistrationAnswerRequest } from '@/lib/types';
 import { Container, PageHeader, PageLoading } from '@/components/layout/Page';
 import { QuestionField } from '@/pages/events/QuestionField';
 import { Alert, AlertAction, AlertTitle } from '@/components/ui/alert';
@@ -76,7 +76,7 @@ export function EventRegisterPage() {
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
-  const [done, setDone] = useState(false);
+  const [result, setResult] = useState<Registration | null>(null);
   // One key per form mount, so a retried submit replays the same registration.
   const [registrationKey] = useState(idempotencyKey);
 
@@ -129,7 +129,34 @@ export function EventRegisterPage() {
     );
   }
 
-  if (done) {
+  if (result?.status === 'CANCELLED') {
+    return (
+      <Container size="md">
+        <Empty className="border">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <AlertCircle />
+            </EmptyMedia>
+            <EmptyTitle>This registration was cancelled</EmptyTitle>
+            <EmptyDescription>
+              This form already registered you for {event.title}, and that registration has been cancelled since.
+            </EmptyDescription>
+          </EmptyHeader>
+          <EmptyContent>
+            <Link to={PATHS.myRegistrations} className={buttonVariants()}>
+              <Ticket />
+              View my tickets
+            </Link>
+            <Link to={eventPath} className={buttonVariants({ variant: 'ghost' })}>
+              Back to event
+            </Link>
+          </EmptyContent>
+        </Empty>
+      </Container>
+    );
+  }
+
+  if (result) {
     return (
       <Container size="md">
         <Empty className="border">
@@ -188,11 +215,11 @@ export function EventRegisterPage() {
           const answerText = (answers[q.id] ?? '').trim();
           return answerText ? [{ questionId: q.id, answerText }] : [];
         });
-      await register.mutateAsync({
+      const registration = await register.mutateAsync({
         params: { path: { eventId } },
         body: { idempotencyKey: registrationKey, registrationTypeId: typeId || null, answers: answerList },
       });
-      setDone(true);
+      setResult(registration);
     } catch (err) {
       toast.error(errorMessage(err, 'Could not complete registration.'));
 

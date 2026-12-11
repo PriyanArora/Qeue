@@ -206,12 +206,12 @@ function RegSection({
                     Ticket
                   </Button>
                 ) : null}
-                {past ? (
+                {past && !cancelled ? (
                   <Link to={generatePath(PATHS.eventSurvey, { eventId: r.eventId })} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
                     <MessageSquareTextIcon />
                     Survey
                   </Link>
-                ) : !cancelled ? (
+                ) : !past && !cancelled ? (
                   <Button size="sm" variant="destructive" onClick={() => onCancel(r)}>
                     <BanIcon data-icon="inline-start" />
                     Cancel

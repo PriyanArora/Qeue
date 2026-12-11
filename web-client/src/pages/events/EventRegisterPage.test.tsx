@@ -131,6 +131,24 @@ describe('event registration', () => {
     expect(screen.getByRole('button', { name: 'Confirm registration' })).toBeInTheDocument();
   });
 
+  it('replayedCancelledRegistrationShowsCancelled (CAP9)', async () => {
+    mockApi({
+      [`GET /api/events/${event.id}`]: () => ({ body: event }),
+      [`GET /api/events/${event.id}/registration-types`]: () => ({ body: [generalType] }),
+      [`GET /api/events/${event.id}/registration-questions`]: () => ({ body: [] }),
+      [`POST /api/events/${event.id}/registrations`]: () => ({ status: 201, body: { registrationId: 'r1', status: 'CANCELLED' } }),
+    });
+    const user = userEvent.setup();
+    renderApp(`/events/${event.id}/register`, attendee);
+
+    await user.click(await screen.findByRole('radio'));
+    await user.click(screen.getByRole('button', { name: 'Confirm registration' }));
+
+    expect(await screen.findByText('This registration was cancelled')).toBeInTheDocument();
+    expect(screen.queryByText("You're registered!")).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'View my tickets' })).toHaveAttribute('href', '/my/registrations');
+  });
+
   it('shows one success message after registering', async () => {
     mockApi({
       [`GET /api/events/${event.id}`]: () => ({ body: event }),
