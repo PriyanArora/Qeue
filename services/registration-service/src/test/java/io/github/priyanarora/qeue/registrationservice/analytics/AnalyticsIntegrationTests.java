@@ -54,4 +54,31 @@ class AnalyticsIntegrationTests extends RegistrationIntegrationTest {
                 .hasPathSatisfying("$.checkIns", value -> assertThat(value).isEqualTo(1))
                 .hasPathSatisfying("$.noShows", value -> assertThat(value).isEqualTo(0));
     }
+
+    @Test
+    void noShowsCountOnlyConfirmedRegistrations_CAP24() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        UUID organizerId = UUID.randomUUID();
+        UUID leaverId = UUID.randomUUID();
+        inventoryRepository.saveAndFlush(inventory(eventId, organizerId, 3, 0, EventStatus.PUBLISHED));
+        registerAndReadId(eventId, UUID.randomUUID(), "absent@example.com", "absent");
+        UUID leaverRegistrationId = registerAndReadId(eventId, leaverId, "leaver@example.com", "leaver");
+        String ticketCode = readTicketCode(leaverRegistrationId, leaverId, "leaver@example.com");
+        assertThat(mvc.perform(post("/api/organizer/events/{eventId}/check-in", eventId)
+                        .headers(organizerHeaders(organizerId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("ticketCode", ticketCode)))))
+                .hasStatusOk();
+        assertThat(mvc.perform(post("/api/registrations/{registrationId}/cancel", leaverRegistrationId)
+                        .headers(attendeeHeaders(leaverId, "leaver@example.com"))))
+                .hasStatusOk();
+
+        assertThat(mvc.perform(get("/api/organizer/events/{eventId}/analytics", eventId)
+                        .headers(organizerHeaders(organizerId))))
+                .hasStatusOk()
+                .bodyJson()
+                .hasPathSatisfying("$.confirmedRegistrations", value -> assertThat(value).isEqualTo(1))
+                .hasPathSatisfying("$.checkIns", value -> assertThat(value).isEqualTo(0))
+                .hasPathSatisfying("$.noShows", value -> assertThat(value).isEqualTo(1));
+    }
 }

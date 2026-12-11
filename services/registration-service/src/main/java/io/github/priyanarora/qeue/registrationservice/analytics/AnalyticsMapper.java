@@ -15,9 +15,9 @@ final class AnalyticsMapper {
                 inventory.getCapacity(),
                 confirmed,
                 cancelled,
-                Math.max(0, inventory.getCapacity() - confirmed),
+                inventory.getCapacity() - confirmed,
                 checkIns,
-                Math.max(0, confirmed - checkIns),
+                confirmed - checkIns,
                 byType.stream().map(AnalyticsMapper::toBreakdown).toList()
         );
     }
