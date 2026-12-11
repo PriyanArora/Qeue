@@ -47,6 +47,7 @@ paths:
   /api/events/{eventId}/registration-questions:
     get:
       operationId: listPublicRegistrationQuestions
+      description: Active registration questions only.
       security: []
       parameters:
         - $ref: "common.yaml#/components/parameters/EventId"
@@ -62,6 +63,7 @@ paths:
   /api/events/{eventId}/registration-types:
     get:
       operationId: listPublicRegistrationTypes
+      description: Active registration types only.
       security: []
       parameters:
         - $ref: "common.yaml#/components/parameters/EventId"
@@ -93,6 +95,7 @@ paths:
   /api/events/{eventId}/sessions:
     get:
       operationId: listPublicSessions
+      description: Published sessions only.
       security: []
       parameters:
         - $ref: "common.yaml#/components/parameters/EventId"
@@ -758,7 +761,7 @@ components:
           schema:
             $ref: "#/components/schemas/RegistrationQuestion"
     RegistrationQuestions:
-      description: Registration questions.
+      description: Registration questions, by sortOrder.
       content:
         application/json:
           schema:
@@ -772,7 +775,7 @@ components:
           schema:
             $ref: "#/components/schemas/RegistrationType"
     RegistrationTypes:
-      description: Registration types.
+      description: Registration types, by sortOrder.
       content:
         application/json:
           schema:
@@ -800,7 +803,7 @@ components:
           schema:
             $ref: "#/components/schemas/Session"
     Sessions:
-      description: Sessions.
+      description: Sessions, by startsAt.
       content:
         application/json:
           schema:
@@ -1193,6 +1196,7 @@ components:
           type: string
         questions:
           type: array
+          description: By sortOrder.
           items:
             $ref: "#/components/schemas/SurveyQuestion"
     SurveyQuestion:

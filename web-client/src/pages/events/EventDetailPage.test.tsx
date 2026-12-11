@@ -1,5 +1,5 @@
 import { act, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { EventDetail, RegistrationType } from '@/lib/types';
 import { attendee, event, renderApp } from '@/test/app';
 import { mockApi, type Routes } from '@/test/fetch';
@@ -85,7 +85,7 @@ describe('event page', () => {
 
     expect(await screen.findByRole('button', { name: 'Sold out' })).toBeDisabled();
     expect(screen.getByText('General').closest('[data-slot="item"]')).toHaveTextContent('Sold out');
-    expect(screen.queryByRole('button', { name: /Sign in to register/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Sign in to register/ })).not.toBeInTheDocument();
   });
 
   it('registeredAttendeeSeesAlreadyRegisteredBeforeTheForm (WEB11)', async () => {
@@ -99,7 +99,7 @@ describe('event page', () => {
 
     expect(await screen.findByText('Already registered')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'View your ticket' })).toHaveAttribute('href', '/my/registrations');
-    expect(screen.queryByRole('button', { name: /Register for this event/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Register for this event/ })).not.toBeInTheDocument();
   });
 
   it('missingAvailabilityKeepsRegisterButton (WEB11)', async () => {
@@ -112,6 +112,32 @@ describe('event page', () => {
 
     renderApp(`/events/${event.id}`, attendee);
 
-    expect(await screen.findByRole('button', { name: /Register for this event/ })).toBeEnabled();
+    expect(await screen.findByRole('link', { name: /Register for this event/ })).toHaveAttribute('href', `/events/${event.id}/register`);
+  });
+
+  it('organizerImagesSendNoReferrer (WEB9)', async () => {
+    const bannerUrl = 'https://images.example.com/banner.jpg';
+    const photoUrl = 'https://images.example.com/grace.jpg';
+    const speaker = { id: 'sp1', eventId: event.id, name: 'Grace Hopper', title: 'Admiral', organization: 'Navy', bio: '', photoUrl };
+    const created: HTMLImageElement[] = [];
+    const NativeImage = window.Image;
+    // Avatar preloads the photo through window.Image, so every preload is recorded.
+    vi.stubGlobal('Image', function RecordedImage() {
+      const image = new NativeImage();
+      created.push(image);
+      return image;
+    });
+    mockApi({
+      [`GET /api/events/${event.id}`]: () => ({ body: { ...event, bannerImageUrl: bannerUrl } }),
+      ...emptySetup(event.id),
+      [`GET /api/events/${event.id}/speakers`]: () => ({ body: [speaker] }),
+    });
+    renderApp(`/events/${event.id}`);
+
+    expect(await screen.findByText('Grace Hopper')).toBeInTheDocument();
+    const banner = document.querySelector(`img[src="${bannerUrl}"]`);
+    expect(banner).toHaveAttribute('referrerpolicy', 'no-referrer');
+    await vi.waitFor(() => expect(created.some((image) => image.src === photoUrl)).toBe(true));
+    expect(created.filter((image) => image.src === photoUrl).every((image) => image.referrerPolicy === 'no-referrer')).toBe(true);
   });
 });

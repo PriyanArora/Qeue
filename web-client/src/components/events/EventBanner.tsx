@@ -1,6 +1,6 @@
 import { cn } from 'cn';
 
-/** Event banner image, or a flat muted placeholder showing the title. */
+/** Event banner image, fetched without a referrer since organizers pick its host, or a flat muted placeholder showing the title. */
 export function EventBanner({
   event,
   className,
@@ -14,6 +14,7 @@ export function EventBanner({
         src={event.bannerImageUrl}
         alt=""
         loading="lazy"
+        referrerPolicy="no-referrer"
         className={cn('size-full object-cover', className)}
       />
     );

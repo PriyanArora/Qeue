@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import type { QueryKey } from '@tanstack/react-query';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -10,46 +11,48 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
 import { Spinner } from '@/components/ui/spinner';
+import { useSave } from '@/hooks/useSave';
 
-/** Yes/no confirmation for publish, cancel and remove actions that stays open until the request settles. */
-export function ConfirmDialog({
-  open,
+/** Yes/no confirmation that runs `action` on `target` as a save, stays open until it settles and closes only on success. */
+export function ConfirmDialog<T>({
+  target,
   onClose,
-  onConfirm,
+  action,
+  changes,
+  success,
+  fallback,
   title,
   message,
   confirmLabel,
   destructive = false,
 }: {
-  open: boolean;
+  target: T | null;
   onClose: () => void;
-  onConfirm: () => Promise<void>;
+  action: (target: T) => Promise<unknown>;
+  changes: QueryKey[];
+  success: string;
+  fallback: string;
   title: string;
-  message: string;
+  message: (target: T) => string;
   confirmLabel: string;
   destructive?: boolean;
 }) {
-  const [busy, setBusy] = useState(false);
-  // Keep the last open message so the exit animation doesn't show a cleared item.
-  const [shownMessage, setShownMessage] = useState(message);
+  const { busy, run } = useSave(action, changes, success, fallback);
+  // Keep the last target so the exit animation doesn't show a cleared item.
+  const [shown, setShown] = useState(target);
 
-  if (open && message !== shownMessage) {
-    setShownMessage(message);
+  if (target !== null && target !== shown) {
+    setShown(target);
   }
 
   const confirm = async () => {
-    setBusy(true);
-
-    try {
-      await onConfirm();
+    if (target !== null && (await run(target))) {
       onClose();
-    } finally {
-      setBusy(false);
     }
   };
 
   return (
-    <AlertDialog open={open} onOpenChange={(next) => {
+    <AlertDialog open={target !== null} onOpenChange={(next) => {
       if (!next && !busy) {
         onClose();
       }
@@ -57,7 +60,7 @@ export function ConfirmDialog({
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
-          <AlertDialogDescription>{shownMessage}</AlertDialogDescription>
+          <AlertDialogDescription>{shown === null ? null : message(shown)}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>

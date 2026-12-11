@@ -1,28 +1,21 @@
 import { Link } from 'react-router';
 import { Separator } from '@/components/ui/separator';
 import { Logo } from '@/components/layout/Logo';
-import { PATHS } from '@/paths';
+import { useAuth } from '@/lib/auth';
+import { navLinks, PATHS } from '@/paths';
 
-const COLUMNS: { title: string; links: [string, string][] }[] = [
-  {
-    title: 'Product',
-    links: [
-      ['Browse events', PATHS.events],
-      ['Create an event', PATHS.organizerNewEvent],
-      ['Organizer dashboard', PATHS.organizer],
-    ],
-  },
-  {
-    title: 'Account',
-    links: [
-      ['Sign in', PATHS.login],
-      ['Get started', PATHS.signup],
-      ['My tickets', PATHS.myRegistrations],
-    ],
-  },
+const SIGNED_OUT_LINKS = [
+  { label: 'Sign in', to: PATHS.login },
+  { label: 'Get started', to: PATHS.signup },
 ];
 
 export function SiteFooter() {
+  const { user } = useAuth();
+  const columns = [
+    { title: 'Explore', links: navLinks(user?.role ?? null) },
+    ...(user ? [] : [{ title: 'Account', links: SIGNED_OUT_LINKS }]),
+  ];
+
   return (
     <footer className="border-t">
       <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
@@ -35,11 +28,11 @@ export function SiteFooter() {
             </p>
           </div>
           <div className="grid grid-cols-2 gap-10">
-            {COLUMNS.map(({ title, links }) => (
+            {columns.map(({ title, links }) => (
               <div key={title}>
                 <h4 className="text-sm font-medium">{title}</h4>
                 <ul className="mt-3 flex flex-col gap-2">
-                  {links.map(([label, to]) => (
+                  {links.map(({ label, to }) => (
                     <li key={to}>
                       <Link to={to} className="text-sm text-muted-foreground hover:text-foreground">
                         {label}
@@ -52,10 +45,7 @@ export function SiteFooter() {
           </div>
         </div>
         <Separator className="my-8" />
-        <div className="flex flex-col items-center justify-between gap-2 text-xs text-muted-foreground sm:flex-row">
-          <p>© {new Date().getFullYear()} qeue</p>
-          <p>A learning portfolio project</p>
-        </div>
+        <p className="text-xs text-muted-foreground">© {new Date().getFullYear()} qeue</p>
       </div>
     </footer>
   );

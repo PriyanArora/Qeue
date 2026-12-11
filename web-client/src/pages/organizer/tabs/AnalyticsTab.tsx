@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { Progress, ProgressLabel, ProgressValue } from '@/components/ui/progress';
+import { StatCard } from '@/pages/organizer/StatCard';
 
 export function AnalyticsTab() {
   const { event } = useEventContext();
@@ -50,12 +51,7 @@ export function AnalyticsTab() {
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-3">
         {stats.map((s) => (
-          <Card key={s.label} size="sm">
-            <CardHeader>
-              <CardDescription>{s.label}</CardDescription>
-              <CardTitle className="tabular-nums">{s.value}</CardTitle>
-            </CardHeader>
-          </Card>
+          <StatCard key={s.label} label={s.label} value={s.value} />
         ))}
       </div>
 

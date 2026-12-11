@@ -29,6 +29,9 @@ const GUARDED_PAGES: Record<GuardedPath, NonIndexRouteObject> = {
   [PATHS.eventRegister]: {
     lazy: async () => ({ Component: (await import('@/pages/events/EventRegisterPage')).EventRegisterPage }),
   },
+  [PATHS.eventSurvey]: {
+    lazy: async () => ({ Component: (await import('@/pages/events/EventSurveyPage')).EventSurveyPage }),
+  },
   [PATHS.myRegistrations]: {
     lazy: async () => ({ Component: (await import('@/pages/attendee/MyRegistrationsPage')).MyRegistrationsPage }),
   },
@@ -65,10 +68,6 @@ export const routes: RouteObject[] = [
           {
             path: PATHS.event,
             lazy: async () => ({ Component: (await import('@/pages/events/EventDetailPage')).EventDetailPage }),
-          },
-          {
-            path: PATHS.eventSurvey,
-            lazy: async () => ({ Component: (await import('@/pages/events/EventSurveyPage')).EventSurveyPage }),
           },
           { path: PATHS.forbidden, Component: ForbiddenPage },
           ...ROLES.map((role) => ({

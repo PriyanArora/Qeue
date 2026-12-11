@@ -31,7 +31,16 @@ const rejected: [string, string, string][] = [
   ['a floating promise (WEB2)', '@typescript-eslint/no-floating-promises', 'export function start(): void {\n  Promise.resolve(1);\n}\n'],
   ['an image without alt text (WEB2)', 'jsx-a11y-x/alt-text', 'export function Logo() {\n  return <img src="/logo.svg" />;\n}\n'],
   ['a relative import (WEB1)', 'no-restricted-imports', "import { cn } from './cn';\n\nexport const join = cn;\n"],
+  ['an event status comparison outside eventPermissions (WEB7)', 'no-restricted-syntax', "import type { EventDetail } from '@/lib/types';\n\nexport function isDraft(event: EventDetail): boolean {\n  return event.status === 'DRAFT';\n}\n"],
+  ['an event status comparison through props (WEB7)', 'no-restricted-syntax', "import type { EventDetail } from '@/lib/types';\n\nexport function isLive(props: { event: EventDetail }): boolean {\n  return props.event.status !== 'CANCELLED';\n}\n"],
 ];
+
+const registrationStatusCheck = `import type { Registration } from '@/lib/types';
+
+export function isCancelled(registration: Registration): boolean {
+  return registration.status === 'CANCELLED';
+}
+`;
 
 describe('house style lint', () => {
   it.each(rejected)('lint rejects %s', async (_name, ruleId, code) => {
@@ -40,5 +49,9 @@ describe('house style lint', () => {
 
   it('lint accepts the house shape (WEB2)', async () => {
     expect(await ruleIdsFor(houseShape)).toEqual([]);
+  }, LINT_TIMEOUT_MS);
+
+  it('lint accepts a registration status comparison (WEB7)', async () => {
+    expect(await ruleIdsFor(registrationStatusCheck)).toEqual([]);
   }, LINT_TIMEOUT_MS);
 });

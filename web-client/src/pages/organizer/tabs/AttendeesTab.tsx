@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useEffectEvent, useMemo, useState } from 'react';
 import { Search, Download, Users, Eye } from 'lucide-react';
 import { toast } from 'sonner';
 import { useQuery } from '@tanstack/react-query';
@@ -9,12 +9,13 @@ import type {
   RegistrationListParams,
   RegistrationStatus,
 } from '@/lib/types';
-import { checkInMeta, registrationStatusMeta, countLabel } from '@/lib/labels';
+import { checkInMeta, isKeyOf, registrationStatusMeta, countLabel } from '@/lib/labels';
+import { useSearchFilters } from '@/hooks/useSearchFilters';
 import { formatDateTime } from '@/lib/datetime';
 import { useEventContext } from '@/pages/organizer/eventContext';
-import { PageLoading } from '@/components/layout/Page';
 import { LoadMoreButton } from '@/components/LoadMoreButton';
-import { Alert, AlertAction, AlertTitle } from '@/components/ui/alert';
+import { QueryState } from '@/components/QueryState';
+import { DetailRow } from '@/components/DetailRow';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -38,20 +39,31 @@ const STATUSES: { value: RegistrationStatus | null; label: string }[] = [
   ...REGISTRATION_STATUSES.map((value) => ({ value, label: registrationStatusMeta[value].label })),
 ];
 
+const ALL_VALUE = 'all';
 const SEARCH_DEBOUNCE_MS = 300;
+const DOWNLOAD_START_MS = 1_000;
 
 export function AttendeesTab() {
   const { event } = useEventContext();
 
-  const [status, setStatus] = useState<RegistrationStatus | null>(null);
-  const [typeId, setTypeId] = useState<string | null>(null);
-  const [query, setQuery] = useState('');
-  const [debouncedQuery, setDebouncedQuery] = useState('');
+  const [filters, setFilter] = useSearchFilters();
+  const statusParam = filters.get('status') ?? '';
+  const status = isKeyOf(registrationStatusMeta, statusParam) ? statusParam : null;
+  const typeId = filters.get('type');
+  const urlQuery = filters.get('q') ?? '';
+  // The search box keeps its own text and writes the URL once typing pauses.
+  const [query, setQuery] = useState(urlQuery);
   const [detail, setDetail] = useState<Registration | null>(null);
   const [exporting, setExporting] = useState(false);
 
+  const writeQuery = useEffectEvent((text: string) => {
+    if (text.trim() !== urlQuery) {
+      setFilter('q', text.trim() || null);
+    }
+  });
+
   useEffect(() => {
-    const timer = setTimeout(() => setDebouncedQuery(query.trim()), SEARCH_DEBOUNCE_MS);
+    const timer = setTimeout(() => writeQuery(query), SEARCH_DEBOUNCE_MS);
     return () => clearTimeout(timer);
   }, [query]);
 
@@ -59,7 +71,7 @@ export function AttendeesTab() {
   const params: RegistrationListParams = {
     status: status ?? undefined,
     registrationTypeId: typeId ?? undefined,
-    query: debouncedQuery || undefined,
+    query: urlQuery || undefined,
   };
 
   const queries = eventQueries(event.id);
@@ -69,7 +81,7 @@ export function AttendeesTab() {
   const attendeesQuery = api.useInfiniteQuery('get', '/api/organizer/events/{eventId}/registrations', {
     params: { path: { eventId: event.id }, query: params },
   }, PAGED_LIST);
-  const { data, isPending, error, refetch } = attendeesQuery;
+  const { data } = attendeesQuery;
 
   const typeItems = useMemo(
     () => [{ value: null, label: 'All types' }, ...(types ?? []).map((t) => ({ value: t.id, label: t.name }))],
@@ -97,7 +109,8 @@ export function AttendeesTab() {
       document.body.appendChild(a);
       a.click();
       a.remove();
-      URL.revokeObjectURL(url);
+      // Some browsers start the download after click returns, so the URL lives a little longer.
+      setTimeout(() => URL.revokeObjectURL(url), DOWNLOAD_START_MS);
       toast.success('CSV downloaded.');
     } catch (err) {
       toast.error(errorMessage(err, 'Could not export CSV.'));
@@ -137,47 +150,42 @@ export function AttendeesTab() {
           />
         </InputGroup>
         <div className="flex flex-wrap items-center gap-2">
-          <Select items={STATUSES} value={status} onValueChange={setStatus}>
+          <Select items={STATUSES} value={status} onValueChange={(v) => setFilter('status', v)}>
             <SelectTrigger aria-label="Filter by status">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               {STATUSES.map((s) => (
-                <SelectItem key={s.label} value={s.value}>{s.label}</SelectItem>
+                <SelectItem key={s.value ?? ALL_VALUE} value={s.value}>{s.label}</SelectItem>
               ))}
             </SelectContent>
           </Select>
-          <Select items={typeItems} value={typeId} onValueChange={setTypeId}>
+          <Select items={typeItems} value={typeId} onValueChange={(v) => setFilter('type', v)}>
             <SelectTrigger aria-label="Filter by registration type">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               {typeItems.map((t) => (
-                <SelectItem key={t.label} value={t.value}>{t.label}</SelectItem>
+                <SelectItem key={t.value ?? ALL_VALUE} value={t.value}>{t.label}</SelectItem>
               ))}
             </SelectContent>
           </Select>
         </div>
       </div>
 
-      {isPending ? (
-        <PageLoading />
-      ) : error ? (
-        <Alert variant="destructive">
-          <AlertTitle>{errorMessage(error, 'Something went wrong.')}</AlertTitle>
-          <AlertAction>
-            <Button size="xs" variant="outline" onClick={() => void refetch()}>Retry</Button>
-          </AlertAction>
-        </Alert>
-      ) : rows.length === 0 ? (
-        <Empty>
-          <EmptyHeader>
-            <EmptyMedia variant="icon"><Users /></EmptyMedia>
-            <EmptyTitle>No attendees found</EmptyTitle>
-            <EmptyDescription>No registrations match your current filters.</EmptyDescription>
-          </EmptyHeader>
-        </Empty>
-      ) : (
+      <QueryState
+        query={attendeesQuery}
+        isEmpty={rows.length === 0}
+        empty={
+          <Empty>
+            <EmptyHeader>
+              <EmptyMedia variant="icon"><Users /></EmptyMedia>
+              <EmptyTitle>No attendees found</EmptyTitle>
+              <EmptyDescription>No registrations match your current filters.</EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+        }
+      >
         <Card className="py-0">
           <Table>
             <TableHeader>
@@ -211,7 +219,7 @@ export function AttendeesTab() {
             </TableBody>
           </Table>
         </Card>
-      )}
+      </QueryState>
 
       <LoadMoreButton query={attendeesQuery} />
       {rows.length > 0 ? <p className="text-xs text-muted-foreground">{countLabel(total, 'registration')}</p> : null}
@@ -245,11 +253,11 @@ function RegistrationDetail({
         <SheetDescription>{registration.attendeeEmail}</SheetDescription>
       </SheetHeader>
       <div className="flex flex-col gap-4 px-4">
-        <dl className="grid grid-cols-2 gap-3">
-          <Info label="Name">{registration.attendeeDisplayNameSnapshot}</Info>
-          <Info label="Email">{registration.attendeeEmail}</Info>
-          <Info label="Type">{registration.registrationTypeNameSnapshot ?? '-'}</Info>
-          <Info label="Registered">{formatDateTime(registration.createdAt)}</Info>
+        <dl className="flex flex-col gap-3 text-sm">
+          <DetailRow label="Name">{registration.attendeeDisplayNameSnapshot}</DetailRow>
+          <DetailRow label="Email">{registration.attendeeEmail}</DetailRow>
+          <DetailRow label="Type">{registration.registrationTypeNameSnapshot ?? '-'}</DetailRow>
+          <DetailRow label="Registered">{formatDateTime(registration.createdAt)}</DetailRow>
         </dl>
         <div className="flex flex-wrap gap-2">
           <Badge variant={statusMeta.variant}>{statusMeta.label}</Badge>
@@ -276,14 +284,5 @@ function RegistrationDetail({
         ) : null}
       </div>
     </>
-  );
-}
-
-function Info({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div>
-      <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</dt>
-      <dd className="mt-0.5 break-words text-sm font-medium">{children}</dd>
-    </div>
   );
 }

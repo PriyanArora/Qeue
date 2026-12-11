@@ -1,12 +1,13 @@
-import type { ReactNode } from 'react';
-import { generatePath, Link, useNavigate, useParams } from 'react-router';
+import { generatePath, Link, useParams } from 'react-router';
 import { AlertCircle, ArrowRight, Building2, CheckCircle2, ClipboardList, Ticket } from 'lucide-react';
 import { api, errorMessage, publicApi } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { eventFormatLabel, eventStatusMeta } from '@/lib/labels';
-import { formatDate, formatDateTime, formatTime, hasStarted } from '@/lib/datetime';
+import { formatDate, formatDateTime, formatTime } from '@/lib/datetime';
+import { eventPermissions } from '@/lib/eventPermissions';
 import { Container, PageLoading } from '@/components/layout/Page';
 import { EventBanner } from '@/components/events/EventBanner';
+import { DetailRow } from '@/components/DetailRow';
 import { SpeakerCard } from '@/pages/events/SpeakerCard';
 import { AgendaList } from '@/pages/events/AgendaList';
 import { Alert, AlertAction, AlertTitle } from '@/components/ui/alert';
@@ -48,12 +49,12 @@ export function EventDetailPage() {
     );
   }
 
-  const cancelled = event.status === 'CANCELLED';
-  const registrationClosed = cancelled || hasStarted(event.startsAt);
+  const { cancelled, registrationOpen } = eventPermissions(event);
+  const registrationClosed = !registrationOpen;
   // Seats come from the server, and an unread figure never shows sold out
   const soldOut = availability?.availableSeats === 0;
   const seatsByType = new Map(availability?.registrationTypes.map((t) => [t.registrationTypeId, t.availableSeats]));
-  const activeTypes = (types ?? []).filter((t) => t.active).sort((a, b) => a.sortOrder - b.sortOrder);
+  const activeTypes = types ?? [];
   const publishedSpeakers = speakers ?? [];
   const publishedSessions = sessions ?? [];
 
@@ -66,7 +67,7 @@ export function EventDetailPage() {
       <div className="mt-6 flex flex-wrap items-center gap-2">
         <Badge variant="secondary">{event.category}</Badge>
         <Badge variant="outline">{eventFormatLabel[event.eventFormat]}</Badge>
-        {event.status !== 'PUBLISHED' ? (
+        {cancelled ? (
           <Badge variant={eventStatusMeta[event.status].variant}>{eventStatusMeta[event.status].label}</Badge>
         ) : null}
       </div>
@@ -124,22 +125,22 @@ export function EventDetailPage() {
             </CardHeader>
             <CardContent>
               <dl className="flex flex-col gap-3">
-                <MetaRow label="Date">{formatDate(event.startsAt, event.timezone)}</MetaRow>
-                <MetaRow label="Time">
+                <DetailRow label="Date">{formatDate(event.startsAt, event.timezone)}</DetailRow>
+                <DetailRow label="Time">
                   {formatTime(event.startsAt, event.timezone)} – {formatTime(event.endsAt, event.timezone)}
                   <span className="block font-mono text-xs text-muted-foreground">{event.timezone}</span>
-                </MetaRow>
+                </DetailRow>
                 {event.eventFormat === 'ONLINE' ? (
-                  <MetaRow label="Location">Online event</MetaRow>
+                  <DetailRow label="Location">Online event</DetailRow>
                 ) : (
-                  <MetaRow label="Venue">
+                  <DetailRow label="Venue">
                     {event.venueName}
                     <span className="block text-xs text-muted-foreground">
                       {event.venueAddress}, {event.venueCity}
                     </span>
-                  </MetaRow>
+                  </DetailRow>
                 )}
-                <MetaRow label="Capacity">{event.capacity} attendees</MetaRow>
+                <DetailRow label="Capacity">{event.capacity} attendees</DetailRow>
               </dl>
             </CardContent>
             {activeTypes.length > 0 ? (
@@ -171,9 +172,6 @@ export function EventDetailPage() {
           </Card>
 
           <div className="mt-4 flex flex-col items-center gap-2">
-            <Link to={generatePath(PATHS.eventSurvey, { eventId })} className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
-              Took part already? Leave feedback
-            </Link>
             <p className="font-mono text-xs text-muted-foreground">Updated {formatDateTime(event.updatedAt)}</p>
           </div>
         </div>
@@ -191,19 +189,11 @@ interface RegisterActionProps {
 /** The footer action: the first of already registered, closed, sold out, then sign in, register or the organizer note. */
 function RegisterAction({ eventId, registrationClosed, soldOut }: RegisterActionProps) {
   const { isAuthenticated, isAttendee } = useAuth();
-  const navigate = useNavigate();
   const byEvent = { params: { path: { eventId } } };
   const { data: mine } = api.useQuery('get', '/api/me/events/{eventId}/registration', byEvent, { enabled: isAttendee });
   const alreadyRegistered = Boolean(mine?.registrationId);
+  // A signed-out visitor is sent to sign in by the register route itself.
   const registerPath = generatePath(PATHS.eventRegister, { eventId });
-
-  const onRegister = () => {
-    if (isAuthenticated) {
-      void navigate(registerPath);
-    } else {
-      void navigate(PATHS.login, { state: { from: registerPath } });
-    }
-  };
 
   if (alreadyRegistered) {
     return (
@@ -230,10 +220,10 @@ function RegisterAction({ eventId, registrationClosed, soldOut }: RegisterAction
   if (!isAuthenticated) {
     return (
       <>
-        <Button size="lg" onClick={onRegister}>
+        <Link to={registerPath} className={buttonVariants({ size: 'lg' })}>
           Sign in to register
           <ArrowRight data-icon="inline-end" />
-        </Button>
+        </Link>
         <p className="text-center text-xs text-muted-foreground">
           New here?{' '}
           <Link to={PATHS.signup} className="underline underline-offset-4 hover:text-foreground">
@@ -254,18 +244,9 @@ function RegisterAction({ eventId, registrationClosed, soldOut }: RegisterAction
   }
 
   return (
-    <Button size="lg" onClick={onRegister}>
+    <Link to={registerPath} className={buttonVariants({ size: 'lg' })}>
       <Ticket data-icon="inline-start" />
       Register for this event
-    </Button>
-  );
-}
-
-function MetaRow({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex items-start justify-between gap-4">
-      <dt className="shrink-0 text-muted-foreground">{label}</dt>
-      <dd className="text-right">{children}</dd>
-    </div>
+    </Link>
   );
 }

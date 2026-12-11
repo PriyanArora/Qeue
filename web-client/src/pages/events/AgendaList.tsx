@@ -3,21 +3,9 @@ import type { Session } from '@/lib/types';
 import { formatDate, formatTime } from '@/lib/datetime';
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from '@/components/ui/item';
 
-/** Sessions grouped by day, sorted chronologically. */
+/** Sessions grouped by day, in the server's start-time order. */
 export function AgendaList({ sessions, timezone }: { sessions: Session[]; timezone?: string }) {
-  const sorted = sessions.slice().sort((a, b) => +new Date(a.startsAt) - +new Date(b.startsAt));
-  const days = new Map<string, Session[]>();
-
-  for (const s of sorted) {
-    const day = formatDate(s.startsAt, timezone);
-    const daySessions = days.get(day);
-
-    if (daySessions) {
-      daySessions.push(s);
-    } else {
-      days.set(day, [s]);
-    }
-  }
+  const days = Map.groupBy(sessions, (s) => formatDate(s.startsAt, timezone));
 
   return (
     <div className="flex flex-col gap-6">

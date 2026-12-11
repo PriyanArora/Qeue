@@ -8,11 +8,26 @@ import {
   type ReactNode,
 } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { client, getToken, publicClient, setToken, UNAUTHORIZED_EVENT } from '@/lib/api';
+import { client, getToken, publicClient, setToken, TOKEN_KEY, UNAUTHORIZED_EVENT } from '@/lib/api';
 import type { AuthResponse, LoginRequest, RegisterRequest, User } from '@/lib/types';
 
 function toUser({ userId, email, displayName, role }: AuthResponse): User {
   return { userId, email, displayName, role };
+}
+
+/** The user the stored token belongs to, or null when there is none or the server rejects it. */
+async function loadSession(signal: AbortSignal): Promise<User | null> {
+  if (!getToken()) {
+    return null;
+  }
+
+  try {
+    const { data } = await client.GET('/api/auth/me', { signal });
+    return data ?? null;
+  } catch {
+    // A 401 already cleared the token in api.ts.
+    return null;
+  }
 }
 
 interface AuthState {
@@ -36,25 +51,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const controller = new AbortController();
-
-    if (!getToken()) {
-      return;
-    }
-
-    client
-      .GET('/api/auth/me', { signal: controller.signal })
-      .then(({ data }) => setUser(data ?? null))
-      .catch(() => {
-        // Aborts come from unmounting, and a 401 already cleared the token in api.ts.
-        if (!controller.signal.aborted) {
-          setUser(null);
-        }
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) {
-          setLoading(false);
-        }
-      });
+    void loadSession(controller.signal).then((sessionUser) => {
+      // Aborts come from unmounting.
+      if (!controller.signal.aborted) {
+        setUser(sessionUser);
+        setLoading(false);
+      }
+    });
     return () => controller.abort();
   }, []);
 
@@ -66,6 +69,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     },
     [queryClient],
   );
+
+  // Another tab signing in, out or clearing storage changes the token this tab sends too.
+  useEffect(() => {
+    let controller = new AbortController();
+
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== TOKEN_KEY && e.key !== null) {
+        return;
+      }
+
+      controller.abort();
+      controller = new AbortController();
+      const { signal } = controller;
+      void loadSession(signal).then((sessionUser) => {
+        if (!signal.aborted) {
+          changeUser(sessionUser);
+        }
+      });
+    };
+
+    window.addEventListener('storage', onStorage);
+
+    return () => {
+      controller.abort();
+      window.removeEventListener('storage', onStorage);
+    };
+  }, [changeUser]);
 
   // api.ts fires this after clearing an expired/rejected token on a 401.
   useEffect(() => {

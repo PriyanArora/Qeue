@@ -1,18 +1,19 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { generatePath, Link, useParams } from 'react-router';
 import { AlertCircle, CheckCircle2, Ticket } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, ApiError, errorMessage, publicApi } from '@/lib/api';
-import { formatDate, formatTime, hasStarted } from '@/lib/datetime';
-import { invalidateEventSeats } from '@/lib/query';
-import type { RegistrationAnswerRequest } from '@/lib/types';
+import { formatDate, formatTime } from '@/lib/datetime';
+import { eventPermissions } from '@/lib/eventPermissions';
+import { eventSeatKeys } from '@/lib/query';
+import type { Registration, RegistrationAnswerRequest } from '@/lib/types';
 import { Container, PageHeader, PageLoading } from '@/components/layout/Page';
-import { QuestionField } from '@/pages/events/QuestionField';
+import { QuestionList, requiredAnswerErrors } from '@/pages/events/QuestionList';
+import { OutcomeScreen } from '@/pages/events/OutcomeScreen';
 import { Alert, AlertAction, AlertTitle } from '@/components/ui/alert';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
 import {
   Field,
   FieldContent,
@@ -48,10 +49,11 @@ export function EventRegisterPage() {
   const error = loads.find((l) => l.error)?.error ?? null;
   const register = api.useMutation('post', '/api/events/{eventId}/registrations', {
     onSuccess: () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: api.queryOptions('get', '/api/me/registrations').queryKey }),
-        invalidateEventSeats(queryClient, eventId),
-      ]),
+      Promise.all(
+        [api.queryOptions('get', '/api/me/registrations').queryKey, ...eventSeatKeys(eventId)].map((queryKey) =>
+          queryClient.invalidateQueries({ queryKey }),
+        ),
+      ),
   });
 
   const reload = () => {
@@ -62,20 +64,14 @@ export function EventRegisterPage() {
     }
   };
 
-  const activeTypes = useMemo(
-    () => (types ?? []).filter((t) => t.active).sort((a, b) => a.sortOrder - b.sortOrder),
-    [types],
-  );
-  const activeQuestions = useMemo(
-    () => (questions ?? []).filter((q) => q.active).sort((a, b) => a.sortOrder - b.sortOrder),
-    [questions],
-  );
+  const activeTypes = types ?? [];
+  const activeQuestions = questions ?? [];
 
   const [typeId, setTypeId] = useState('');
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
-  const [done, setDone] = useState(false);
+  const [result, setResult] = useState<Registration | null>(null);
   // One key per form mount, so a retried submit replays the same registration.
   const [registrationKey] = useState(idempotencyKey);
 
@@ -101,58 +97,28 @@ export function EventRegisterPage() {
 
   const eventPath = generatePath(PATHS.event, { eventId });
 
-  const cancelled = event.status === 'CANCELLED';
+  const { cancelled, registrationOpen } = eventPermissions(event);
 
-  if (cancelled || hasStarted(event.startsAt)) {
+  if (!registrationOpen) {
     return (
-      <Container size="md">
-        <Empty className="border">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <AlertCircle />
-            </EmptyMedia>
-            <EmptyTitle>Registration closed</EmptyTitle>
-            <EmptyDescription>
-              {cancelled
-                ? 'This event has been cancelled and is no longer accepting registrations.'
-                : 'This event has already started and is no longer accepting registrations.'}
-            </EmptyDescription>
-          </EmptyHeader>
-          <EmptyContent>
-            <Link to={eventPath} className={buttonVariants({ variant: 'outline' })}>
-              Back to event
-            </Link>
-          </EmptyContent>
-        </Empty>
-      </Container>
+      <OutcomeScreen
+        icon={AlertCircle}
+        title="Registration closed"
+        description={
+          cancelled
+            ? 'This event has been cancelled and is no longer accepting registrations.'
+            : 'This event has already started and is no longer accepting registrations.'
+        }
+      >
+        <Link to={eventPath} className={buttonVariants({ variant: 'outline' })}>
+          Back to event
+        </Link>
+      </OutcomeScreen>
     );
   }
 
-  if (done) {
-    return (
-      <Container size="md">
-        <Empty className="border">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <CheckCircle2 />
-            </EmptyMedia>
-            <EmptyTitle>You're registered!</EmptyTitle>
-            <EmptyDescription>
-              You're confirmed for {event.title}. Your ticket is in My registrations.
-            </EmptyDescription>
-          </EmptyHeader>
-          <EmptyContent>
-            <Link to={PATHS.myRegistrations} className={buttonVariants()}>
-              <Ticket />
-              View my tickets
-            </Link>
-            <Link to={eventPath} className={buttonVariants({ variant: 'ghost' })}>
-              Back to event
-            </Link>
-          </EmptyContent>
-        </Empty>
-      </Container>
-    );
+  if (result) {
+    return <RegistrationOutcome registration={result} eventTitle={event.title} eventPath={eventPath} />;
   }
 
   const validate = (): boolean => {
@@ -162,11 +128,7 @@ export function EventRegisterPage() {
       errs.type = 'Please choose a registration type.';
     }
 
-    for (const q of activeQuestions) {
-      if (q.required && !(answers[q.id] ?? '').trim()) {
-        errs[q.id] = 'This question is required.';
-      }
-    }
+    Object.assign(errs, requiredAnswerErrors(activeQuestions, answers));
 
     setFieldErrors(errs);
     return Object.keys(errs).length === 0;
@@ -187,11 +149,11 @@ export function EventRegisterPage() {
           const answerText = (answers[q.id] ?? '').trim();
           return answerText ? [{ questionId: q.id, answerText }] : [];
         });
-      await register.mutateAsync({
+      const registration = await register.mutateAsync({
         params: { path: { eventId } },
         body: { idempotencyKey: registrationKey, registrationTypeId: typeId || null, answers: answerList },
       });
-      setDone(true);
+      setResult(registration);
     } catch (err) {
       toast.error(errorMessage(err, 'Could not complete registration.'));
 
@@ -250,18 +212,13 @@ export function EventRegisterPage() {
               <CardTitle>A few questions</CardTitle>
             </CardHeader>
             <CardContent className="flex flex-col gap-5">
-              {activeQuestions.map((q) => (
-                <QuestionField
-                  key={q.id}
-                  id={`q-${q.id}`}
-                  label={q.questionText}
-                  type={q.questionType}
-                  required={q.required}
-                  value={answers[q.id] ?? ''}
-                  onChange={(v) => setAnswers((prev) => ({ ...prev, [q.id]: v }))}
-                  error={fieldErrors[q.id]}
-                />
-              ))}
+              <QuestionList
+                idPrefix="q"
+                questions={activeQuestions}
+                answers={answers}
+                onAnswersChange={setAnswers}
+                errors={fieldErrors}
+              />
             </CardContent>
           </Card>
         ) : null}
@@ -277,5 +234,37 @@ export function EventRegisterPage() {
         </div>
       </form>
     </Container>
+  );
+}
+
+/** The register result: confirmed, or a replayed key whose registration was cancelled since. */
+function RegistrationOutcome({
+  registration,
+  eventTitle,
+  eventPath,
+}: {
+  registration: Registration;
+  eventTitle: string;
+  eventPath: string;
+}) {
+  const replayCancelled = registration.status === 'CANCELLED';
+  return (
+    <OutcomeScreen
+      icon={replayCancelled ? AlertCircle : CheckCircle2}
+      title={replayCancelled ? 'This registration was cancelled' : "You're registered!"}
+      description={
+        replayCancelled
+          ? `This form already registered you for ${eventTitle}, and that registration has been cancelled since.`
+          : `You're confirmed for ${eventTitle}. Your ticket is in My registrations.`
+      }
+    >
+      <Link to={PATHS.myRegistrations} className={buttonVariants()}>
+        <Ticket />
+        View my tickets
+      </Link>
+      <Link to={eventPath} className={buttonVariants({ variant: 'ghost' })}>
+        Back to event
+      </Link>
+    </OutcomeScreen>
   );
 }

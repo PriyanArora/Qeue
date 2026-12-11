@@ -28,4 +28,27 @@ describe('site header', () => {
     expect(await within(screen.getByRole('banner')).findByRole('link', { name: 'Sign in' })).toBeInTheDocument();
     expect(localStorage.getItem(TOKEN_KEY)).toBeNull();
   });
+
+  it('attendeeSeesNoOrganizerLinks (WEB9)', async () => {
+    mockApi({ 'GET /api/events?page=0': () => ({ body: pageOf([]) }) });
+    const user = userEvent.setup();
+    renderApp('/events', attendee);
+
+    const header = await screen.findByRole('banner');
+    expect(await within(header).findByRole('link', { name: 'My tickets' })).toBeInTheDocument();
+    await user.click(within(header).getByRole('button', { name: 'Open menu' }));
+    expect(await screen.findByRole('dialog', { name: 'Menu' })).toBeInTheDocument();
+
+    expect(document.querySelectorAll('a[href^="/organizer"]')).toHaveLength(0);
+  });
+
+  it('signedInFooterOffersNoSignIn (WEB9)', async () => {
+    mockApi({ 'GET /api/events?page=0': () => ({ body: pageOf([]) }) });
+    renderApp('/events', attendee);
+
+    const footer = await screen.findByRole('contentinfo');
+    expect(await within(footer).findByRole('link', { name: 'My tickets' })).toBeInTheDocument();
+    expect(within(footer).queryByRole('link', { name: 'Sign in' })).not.toBeInTheDocument();
+    expect(within(footer).queryByRole('link', { name: 'Get started' })).not.toBeInTheDocument();
+  });
 });

@@ -38,11 +38,29 @@ export const ROLE_HOME: Record<Role, string> = {
 
 /** The paths only one role may open, each guarding every path below it too. */
 export const GUARDED_PATHS = {
-  ATTENDEE: [PATHS.eventRegister, PATHS.myRegistrations],
+  ATTENDEE: [PATHS.eventRegister, PATHS.eventSurvey, PATHS.myRegistrations],
   ORGANIZER: [PATHS.organizer],
 } as const satisfies Record<Role, readonly string[]>;
 
 export type GuardedPath = (typeof GUARDED_PATHS)[Role][number];
+
+interface NavItem {
+  label: string;
+  to: string;
+}
+
+const ROLE_NAV: Record<Role, NavItem[]> = {
+  ATTENDEE: [{ label: 'My tickets', to: PATHS.myRegistrations }],
+  ORGANIZER: [
+    { label: 'Organizer dashboard', to: PATHS.organizer },
+    { label: 'Create an event', to: PATHS.organizerNewEvent },
+  ],
+};
+
+/** The links the header, its mobile sheet and the footer show to `role`, or to a signed-out visitor. */
+export function navLinks(role: Role | null): NavItem[] {
+  return [{ label: 'Browse events', to: PATHS.events }, ...(role ? ROLE_NAV[role] : [])];
+}
 
 /** The organizer event tabs, each a child route of `PATHS.organizerEvent`, with `.` as the index tab. */
 export const EVENT_TABS = {

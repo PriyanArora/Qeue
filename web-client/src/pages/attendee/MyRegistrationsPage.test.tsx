@@ -65,9 +65,13 @@ describe('my registrations', () => {
   });
 
   it('cancels a registration with POST to its cancel route (CAP13)', async () => {
+    let current = registration;
     mockApi({
-      'GET /api/me/registrations?page=0': () => ({ body: pageOf([registration]) }),
-      'POST /api/registrations/r1/cancel': () => ({ body: { ...registration, status: 'CANCELLED' } }),
+      'GET /api/me/registrations?page=0': () => ({ body: pageOf([current]) }),
+      'POST /api/registrations/r1/cancel': () => {
+        current = { ...registration, status: 'CANCELLED' };
+        return { body: current };
+      },
     });
     const user = userEvent.setup();
     renderApp('/my/registrations', attendee);
@@ -77,5 +81,16 @@ describe('my registrations', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Cancel registration' }));
 
     expect(await screen.findByText('Cancelled')).toBeInTheDocument();
+  });
+
+  it('surveyLinkOnlyOnPastConfirmedRegistrations (WEB7)', async () => {
+    const pastConfirmed = { ...registration, registrationId: 'r2', eventId: 'e2', eventTitle: 'Past Meetup', startsAt: '2020-03-01T18:00:00Z' };
+    const pastCancelled = { ...pastConfirmed, registrationId: 'r3', eventId: 'e3', eventTitle: 'Dropped Meetup', status: 'CANCELLED' as const };
+    mockApi({ 'GET /api/me/registrations?page=0': () => ({ body: pageOf([registration, pastConfirmed, pastCancelled]) }) });
+    renderApp('/my/registrations', attendee);
+
+    const surveyLinks = await screen.findAllByRole('link', { name: 'Survey' });
+    expect(surveyLinks).toHaveLength(1);
+    expect(surveyLinks[0]).toHaveAttribute('href', '/events/e2/survey');
   });
 });

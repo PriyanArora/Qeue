@@ -1,6 +1,9 @@
-import type { ReactNode } from 'react';
-import { CheckIcon } from 'lucide-react';
+import type { FormEvent, ReactNode } from 'react';
+import { Link } from 'react-router';
+import { AlertCircleIcon, CheckIcon } from 'lucide-react';
 import { Logo } from '@/components/layout/Logo';
+import { Alert, AlertTitle } from '@/components/ui/alert';
+import { FieldGroup } from '@/components/ui/field';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 
 const PITCH = [
@@ -9,14 +12,22 @@ const PITCH = [
   'Measure turnout with live analytics and surveys',
 ];
 
-/** Two-pane auth layout: form card on the left, brand panel on the right. */
+/** Two-pane auth form: the card with its switch link, error and fields on the left, brand panel on the right. */
 export function AuthShell({
   title,
-  subtitle,
+  prompt,
+  switchTo,
+  switchLabel,
+  error,
+  onSubmit,
   children,
 }: {
   title: string;
-  subtitle: ReactNode;
+  prompt: string;
+  switchTo: string;
+  switchLabel: string;
+  error: string | null;
+  onSubmit: (e: FormEvent) => Promise<void>;
   children: ReactNode;
 }) {
   return (
@@ -30,9 +41,26 @@ export function AuthShell({
               <CardTitle>
                 <h1 className="text-2xl">{title}</h1>
               </CardTitle>
-              <CardDescription>{subtitle}</CardDescription>
+              <CardDescription>
+                {prompt}{' '}
+                <Link to={switchTo} className="underline underline-offset-4 hover:text-foreground">
+                  {switchLabel}
+                </Link>
+              </CardDescription>
             </CardHeader>
-            <CardContent>{children}</CardContent>
+            <CardContent>
+              <form onSubmit={(e) => void onSubmit(e)}>
+                <FieldGroup>
+                  {error ? (
+                    <Alert variant="destructive">
+                      <AlertCircleIcon />
+                      <AlertTitle>{error}</AlertTitle>
+                    </Alert>
+                  ) : null}
+                  {children}
+                </FieldGroup>
+              </form>
+            </CardContent>
           </Card>
         </div>
       </div>

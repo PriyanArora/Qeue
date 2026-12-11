@@ -1,6 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { generatePath, Link, NavLink, Outlet, useMatch, useParams } from 'react-router';
-import { toast } from 'sonner';
 import { AlertCircle, Ban, ExternalLink, Send } from 'lucide-react';
 import { Alert, AlertAction, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -9,12 +8,13 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useQuery } from '@tanstack/react-query';
 import { client, errorMessage } from '@/lib/api';
 import { eventQueries, organizerEvents } from '@/pages/organizer/eventQueries';
-import { useSave } from '@/pages/organizer/tabs/useSave';
 import { eventFormatLabel, eventStatusMeta } from '@/lib/labels';
 import { formatDate, formatTime } from '@/lib/datetime';
+import { eventPermissions } from '@/lib/eventPermissions';
 import { Container, Breadcrumbs, PageLoading } from '@/components/layout/Page';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { EVENT_TABS, PATHS } from '@/paths';
+import type { EventDetail } from '@/lib/types';
 
 const TABS = Object.values(EVENT_TABS);
 const TAB_PATTERN = `${PATHS.organizerEvent}/:tab`;
@@ -26,28 +26,8 @@ export function EventManageLayout() {
   const { data: event, isPending, error, refetch } = useQuery(eventQuery);
   const byEvent = { params: { path: { eventId } } };
   const changes = [eventQuery.queryKey, organizerEvents.queryKey];
-  const publish = useSave(
-    () => client.POST('/api/organizer/events/{eventId}/publish', byEvent),
-    changes,
-    'Event published. It’s now public.',
-    'Could not publish.',
-  );
-  const cancel = useSave(
-    () => client.POST('/api/organizer/events/{eventId}/cancel', byEvent),
-    changes,
-    'Event cancelled.',
-    'Could not cancel.',
-  );
-  const [publishOpen, setPublishOpen] = useState(false);
-  const [cancelOpen, setCancelOpen] = useState(false);
-
-  // A failed background refetch keeps the page on screen and only warns.
-  const loaded = event !== undefined;
-  useEffect(() => {
-    if (error && loaded) {
-      toast.error(errorMessage(error, 'Could not refresh this event.'));
-    }
-  }, [error, loaded]);
+  const [publishing, setPublishing] = useState<EventDetail | null>(null);
+  const [cancelling, setCancelling] = useState<EventDetail | null>(null);
 
   if (isPending) {
     return <PageLoading label="Loading event…" />;
@@ -71,6 +51,8 @@ export function EventManageLayout() {
   }
 
   const status = eventStatusMeta[event.status];
+  const permissions = eventPermissions(event);
+  const startPassedBeforePublish = permissions.canEditDetailsAndSetup && !permissions.canPublish;
 
   return (
     <>
@@ -93,20 +75,23 @@ export function EventManageLayout() {
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              {event.status === 'PUBLISHED' ? (
+              {permissions.canViewPublicPage ? (
                 <Link to={generatePath(PATHS.event, { eventId: event.id })} className={buttonVariants({ variant: 'outline' })}>
                   View public page
                   <ExternalLink />
                 </Link>
               ) : null}
-              {event.status === 'DRAFT' ? (
-                <Button onClick={() => setPublishOpen(true)}>
+              {startPassedBeforePublish ? (
+                <p className="text-sm text-muted-foreground">The start time has passed. Change the dates to publish.</p>
+              ) : null}
+              {permissions.canPublish ? (
+                <Button onClick={() => setPublishing(event)}>
                   <Send data-icon="inline-start" />
                   Publish
                 </Button>
               ) : null}
-              {event.status !== 'CANCELLED' ? (
-                <Button variant="destructive" onClick={() => setCancelOpen(true)}>
+              {permissions.canCancel ? (
+                <Button variant="destructive" onClick={() => setCancelling(event)}>
                   <Ban data-icon="inline-start" />
                   Cancel event
                 </Button>
@@ -137,23 +122,25 @@ export function EventManageLayout() {
       </Container>
 
       <ConfirmDialog
-        open={publishOpen}
-        onClose={() => setPublishOpen(false)}
-        onConfirm={async () => {
-          await publish.run();
-        }}
+        target={publishing}
+        onClose={() => setPublishing(null)}
+        action={() => client.POST('/api/organizer/events/{eventId}/publish', byEvent)}
+        changes={changes}
+        success="Event published. It’s now public."
+        fallback="Could not publish."
         title="Publish this event?"
-        message="Publishing makes the event public and opens registration. You can still edit details afterward."
+        message={() => 'Publishing makes the event public and opens registration. Details, registration types and questions lock once it is published.'}
         confirmLabel="Publish event"
       />
       <ConfirmDialog
-        open={cancelOpen}
-        onClose={() => setCancelOpen(false)}
-        onConfirm={async () => {
-          await cancel.run();
-        }}
+        target={cancelling}
+        onClose={() => setCancelling(null)}
+        action={() => client.POST('/api/organizer/events/{eventId}/cancel', byEvent)}
+        changes={changes}
+        success="Event cancelled."
+        fallback="Could not cancel."
         title="Cancel this event?"
-        message="Cancelling closes registration and marks the event as cancelled for everyone. This cannot be undone."
+        message={() => 'Cancelling closes registration and marks the event as cancelled for everyone. This cannot be undone.'}
         confirmLabel="Cancel event"
         destructive
       />

@@ -3,51 +3,33 @@ import { toast } from 'sonner';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { FormDialog } from '@/pages/organizer/tabs/FormDialog';
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@/components/ui/item';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
-import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
 import { useQuery } from '@tanstack/react-query';
 import { client } from '@/lib/api';
 import { eventQueries } from '@/pages/organizer/eventQueries';
-import { useSave } from '@/pages/organizer/tabs/useSave';
+import { useSave } from '@/hooks/useSave';
 import type { RegistrationQuestion, RegistrationQuestionRequest } from '@/lib/types';
 import { QUESTION_TYPES, isKeyOf, questionTypeLabel } from '@/lib/labels';
 import { parseWholeNumber } from '@/pages/organizer/tabs/numberField';
 import { useEventContext } from '@/pages/organizer/eventContext';
+import { eventPermissions } from '@/lib/eventPermissions';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { ResourceSection } from '@/pages/organizer/tabs/ResourceSection';
 
 export function QuestionsSection() {
   const { event } = useEventContext();
-  const { data, isPending, error, refetch } = useQuery(eventQueries(event.id).questions);
-  // Setup locks once the event is published, the API then answers 409.
-  const editable = event.status === 'DRAFT';
-  const [editing, setEditing] = useState<RegistrationQuestion | null>(null);
-  const [creating, setCreating] = useState(false);
+  const listQuery = useQuery(eventQueries(event.id).questions);
+  const { data } = listQuery;
+  const editable = eventPermissions(event).canEditDetailsAndSetup;
+  const [editing, setEditing] = useState<RegistrationQuestion | 'new' | null>(null);
   const [removing, setRemoving] = useState<RegistrationQuestion | null>(null);
 
-  const list = (data ?? []).slice().sort((a, b) => a.sortOrder - b.sortOrder);
-
-  const removal = useSave(
-    ({ id: questionId, questionText, questionType, required, sortOrder }: RegistrationQuestion) =>
-      client.PUT('/api/organizer/events/{eventId}/registration-questions/{questionId}', {
-        params: { path: { eventId: event.id, questionId } },
-        body: { questionText, questionType, required, sortOrder, active: false },
-      }),
-    [eventQueries(event.id).questions.queryKey],
-    'Question removed.',
-    'Could not remove question.',
-  );
-
-  const remove = async () => {
-    if (removing) {
-      await removal.run(removing);
-    }
-  };
+  const list = data ?? [];
 
   return (
     <ResourceSection
@@ -55,21 +37,19 @@ export function QuestionsSection() {
       description="Collect extra info from attendees during registration."
       action={
         editable ? (
-          <Button size="sm" onClick={() => setCreating(true)}>
+          <Button size="sm" onClick={() => setEditing('new')}>
             <Plus data-icon="inline-start" />
             Add question
           </Button>
         ) : null
       }
-      loading={isPending}
-      error={error}
-      onRetry={() => void refetch()}
+      query={listQuery}
       isEmpty={list.length === 0}
       emptyTitle="No questions yet"
       emptyDescription="Add questions to gather dietary needs, t-shirt sizes, or anything else."
       emptyAction={
         editable ? (
-          <Button size="sm" onClick={() => setCreating(true)}>
+          <Button size="sm" onClick={() => setEditing('new')}>
             Add your first question
           </Button>
         ) : null
@@ -100,23 +80,27 @@ export function QuestionsSection() {
         ))}
       </ItemGroup>
 
-      {creating || editing ? (
+      {editing ? (
         <QuestionDialog
           eventId={event.id}
-          existing={editing}
+          existing={editing === 'new' ? null : editing}
           nextSort={list.length}
-          onClose={() => {
-            setCreating(false);
-            setEditing(null);
-          }}
+          onClose={() => setEditing(null)}
         />
       ) : null}
       <ConfirmDialog
-        open={!!removing}
+        target={removing}
         onClose={() => setRemoving(null)}
-        onConfirm={remove}
+        action={({ id: questionId, questionText, questionType, required, sortOrder }) =>
+          client.PUT('/api/organizer/events/{eventId}/registration-questions/{questionId}', {
+            params: { path: { eventId: event.id, questionId } },
+            body: { questionText, questionType, required, sortOrder, active: false },
+          })}
+        changes={[eventQueries(event.id).questions.queryKey]}
+        success="Question removed."
+        fallback="Could not remove question."
         title="Remove question?"
-        message="This question will be deactivated and hidden from new registrations."
+        message={() => 'This question will be deactivated and hidden from new registrations.'}
         confirmLabel="Remove question"
         destructive
       />
@@ -172,73 +156,61 @@ function QuestionDialog({
   };
 
   return (
-    <Dialog open onOpenChange={(open) => {
-      if (!open) {
-        onClose();
-      }
-    }}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{existing ? 'Edit question' : 'New question'}</DialogTitle>
-        </DialogHeader>
-        <FieldGroup>
+    <FormDialog
+      title={existing ? 'Edit question' : 'New question'}
+      submitLabel={existing ? 'Save' : 'Add question'}
+      busy={busy}
+      onSave={() => void save()}
+      onClose={onClose}
+    >
+      <FieldGroup>
+        <Field>
+          <FieldLabel htmlFor="question-text">Question</FieldLabel>
+          <Input
+            id="question-text"
+            value={form.questionText}
+            onChange={(e) => setForm({ ...form, questionText: e.target.value })}
+            placeholder="Any dietary restrictions?"
+            required
+          />
+        </Field>
+        <div className="grid grid-cols-2 gap-4">
           <Field>
-            <FieldLabel htmlFor="question-text">Question</FieldLabel>
+            <FieldLabel htmlFor="question-type">Answer type</FieldLabel>
+            <NativeSelect
+              id="question-type"
+              value={form.questionType}
+              onChange={(e) => isKeyOf(questionTypeLabel, e.target.value) && setForm({ ...form, questionType: e.target.value })}
+            >
+              {QUESTION_TYPES.map((t) => (
+                <NativeSelectOption key={t} value={t}>
+                  {questionTypeLabel[t]}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="question-sort">Sort order</FieldLabel>
             <Input
-              id="question-text"
-              value={form.questionText}
-              onChange={(e) => setForm({ ...form, questionText: e.target.value })}
-              placeholder="Any dietary restrictions?"
-              required
+              id="question-sort"
+              type="number"
+              min={0}
+              value={form.sortOrder}
+              onChange={(e) => setForm({ ...form, sortOrder: e.target.value })}
             />
           </Field>
-          <div className="grid grid-cols-2 gap-4">
-            <Field>
-              <FieldLabel htmlFor="question-type">Answer type</FieldLabel>
-              <NativeSelect
-                id="question-type"
-                value={form.questionType}
-                onChange={(e) => isKeyOf(questionTypeLabel, e.target.value) && setForm({ ...form, questionType: e.target.value })}
-              >
-                {QUESTION_TYPES.map((t) => (
-                  <NativeSelectOption key={t} value={t}>
-                    {questionTypeLabel[t]}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="question-sort">Sort order</FieldLabel>
-              <Input
-                id="question-sort"
-                type="number"
-                min={0}
-                value={form.sortOrder}
-                onChange={(e) => setForm({ ...form, sortOrder: e.target.value })}
-              />
-            </Field>
-          </div>
-          <div className="flex flex-wrap gap-6">
-            <Field orientation="horizontal" className="w-auto">
-              <Switch id="question-required" checked={form.required} onCheckedChange={(required) => setForm({ ...form, required })} />
-              <FieldLabel htmlFor="question-required">Required</FieldLabel>
-            </Field>
-            <Field orientation="horizontal" className="w-auto">
-              <Switch id="question-active" checked={form.active} onCheckedChange={(active) => setForm({ ...form, active })} />
-              <FieldLabel htmlFor="question-active">Active</FieldLabel>
-            </Field>
-          </div>
-        </FieldGroup>
-        <DialogFooter>
-          <Button variant="ghost" onClick={onClose} disabled={busy}>
-            Cancel
-          </Button>
-          <Button onClick={() => void save()} disabled={busy}>
-            {busy ? <Spinner data-icon="inline-start" aria-hidden /> : null}
-            {existing ? 'Save' : 'Add question'}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </div>
+        <div className="flex flex-wrap gap-6">
+          <Field orientation="horizontal" className="w-auto">
+            <Switch id="question-required" checked={form.required} onCheckedChange={(required) => setForm({ ...form, required })} />
+            <FieldLabel htmlFor="question-required">Required</FieldLabel>
+          </Field>
+          <Field orientation="horizontal" className="w-auto">
+            <Switch id="question-active" checked={form.active} onCheckedChange={(active) => setForm({ ...form, active })} />
+            <FieldLabel htmlFor="question-active">Active</FieldLabel>
+          </Field>
+        </div>
+      </FieldGroup>
+    </FormDialog>
   );
 }

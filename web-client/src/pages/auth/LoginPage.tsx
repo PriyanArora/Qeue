@@ -1,10 +1,9 @@
 import { useState, type FormEvent } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router';
-import { AlertCircleIcon } from 'lucide-react';
+import { useLocation, useNavigate } from 'react-router';
 import { AuthShell } from '@/pages/auth/AuthShell';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
-import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
+import { Field, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { useAuth } from '@/lib/auth';
@@ -46,57 +45,43 @@ export function LoginPage() {
   return (
     <AuthShell
       title="Welcome back"
-      subtitle={
-        <>
-          New to qeue?{' '}
-          <Link to={PATHS.signup} className="underline underline-offset-4 hover:text-foreground">
-            Create an account
-          </Link>
-        </>
-      }
+      prompt="New to qeue?"
+      switchTo={PATHS.signup}
+      switchLabel="Create an account"
+      error={error}
+      onSubmit={submit}
     >
       <title>Sign in | qeue</title>
-      <form onSubmit={(e) => void submit(e)}>
-        <FieldGroup>
-          {error ? (
-            <Alert variant="destructive">
-              <AlertCircleIcon />
-              <AlertTitle>{error}</AlertTitle>
-            </Alert>
-          ) : null}
-          <Field>
-            <FieldLabel htmlFor="email">Email</FieldLabel>
-            <Input
-              id="email"
-              type="email"
-              autoComplete="email"
-              placeholder="you@example.com"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-            />
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="password">Password</FieldLabel>
-            <Input
-              id="password"
-              type="password"
-              autoComplete="current-password"
-              placeholder="••••••••"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-            />
-          </Field>
-          <Button type="submit" size="lg" className="w-full" disabled={loading}>
-            {loading ? <Spinner data-icon="inline-start" aria-hidden /> : null}
-            Sign in
-          </Button>
-        </FieldGroup>
-      </form>
-
+      <Field>
+        <FieldLabel htmlFor="email">Email</FieldLabel>
+        <Input
+          id="email"
+          type="email"
+          autoComplete="email"
+          placeholder="you@example.com"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          required
+        />
+      </Field>
+      <Field>
+        <FieldLabel htmlFor="password">Password</FieldLabel>
+        <Input
+          id="password"
+          type="password"
+          autoComplete="current-password"
+          placeholder="••••••••"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          required
+        />
+      </Field>
+      <Button type="submit" size="lg" className="w-full" disabled={loading}>
+        {loading ? <Spinner data-icon="inline-start" aria-hidden /> : null}
+        Sign in
+      </Button>
       {import.meta.env.DEV ? (
-        <Alert className="mt-6">
+        <Alert>
           <AlertTitle>Local demo accounts</AlertTitle>
           <AlertDescription className="font-mono text-xs">
             Organizer: organizer@qeue.local

@@ -1,0 +1,45 @@
+import { screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+import { event, organizer, renderApp } from '@/test/app';
+import { mockApi } from '@/test/fetch';
+
+const cancelledEvent = { ...event, status: 'CANCELLED' as const };
+const speaker = { id: 'sp1', eventId: event.id, name: 'Grace Hopper', title: 'Admiral', organization: 'Navy', bio: '' };
+const session = {
+  id: 's1',
+  eventId: event.id,
+  title: 'Opening talk',
+  description: '',
+  startsAt: '2099-06-20T13:00:00Z',
+  endsAt: '2099-06-20T14:00:00Z',
+  roomName: 'Hall A',
+  capacity: 50,
+  status: 'PUBLISHED' as const,
+  speakers: [],
+};
+const survey = { id: 'sv1', eventId: event.id, title: 'Feedback', questions: [] };
+
+describe('cancelled event agenda and surveys', () => {
+  it('cancelledEventHidesAgendaAndSurveyWrites (WEB7)', async () => {
+    const base = `/api/organizer/events/${event.id}`;
+    mockApi({
+      [`GET ${base}`]: () => ({ body: cancelledEvent }),
+      [`GET ${base}/speakers`]: () => ({ body: [speaker] }),
+      [`GET ${base}/sessions`]: () => ({ body: [session] }),
+      [`GET ${base}/surveys`]: () => ({ body: [survey] }),
+    });
+    const user = userEvent.setup();
+    renderApp(`/organizer/events/${event.id}/agenda`, organizer);
+
+    expect(await screen.findByText('Grace Hopper')).toBeInTheDocument();
+    expect(await screen.findByText('Opening talk')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Add speaker|Add session/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^(Edit|Remove) / })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('tab', { name: /Surveys/ }));
+
+    expect(await screen.findByRole('button', { name: 'View submissions' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Create/ })).not.toBeInTheDocument();
+  });
+});
