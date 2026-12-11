@@ -94,4 +94,20 @@ describe('organizer event details', () => {
     expect(await screen.findByText('The start time has passed. Change the dates to publish.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Publish' })).not.toBeInTheDocument();
   });
+
+  it('timezonePickerSendsTheChosenZone (EVT2)', async () => {
+    const save = vi.fn(() => ({ body: draftEvent }));
+    mockEdit(save);
+    const user = userEvent.setup();
+    renderApp(detailsPath, organizer);
+
+    const timezone = await screen.findByRole('combobox', { name: 'Timezone' });
+    await user.clear(timezone);
+    await user.type(timezone, 'Tokyo');
+    await user.click(await screen.findByRole('option', { name: 'Asia/Tokyo' }));
+    await user.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    await vi.waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ timezone: 'Asia/Tokyo' }));
+  });
 });

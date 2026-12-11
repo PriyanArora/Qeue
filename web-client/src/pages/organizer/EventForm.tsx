@@ -1,31 +1,23 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { toast } from 'sonner';
-import { Check, ChevronsUpDown } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from '@/components/ui/command';
+import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList } from '@/components/ui/combobox';
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Spinner } from '@/components/ui/spinner';
 import { Textarea } from '@/components/ui/textarea';
 import type { EventDetail, EventRequest } from '@/lib/types';
 import { ApiError, errorMessage } from '@/lib/api';
 import { EVENT_FORMATS, eventFormatLabel, isKeyOf } from '@/lib/labels';
 import { fromZonedInputValue, toZonedInputValue } from '@/lib/datetime';
+import { parseWholeNumber } from '@/pages/organizer/tabs/numberField';
 
 const TIMEZONES = Intl.supportedValuesOf('timeZone');
 
 function guessTz(): string {
-  return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  return Intl.DateTimeFormat().resolvedOptions().timeZone;
 }
 
 const DEFAULT_EVENT_CAPACITY = 100;
@@ -62,7 +54,6 @@ export function EventForm({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [serverErrors, setServerErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
-  const [tzOpen, setTzOpen] = useState(false);
 
   type Form = typeof form;
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm((p) => ({ ...p, [k]: v }));
@@ -110,15 +101,15 @@ export function EventForm({
       e.endsAt = 'End must be after start.';
     }
 
-    const capacity = Number(form.capacity);
+    const capacity = parseWholeNumber(form.capacity, 1);
 
-    if (!Number.isInteger(capacity) || capacity < 1) {
-      e.capacity = 'Capacity must be at least 1.';
+    if (capacity === null) {
+      e.capacity = 'Capacity must be a whole number, 1 or more.';
     }
 
     setErrors(e);
 
-    if (Object.keys(e).length > 0) {
+    if (Object.keys(e).length > 0 || capacity === null) {
       return null;
     }
 
@@ -265,47 +256,19 @@ export function EventForm({
                 {field(
                   'timezone',
                   'Timezone',
-                  <Popover open={tzOpen} onOpenChange={setTzOpen}>
-                    <PopoverTrigger
-                      render={
-                        <Button
-                          id="timezone"
-                          variant="outline"
-                          role="combobox"
-                          aria-expanded={tzOpen}
-                          aria-invalid={!!err('timezone')}
-                          className="w-full justify-between font-normal"
-                        />
-                      }
-                    >
-                      {form.timezone || 'Select a timezone'}
-                      <ChevronsUpDown data-icon="inline-end" className="text-muted-foreground" />
-                    </PopoverTrigger>
-                    <PopoverContent align="start" className="w-(--anchor-width) p-0">
-                      <Command>
-                        <CommandInput placeholder="Search timezones…" />
-                        <CommandList>
-                          <CommandEmpty>No timezone found.</CommandEmpty>
-                          <CommandGroup>
-                            {TIMEZONES.map((zone) => (
-                              <CommandItem
-                                key={zone}
-                                value={zone}
-                                data-checked={zone === form.timezone}
-                                onSelect={(value) => {
-                                  set('timezone', value);
-                                  setTzOpen(false);
-                                }}
-                              >
-                                {zone}
-                                <Check className={zone === form.timezone ? 'ml-auto' : 'ml-auto opacity-0'} />
-                              </CommandItem>
-                            ))}
-                          </CommandGroup>
-                        </CommandList>
-                      </Command>
-                    </PopoverContent>
-                  </Popover>,
+                  <Combobox items={TIMEZONES} value={form.timezone} onValueChange={(zone) => set('timezone', zone ?? '')}>
+                  <ComboboxInput id="timezone" placeholder="Search timezones…" aria-invalid={!!err('timezone')} className="w-full" />
+                  <ComboboxContent>
+                    <ComboboxEmpty>No timezone found.</ComboboxEmpty>
+                    <ComboboxList>
+                      {(zone: string) => (
+                        <ComboboxItem key={zone} value={zone}>
+                          {zone}
+                        </ComboboxItem>
+                      )}
+                    </ComboboxList>
+                  </ComboboxContent>
+                </Combobox>,
                 )}
                 {field(
                   'capacity',
