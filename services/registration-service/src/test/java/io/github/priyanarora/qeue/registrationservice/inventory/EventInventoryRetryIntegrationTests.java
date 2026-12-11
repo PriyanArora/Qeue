@@ -3,6 +3,12 @@ package io.github.priyanarora.qeue.registrationservice.inventory;
 import io.github.priyanarora.qeue.registrationservice.RabbitTestcontainersConfiguration;
 import io.github.priyanarora.qeue.registrationservice.TestcontainersConfiguration;
 import io.github.priyanarora.qeue.registrationservice.config.RegistrationRabbitConfig;
+import io.github.priyanarora.qeue.registrationservice.outbox.RegistrationOutboxMessage;
+import io.github.priyanarora.qeue.registrationservice.outbox.RegistrationOutboxRepository;
+import io.github.priyanarora.qeue.registrationservice.registration.Attendee;
+import io.github.priyanarora.qeue.registrationservice.registration.RegistrationRequestDTO;
+import io.github.priyanarora.qeue.registrationservice.registration.RegistrationService;
+import io.github.priyanarora.qeue.registrationservice.web.RequestIdFilter;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -78,6 +84,12 @@ class EventInventoryRetryIntegrationTests {
     @Autowired
     private EventInventoryRepository inventoryRepository;
 
+    @Autowired
+    private RegistrationService registrationService;
+
+    @Autowired
+    private RegistrationOutboxRepository outboxRepository;
+
     @BeforeEach
     void emptyDeadLetterQueue() {
         amqpAdmin.purgeQueue(RegistrationRabbitConfig.DEAD_LETTER_QUEUE, false);
@@ -137,7 +149,7 @@ class EventInventoryRetryIntegrationTests {
                         eventId.equals(message.eventId()))));
 
         // The late EventPublished lands while the survey is still being retried
-        consumer.consumeEventMessage(publishedPayload(eventId, "Late Survey Lab"), null);
+        consumer.consumeEventMessage(publishedPayload(eventId, "Late Survey Lab"));
 
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
                 assertThat(inventoryRepository.findById(eventId)).get()
@@ -157,7 +169,7 @@ class EventInventoryRetryIntegrationTests {
         assertThat(inventoryRepository.findById(eventId)).as("a cancel never creates a row").isEmpty();
 
         // The late EventPublished lands while the cancel is still being retried
-        consumer.consumeEventMessage(publishedPayload(eventId, "Overtaken Lab"), null);
+        consumer.consumeEventMessage(publishedPayload(eventId, "Overtaken Lab"));
 
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
                 assertThat(inventoryRepository.findById(eventId)).get()
@@ -213,6 +225,25 @@ class EventInventoryRetryIntegrationTests {
     }
 
     @Test
+    void requestIdOnAnInboundMessageTagsTheOutboxRowsItCausesAndIsClearedAfterwards() {
+        String requestId = "req-" + UUID.randomUUID();
+        UUID taggedEvent = UUID.randomUUID();
+        UUID untaggedEvent = UUID.randomUUID();
+        UUID taggedRegistration = publishAndRegister(taggedEvent);
+        UUID untaggedRegistration = publishAndRegister(untaggedEvent);
+
+        publish(RegistrationRabbitConfig.EVENT_CANCELLED_ROUTING_KEY, cancelledPayload(taggedEvent), requestId);
+        publish(RegistrationRabbitConfig.EVENT_CANCELLED_ROUTING_KEY, cancelledPayload(untaggedEvent));
+
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
+                assertThat(cancelledRow(untaggedRegistration)).isPresent());
+        assertThat(cancelledRow(taggedRegistration)).get()
+                .extracting(RegistrationOutboxMessage::getRequestId).isEqualTo(requestId);
+        assertThat(cancelledRow(untaggedRegistration)).get()
+                .extracting(RegistrationOutboxMessage::getRequestId).isNull();
+    }
+
+    @Test
     void listenerRunsOneConsumer_OUT18() {
         assertThat(listenerRegistry.getListenerContainers()).singleElement()
                 .isInstanceOfSatisfying(SimpleMessageListenerContainer.class, container ->
@@ -240,6 +271,34 @@ class EventInventoryRetryIntegrationTests {
 
     private void publish(String routingKey, String payload) {
         rabbitTemplate.convertAndSend(RegistrationRabbitConfig.EXCHANGE, routingKey, payload);
+    }
+
+    private void publish(String routingKey, String payload, String requestId) {
+        rabbitTemplate.convertAndSend(RegistrationRabbitConfig.EXCHANGE, routingKey, payload, message -> {
+            message.getMessageProperties().setHeader(RequestIdFilter.HEADER, requestId);
+            return message;
+        });
+    }
+
+    private UUID publishAndRegister(UUID eventId) {
+        publish(RegistrationRabbitConfig.EVENT_PUBLISHED_ROUTING_KEY, publishedPayload(eventId, "Trace Lab"));
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
+                assertThat(inventoryRepository.findById(eventId)).isPresent());
+        String key = "trace-" + eventId;
+        return registrationService.register(eventId,
+                new Attendee(UUID.randomUUID(), key + "@example.com", "Trace Attendee"),
+                new RegistrationRequestDTO(key, null, List.of())).registrationId();
+    }
+
+    private String cancelledPayload(UUID eventId) {
+        return json(Map.of("eventType", "EventCancelled", "eventId", eventId));
+    }
+
+    private Optional<RegistrationOutboxMessage> cancelledRow(UUID registrationId) {
+        return outboxRepository.findAll().stream()
+                .filter(row -> row.getAggregateId().equals(registrationId)
+                        && row.getEventType().equals("RegistrationCancelled"))
+                .findFirst();
     }
 
     private String publishedPayload(UUID eventId, String title) {

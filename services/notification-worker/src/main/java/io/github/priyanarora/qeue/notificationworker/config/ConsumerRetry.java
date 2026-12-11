@@ -87,7 +87,7 @@ public class ConsumerRetry implements RabbitListenerErrorHandler {
 
         if (isPermanent(cause) || step == delayQueues.size() || !sendToDelayQueue(amqpMessage, step)) {
             log.warn("Parked message action=park_message queue={} step={} messageId={} reason={}", queue, step,
-                    amqpMessage.getMessageProperties().getMessageId(), reason);
+                    amqpMessage.getMessageProperties().getMessageId(), reason, exception);
             throw new AmqpRejectAndDontRequeueException("Parked in the dead-letter queue", exception);
         }
 

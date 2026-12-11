@@ -131,14 +131,6 @@ class NotificationWorkerIntegrationTests {
     }
 
     @Test
-    void requestIdFromTheMessageHeaderTagsLogsAndIsClearedAfterwards(CapturedOutput output) throws Exception {
-        consumer.consumeRegistrationMessage(registrationMessage("RegistrationConfirmed", UUID.randomUUID()), "req-42");
-
-        assertThat(output.getAll()).contains("\"requestId\":\"req-42\"").contains("action=create_notification_log");
-        assertThat(MDC.get("requestId")).isNull();
-    }
-
-    @Test
     void recordsConfirmedNotification() throws Exception {
         UUID registrationId = UUID.randomUUID();
         String attendee = uniqueAttendee();
@@ -148,7 +140,7 @@ class NotificationWorkerIntegrationTests {
         payload.put("venueName", "Halifax Central Library");
         payload.put("registrationTypeName", "General");
 
-        consumer.consumeRegistrationMessage(objectMapper.writeValueAsString(payload), null);
+        consumer.consumeRegistrationMessage(objectMapper.writeValueAsString(payload));
 
         NotificationLog notification = notificationLogRepository
                 .findByRegistrationIdAndNotificationType(registrationId, NotificationType.REGISTRATION_CONFIRMED)
@@ -171,7 +163,7 @@ class NotificationWorkerIntegrationTests {
         payload.put("venueName", "Halifax Central Library");
         payload.put("registrationTypeName", "General");
 
-        consumer.consumeRegistrationMessage(objectMapper.writeValueAsString(payload), null);
+        consumer.consumeRegistrationMessage(objectMapper.writeValueAsString(payload));
 
         assertThat(emailBodyTo(attendee)).isEqualTo(CONFIRMED_BODY
                 + "Start: Sun 8 Mar 2026, 11:00 ADT. Venue: Halifax Central Library. Type: General.");
@@ -181,7 +173,7 @@ class NotificationWorkerIntegrationTests {
     void logRowKeepsNoEmailBody_NTF17() throws Exception {
         UUID registrationId = UUID.randomUUID();
 
-        consumer.consumeRegistrationMessage(registrationMessage("RegistrationConfirmed", registrationId), null);
+        consumer.consumeRegistrationMessage(registrationMessage("RegistrationConfirmed", registrationId));
 
         assertThat(jdbcTemplate.queryForList("SELECT * FROM notification_log WHERE registration_id = ?",
                 registrationId))
@@ -205,7 +197,7 @@ class NotificationWorkerIntegrationTests {
     void recordsCancelledNotification() throws Exception {
         UUID registrationId = UUID.randomUUID();
 
-        consumer.consumeRegistrationMessage(cancelledMessage(registrationId, "ATTENDEE"), null);
+        consumer.consumeRegistrationMessage(cancelledMessage(registrationId, "ATTENDEE"));
 
         NotificationLog notification = notificationLogRepository
                 .findByRegistrationIdAndNotificationType(registrationId, NotificationType.REGISTRATION_CANCELLED)
@@ -218,7 +210,7 @@ class NotificationWorkerIntegrationTests {
     void recordsEventCancelledNotification() throws Exception {
         UUID registrationId = UUID.randomUUID();
 
-        consumer.consumeRegistrationMessage(cancelledMessage(registrationId, "EVENT_CANCELLED"), null);
+        consumer.consumeRegistrationMessage(cancelledMessage(registrationId, "EVENT_CANCELLED"));
 
         NotificationLog notification = notificationLogRepository
                 .findByRegistrationIdAndNotificationType(registrationId, NotificationType.EVENT_CANCELLED)
@@ -233,8 +225,8 @@ class NotificationWorkerIntegrationTests {
     void attendeeAndEventCancellationAreDedupedSeparately() throws Exception {
         UUID registrationId = UUID.randomUUID();
 
-        consumer.consumeRegistrationMessage(cancelledMessage(registrationId, "ATTENDEE"), null);
-        consumer.consumeRegistrationMessage(cancelledMessage(registrationId, "EVENT_CANCELLED"), null);
+        consumer.consumeRegistrationMessage(cancelledMessage(registrationId, "ATTENDEE"));
+        consumer.consumeRegistrationMessage(cancelledMessage(registrationId, "EVENT_CANCELLED"));
 
         assertThat(notificationLogRepository.findAll())
                 .filteredOn(notification -> notification.getRegistrationId().equals(registrationId))
@@ -247,7 +239,7 @@ class NotificationWorkerIntegrationTests {
         UUID registrationId = UUID.randomUUID();
         String organizerCancelled = cancelledMessage(registrationId, "ORGANIZER");
 
-        assertThatThrownBy(() -> consumer.consumeRegistrationMessage(organizerCancelled, null))
+        assertThatThrownBy(() -> consumer.consumeRegistrationMessage(organizerCancelled))
                 .isInstanceOf(JacksonException.class)
                 .hasMessageContaining("ORGANIZER");
         assertThat(notificationLogRepository.findAll())
@@ -259,7 +251,7 @@ class NotificationWorkerIntegrationTests {
         UUID registrationId = UUID.randomUUID();
 
         assertThatThrownBy(() -> consumer.consumeRegistrationMessage(
-                registrationMessage("RegistrationCancelled", registrationId), null))
+                registrationMessage("RegistrationCancelled", registrationId)))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThat(notificationLogRepository.findAll())
                 .noneMatch(notification -> notification.getRegistrationId().equals(registrationId));
@@ -269,7 +261,7 @@ class NotificationWorkerIntegrationTests {
     void recordsCheckInConfirmationNotification() throws Exception {
         UUID registrationId = UUID.randomUUID();
 
-        consumer.consumeRegistrationMessage(registrationMessage("CheckInCompleted", registrationId), null);
+        consumer.consumeRegistrationMessage(registrationMessage("CheckInCompleted", registrationId));
 
         NotificationLog notification = notificationLogRepository
                 .findByRegistrationIdAndNotificationType(registrationId, NotificationType.CHECK_IN_CONFIRMATION)
@@ -283,8 +275,8 @@ class NotificationWorkerIntegrationTests {
         UUID registrationId = UUID.randomUUID();
         String payload = registrationMessage("RegistrationConfirmed", registrationId);
 
-        consumer.consumeRegistrationMessage(payload, null);
-        consumer.consumeRegistrationMessage(payload, null);
+        consumer.consumeRegistrationMessage(payload);
+        consumer.consumeRegistrationMessage(payload);
 
         assertThat(notificationLogRepository.findAll())
                 .filteredOn(notification -> notification.getRegistrationId().equals(registrationId))
@@ -303,7 +295,7 @@ class NotificationWorkerIntegrationTests {
         Map<String, Object> payload = payload("RegistrationConfirmed", registrationId);
         edit.accept(payload);
 
-        assertThatThrownBy(() -> consumer.consumeRegistrationMessage(objectMapper.writeValueAsString(payload), null))
+        assertThatThrownBy(() -> consumer.consumeRegistrationMessage(objectMapper.writeValueAsString(payload)))
                 .isInstanceOf(rejection)
                 .hasMessageContaining(reason);
         assertThat(notificationLogRepository.findAll())
@@ -330,7 +322,7 @@ class NotificationWorkerIntegrationTests {
 
     @Test
     void logsNeverContainTheRecipientEmail(CapturedOutput output) throws Exception {
-        consumer.consumeRegistrationMessage(registrationMessage("RegistrationConfirmed", UUID.randomUUID()), null);
+        consumer.consumeRegistrationMessage(registrationMessage("RegistrationConfirmed", UUID.randomUUID()));
 
         assertThat(output.getAll()).contains("action=create_notification_log").contains("status=SENT")
                 .doesNotContain("attendee@example.com");
@@ -342,7 +334,7 @@ class NotificationWorkerIntegrationTests {
         Map<String, Object> payload = payload("RegistrationConfirmed", UUID.randomUUID());
         payload.put("attendeeEmail", attendee);
 
-        consumer.consumeRegistrationMessage(objectMapper.writeValueAsString(payload), null);
+        consumer.consumeRegistrationMessage(objectMapper.writeValueAsString(payload));
 
         assertThat(emailsTo(attendee)).singleElement()
                 .satisfies(message -> assertThat(message.path("From").path("Address").asString())

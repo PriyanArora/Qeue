@@ -58,6 +58,7 @@ class NotificationRetryIntegrationTests {
     private static final int ATTEMPTS = 1 + 3;
     private static final long PARK_TIMEOUT_MILLIS = 10_000;
     private static final String DEFAULT_EXCHANGE = "";
+    private static final String REQUEST_ID_HEADER = "X-Request-ID";
 
     @MockitoBean
     private JavaMailSender mailSender;
@@ -99,6 +100,36 @@ class NotificationRetryIntegrationTests {
         assertThat(parked).isNotNull();
         verify(mailSender, times(ATTEMPTS)).send(any(SimpleMailMessage.class));
         assertThat(confirmedLog(registrationId).getStatus()).isEqualTo(NotificationStatus.FAILED);
+    }
+
+    @Test
+    void retryLogCarriesRequestId_OBS2(CapturedOutput output) {
+        String requestId = "req-" + UUID.randomUUID();
+        doThrow(new MailSendException("SMTP down")).when(mailSender).send(any(SimpleMailMessage.class));
+
+        publish(NotificationRabbitConfig.REGISTRATION_CONFIRMED_ROUTING_KEY, confirmedMessage(UUID.randomUUID()),
+                requestId);
+
+        assertThat(rabbitTemplate.receive(NotificationRabbitConfig.DEAD_LETTER_QUEUE, PARK_TIMEOUT_MILLIS)).isNotNull();
+        assertThat(output.getAll().lines().filter(line -> line.contains(requestIdField(requestId))))
+                .anyMatch(line -> line.contains("action=retry_message"))
+                .anyMatch(line -> line.contains("action=park_message"));
+    }
+
+    @Test
+    void requestIdFromTheMessageHeaderTagsLogsAndIsClearedAfterwards(CapturedOutput output) {
+        String requestId = "req-" + UUID.randomUUID();
+        UUID taggedId = UUID.randomUUID();
+        UUID untaggedId = UUID.randomUUID();
+
+        publish(NotificationRabbitConfig.REGISTRATION_CONFIRMED_ROUTING_KEY, confirmedMessage(taggedId), requestId);
+        publish(NotificationRabbitConfig.REGISTRATION_CONFIRMED_ROUTING_KEY, confirmedMessage(untaggedId));
+
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
+                assertThat(confirmedLog(untaggedId).getStatus()).isEqualTo(NotificationStatus.SENT));
+        assertThat(output.getAll().lines().filter(line -> line.contains("action=create_notification_log")))
+                .anyMatch(line -> line.contains(taggedId.toString()) && line.contains(requestIdField(requestId)))
+                .anyMatch(line -> line.contains(untaggedId.toString()) && !line.contains("\"requestId\""));
     }
 
     @Test
@@ -170,8 +201,8 @@ class NotificationRetryIntegrationTests {
         UUID registrationId = UUID.randomUUID();
         String payload = confirmedMessage(registrationId);
 
-        consumer.consumeRegistrationMessage(payload, null);
-        consumer.consumeRegistrationMessage(payload, null);
+        consumer.consumeRegistrationMessage(payload);
+        consumer.consumeRegistrationMessage(payload);
 
         assertThat(confirmedLog(registrationId).getStatus()).isEqualTo(NotificationStatus.SENT);
         verify(mailSender, times(1)).send(any(SimpleMailMessage.class));
@@ -183,7 +214,7 @@ class NotificationRetryIntegrationTests {
         doThrow(new MailSendException("550 5.1.1 <ATTENDEE@Example.COM>: Recipient address rejected"))
                 .when(mailSender).send(any(SimpleMailMessage.class));
 
-        assertThatThrownBy(() -> consumer.consumeRegistrationMessage(confirmedMessage(UUID.randomUUID()), null))
+        assertThatThrownBy(() -> consumer.consumeRegistrationMessage(confirmedMessage(UUID.randomUUID())))
                 .isInstanceOf(NotificationDeliveryFailedException.class);
 
         assertThat(output.getAll()).contains("action=send_smtp").doesNotContainIgnoringCase("attendee@example.com");
@@ -262,6 +293,17 @@ class NotificationRetryIntegrationTests {
 
     private void publish(String routingKey, String json) {
         rabbitTemplate.convertAndSend(NotificationRabbitConfig.EXCHANGE, routingKey, json);
+    }
+
+    private void publish(String routingKey, String json, String requestId) {
+        rabbitTemplate.convertAndSend(NotificationRabbitConfig.EXCHANGE, routingKey, json, message -> {
+            message.getMessageProperties().setHeader(REQUEST_ID_HEADER, requestId);
+            return message;
+        });
+    }
+
+    private static String requestIdField(String requestId) {
+        return "\"requestId\":\"" + requestId + "\"";
     }
 
     private NotificationLog confirmedLog(UUID registrationId) {

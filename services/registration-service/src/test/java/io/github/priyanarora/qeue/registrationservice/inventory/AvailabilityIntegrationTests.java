@@ -61,8 +61,7 @@ class AvailabilityIntegrationTests extends RegistrationIntegrationTest {
     void cancelledOrUnknownEventHasNoAvailability_CAP32() throws Exception {
         UUID cancelledEventId = UUID.randomUUID();
         publish(cancelledEventId, 2, List.of());
-        eventInventoryConsumer.consumeEventMessage(cancelledMessage(cancelledEventId),
-                null);
+        eventInventoryConsumer.consumeEventMessage(cancelledMessage(cancelledEventId));
 
         assertThat(availability(UUID.randomUUID())).hasStatus(HttpStatus.NOT_FOUND).bodyJson()
                 .extractingPath("$.detail").isEqualTo(EVENT_NOT_FOUND);
@@ -72,7 +71,7 @@ class AvailabilityIntegrationTests extends RegistrationIntegrationTest {
 
     private void publish(UUID eventId, int capacity, List<Map<String, Object>> types) throws Exception {
         eventInventoryConsumer.consumeEventMessage(eventMessage("EventPublished", eventId, "Seats Lab", capacity,
-                Map.of("registrationTypes", types)), null);
+                Map.of("registrationTypes", types)));
     }
 
     private static Map<String, Object> type(UUID typeId, String name, int capacity) {

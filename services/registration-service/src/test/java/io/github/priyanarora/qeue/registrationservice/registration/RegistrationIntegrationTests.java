@@ -67,9 +67,9 @@ class RegistrationIntegrationTests extends RegistrationIntegrationTest {
         eventInventoryConsumer.consumeEventMessage(eventMessage("EventPublished", eventId, "Constraint Rows", 5,
                 Map.of("registrationTypes", List.of(Map.of("registrationTypeId", typeId, "name", "General",
                         "capacity", 5)),
-                        "registrationQuestions", List.of(textQuestion(UUID.randomUUID(), false)))), null);
+                        "registrationQuestions", List.of(textQuestion(UUID.randomUUID(), false)))));
         eventInventoryConsumer.consumeEventMessage(surveyMessage(eventId, surveyId,
-                List.of(surveyQuestion(questionId, true, "RATING_1_TO_5"))), null);
+                List.of(surveyQuestion(questionId, true, "RATING_1_TO_5"))));
         assertThat(mvc.perform(post("/api/events/{eventId}/registrations", eventId)
                         .headers(attendeeHeaders(attendeeId, "rows@example.com"))
                         .contentType(MediaType.APPLICATION_JSON)
@@ -535,7 +535,7 @@ class RegistrationIntegrationTests extends RegistrationIntegrationTest {
         eventInventoryConsumer.consumeEventMessage(eventMessage("EventPublished", eventId, "Blank Answer Lab", 10,
                 Map.of(
                 "organizerId", organizerId,
-                "registrationQuestions", List.of(textQuestion(questionId, false)))), null);
+                "registrationQuestions", List.of(textQuestion(questionId, false)))));
         Map<String, Object> answer = new HashMap<>();
         answer.put("questionId", questionId);
         answer.put("answerText", answerText);
@@ -570,11 +570,10 @@ class RegistrationIntegrationTests extends RegistrationIntegrationTest {
         UUID otherEventQuestionId = UUID.randomUUID();
         eventInventoryConsumer.consumeEventMessage(eventMessage("EventPublished", eventId, "Questions Lab", 10, Map.of(
                 "registrationQuestions", List.of(textQuestion(requiredId, true),
-                        textQuestion(optionalId, false)))), null);
+                        textQuestion(optionalId, false)))));
         eventInventoryConsumer.consumeEventMessage(eventMessage("EventPublished", UUID.randomUUID(), "Other Lab", 10,
                 Map.of(
-                "registrationQuestions", List.of(textQuestion(otherEventQuestionId, false)))),
-                        null);
+                "registrationQuestions", List.of(textQuestion(otherEventQuestionId, false)))));
 
         assertBadRequest(registerWithAnswers(eventId, List.of(Map.of("questionId", optionalId, "answerText", "Tea"))),
                 "Every required question needs an answer");
@@ -594,7 +593,7 @@ class RegistrationIntegrationTests extends RegistrationIntegrationTest {
         UUID eventId = UUID.randomUUID();
         UUID attendeeId = UUID.randomUUID();
         eventInventoryConsumer.consumeEventMessage(eventMessage("EventPublished", eventId, "Zoned Lab", 10,
-                Map.of("timezone", "America/Halifax")), null);
+                Map.of("timezone", "America/Halifax")));
 
         assertThat(register(eventId, attendeeId, "zoned@example.com", "zoned-" + eventId, List.of()))
                 .hasStatus(HttpStatus.CREATED)
@@ -647,7 +646,7 @@ class RegistrationIntegrationTests extends RegistrationIntegrationTest {
         UUID questionId = UUID.randomUUID();
         eventInventoryConsumer.consumeEventMessage(eventMessage("EventPublished", eventId, "Typed Lab", 10, Map.of(
                 "registrationQuestions", List.of(Map.of("questionId", questionId, "required", true,
-                        "questionType", questionType)))), null);
+                        "questionType", questionType)))));
         return questionId;
     }
 
