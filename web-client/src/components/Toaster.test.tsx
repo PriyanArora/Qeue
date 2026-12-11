@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { Toaster } from '@/components/ui/sonner';
 
 describe('Toaster', () => {
-  it('renders toasts in the dark theme without a theme provider (PLT-26)', async () => {
+  it('renders toasts in the dark theme without a theme provider (PLT26)', async () => {
     const { container } = render(<Toaster />);
 
     act(() => {

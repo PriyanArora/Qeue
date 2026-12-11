@@ -48,7 +48,7 @@ describe('login', () => {
     expect(localStorage.getItem(TOKEN_KEY)).toBeNull();
   });
 
-  it('tells the user to wait when sign-in is rate limited (ERR-10)', async () => {
+  it('tells the user to wait when sign-in is rate limited (ERR10)', async () => {
     mockApi({ 'POST /api/auth/login': () => ({ status: 429 }) });
 
     await signIn('correct-horse');
