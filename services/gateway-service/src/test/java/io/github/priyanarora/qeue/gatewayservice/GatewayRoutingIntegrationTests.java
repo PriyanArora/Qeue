@@ -86,7 +86,7 @@ class GatewayRoutingIntegrationTests {
     private static final Path CONTRACTS = Path.of("../../contracts/openapi");
     private static final List<String> CONTRACT_SERVICES = List.of("identity", "event", "registration");
     private static final Set<String> HTTP_METHODS = Set.of("get", "post", "put", "patch", "delete");
-    private static final int CONTRACT_OPERATIONS = 43;
+    private static final int CONTRACT_OPERATIONS = 44;
     private static final String PATH_PARAMETER = "\\{[^}]+}";
     private static final String PATH_ID = "22222222-2222-2222-2222-222222222002";
     private static final String ANONYMOUS = "anonymous";
@@ -103,7 +103,8 @@ class GatewayRoutingIntegrationTests {
             "GET /api/events/{eventId}/registration-types",
             "GET /api/events/{eventId}/speakers",
             "GET /api/events/{eventId}/sessions",
-            "GET /api/events/{eventId}/surveys/active");
+            "GET /api/events/{eventId}/surveys/active",
+            "GET /api/events/{eventId}/availability");
 
     private static final BlockingQueue<Received> received = new LinkedBlockingQueue<>();
     private static final HttpServer identity = downstream("identity");

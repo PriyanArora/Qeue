@@ -69,7 +69,8 @@ class SecurityConfig {
                                 "/api/events/{eventId}/registration-types",
                                 "/api/events/{eventId}/speakers",
                                 "/api/events/{eventId}/sessions",
-                                "/api/events/{eventId}/surveys/active").permitAll()
+                                "/api/events/{eventId}/surveys/active",
+                                "/api/events/{eventId}/availability").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/me").authenticated()
                         .requestMatchers(HttpMethod.POST,
                                 "/api/events/{eventId}/registrations",

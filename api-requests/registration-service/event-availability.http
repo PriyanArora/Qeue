@@ -1,0 +1,9 @@
+### Seats left on the sold-out seed event, signed out
+GET {{baseUrl}}/api/events/11111111-1111-1111-1111-111111111005/availability
+
+> {%
+    client.test("sold out", () => {
+        client.assert(response.status === 200, response.status);
+        client.assert(response.body.availableSeats === 0, response.body.availableSeats);
+    });
+%}

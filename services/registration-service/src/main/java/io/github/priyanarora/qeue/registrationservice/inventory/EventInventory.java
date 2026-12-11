@@ -122,4 +122,8 @@ public class EventInventory {
     public void setActiveSurveyId(UUID activeSurveyId) {
         this.activeSurveyId = activeSurveyId;
     }
+
+    public int seatsLeft() {
+        return capacity - confirmedCount;
+    }
 }
