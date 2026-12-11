@@ -1,14 +1,16 @@
 package io.github.priyanarora.qeue.registrationservice.web;
 
+import jakarta.servlet.http.HttpServletRequest;
 import org.hibernate.exception.ConstraintViolationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.dao.PessimisticLockingFailureException;
+import org.springframework.dao.TransientDataAccessException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.CannotCreateTransactionException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -47,7 +49,7 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)
-    ProblemDetail handleDataIntegrityViolation(DataIntegrityViolationException ex) {
+    ProblemDetail handleDataIntegrityViolation(DataIntegrityViolationException ex, HttpServletRequest request) {
         String conflict = null;
 
         if (ex.getCause() instanceof ConstraintViolationException violation) {
@@ -55,21 +57,21 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         }
 
         if (conflict == null) {
-            return handleUnexpected(ex);
+            return handleUnexpected(ex, request);
         }
 
         return ProblemDetail.forStatusAndDetail(CONFLICT, conflict);
     }
 
-    /** A row lock wait passed the lock_timeout set in connection-init-sql, so the transaction rolled back. */
-    @ExceptionHandler(PessimisticLockingFailureException.class)
-    ProblemDetail handleLockTimeout() {
-        return ProblemDetail.forStatusAndDetail(SERVICE_UNAVAILABLE, "Event is busy, try again");
+    /** A lock wait, a statement or a pooled connection wait ran past its limit, so nothing changed. */
+    @ExceptionHandler({TransientDataAccessException.class, CannotCreateTransactionException.class})
+    ProblemDetail handleTransient() {
+        return ProblemDetail.forStatusAndDetail(SERVICE_UNAVAILABLE, "The service is busy. Try again shortly.");
     }
 
     @ExceptionHandler(Exception.class)
-    ProblemDetail handleUnexpected(Exception ex) {
-        log.error("Unexpected registration-service error", ex);
+    ProblemDetail handleUnexpected(Exception ex, HttpServletRequest request) {
+        log.error("Unexpected registration-service error on {} {}", request.getMethod(), request.getRequestURI(), ex);
         return ProblemDetail.forStatusAndDetail(INTERNAL_SERVER_ERROR, "Unexpected server error");
     }
 }

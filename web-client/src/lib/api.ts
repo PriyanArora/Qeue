@@ -35,8 +35,8 @@ export class ApiError extends Error {
 
 type Paths = Identity.paths & EventApi.paths & RegistrationApi.paths;
 
-const UNEXPECTED_RESPONSE = 'Unexpected response from API. Check the /api proxy configuration.';
-const NETWORK_ERROR = 'Network error. Is the gateway running?';
+const UNEXPECTED_RESPONSE = 'The server sent an unexpected response. Try again.';
+const NETWORK_ERROR = 'Could not reach the server. Check your connection and try again.';
 
 /** Maps every non-2xx to ApiError, a failed fetch to status 0 and a non-JSON 2xx JSON call to an error. */
 const problemMiddleware: Middleware = {

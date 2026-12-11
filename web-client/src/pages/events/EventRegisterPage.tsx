@@ -3,15 +3,17 @@ import { useQueryClient } from '@tanstack/react-query';
 import { generatePath, Link, useParams } from 'react-router';
 import { AlertCircle, CheckCircle2, Ticket } from 'lucide-react';
 import { toast } from 'sonner';
-import { api, ApiError, errorMessage, publicApi } from '@/lib/api';
+import { api, errorMessage, publicApi } from '@/lib/api';
 import { formatDate, formatTime } from '@/lib/datetime';
 import { eventPermissions } from '@/lib/eventPermissions';
 import { eventSeatKeys } from '@/lib/query';
+import { answerErrors } from '@/lib/fieldErrors';
 import type { Registration, RegistrationAnswerRequest } from '@/lib/types';
 import { Container, PageHeader, PageLoading } from '@/components/layout/Page';
 import { QuestionList, requiredAnswerErrors } from '@/pages/events/QuestionList';
 import { OutcomeScreen } from '@/pages/events/OutcomeScreen';
-import { Alert, AlertAction, AlertTitle } from '@/components/ui/alert';
+import { LoadError } from '@/components/LoadError';
+import { allLoads } from '@/components/QueryState';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
@@ -56,21 +58,12 @@ export function EventRegisterPage() {
       ),
   });
 
-  const reload = () => {
-    for (const l of loads) {
-      if (l.error) {
-        void l.refetch();
-      }
-    }
-  };
-
   const activeTypes = types ?? [];
   const activeQuestions = questions ?? [];
 
   const [typeId, setTypeId] = useState('');
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-  const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<Registration | null>(null);
   // One key per form mount, so a retried submit replays the same registration.
   const [registrationKey] = useState(idempotencyKey);
@@ -82,15 +75,7 @@ export function EventRegisterPage() {
   if (error || !event || !types || !questions) {
     return (
       <Container>
-        <Alert variant="destructive">
-          <AlertCircle />
-          <AlertTitle>{errorMessage(error, 'Event not found.')}</AlertTitle>
-          <AlertAction>
-            <Button variant="outline" size="xs" onClick={reload}>
-              Retry
-            </Button>
-          </AlertAction>
-        </Alert>
+        <LoadError message={errorMessage(error, 'Event not found.')} onRetry={allLoads(loads).refetch} />
       </Container>
     );
   }
@@ -125,7 +110,7 @@ export function EventRegisterPage() {
     const errs: Record<string, string> = {};
 
     if (activeTypes.length > 0 && !typeId) {
-      errs.type = 'Please choose a registration type.';
+      errs.registrationTypeId = 'Please choose a registration type.';
     }
 
     Object.assign(errs, requiredAnswerErrors(activeQuestions, answers));
@@ -141,14 +126,14 @@ export function EventRegisterPage() {
       return;
     }
 
-    setSubmitting(true);
+    // Blank answers are not sent, so a server error on answers[i] belongs to the i-th sent answer
+    const answerList: RegistrationAnswerRequest[] = activeQuestions
+      .flatMap((q) => {
+        const answerText = (answers[q.id] ?? '').trim();
+        return answerText ? [{ questionId: q.id, answerText }] : [];
+      });
 
     try {
-      const answerList: RegistrationAnswerRequest[] = activeQuestions
-        .flatMap((q) => {
-          const answerText = (answers[q.id] ?? '').trim();
-          return answerText ? [{ questionId: q.id, answerText }] : [];
-        });
       const registration = await register.mutateAsync({
         params: { path: { eventId } },
         body: { idempotencyKey: registrationKey, registrationTypeId: typeId || null, answers: answerList },
@@ -156,12 +141,7 @@ export function EventRegisterPage() {
       setResult(registration);
     } catch (err) {
       toast.error(errorMessage(err, 'Could not complete registration.'));
-
-      if (err instanceof ApiError && err.fields) {
-        setFieldErrors(err.fields);
-      }
-    } finally {
-      setSubmitting(false);
+      setFieldErrors(answerErrors(err, answerList));
     }
   };
 
@@ -184,7 +164,7 @@ export function EventRegisterPage() {
             <CardContent>
               <FieldSet>
                 <FieldLegend>Registration type</FieldLegend>
-                <RadioGroup value={typeId} onValueChange={(v) => setTypeId(String(v))} aria-invalid={Boolean(fieldErrors.type)}>
+                <RadioGroup value={typeId} onValueChange={(v) => setTypeId(String(v))} aria-invalid={Boolean(fieldErrors.registrationTypeId)}>
                   {activeTypes.map((t) => (
                     <FieldLabel key={t.id} htmlFor={`type-${t.id}`}>
                       <Field orientation="horizontal">
@@ -200,7 +180,7 @@ export function EventRegisterPage() {
                     </FieldLabel>
                   ))}
                 </RadioGroup>
-                <FieldError>{fieldErrors.type}</FieldError>
+                <FieldError>{fieldErrors.registrationTypeId}</FieldError>
               </FieldSet>
             </CardContent>
           </Card>
@@ -227,8 +207,8 @@ export function EventRegisterPage() {
           <Link to={eventPath} className={buttonVariants({ variant: 'ghost' })}>
             Cancel
           </Link>
-          <Button type="submit" size="lg" disabled={submitting}>
-            {submitting ? <Spinner data-icon="inline-start" aria-hidden /> : <Ticket data-icon="inline-start" />}
+          <Button type="submit" size="lg" disabled={register.isPending}>
+            {register.isPending ? <Spinner data-icon="inline-start" aria-hidden /> : <Ticket data-icon="inline-start" />}
             Confirm registration
           </Button>
         </div>

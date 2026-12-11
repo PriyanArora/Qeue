@@ -1,15 +1,28 @@
 import type { ReactNode } from 'react';
-import { AlertCircle } from 'lucide-react';
-import { Alert, AlertAction, AlertTitle } from '@/components/ui/alert';
-import { Button } from '@/components/ui/button';
 import { PageLoading } from '@/components/layout/Page';
+import { LoadError } from '@/components/LoadError';
 import { errorMessage } from '@/lib/api';
 
-interface LoadState {
+export interface LoadState {
   isPending: boolean;
   data: unknown;
   error: unknown;
   refetch: () => unknown;
+}
+
+/** Several loads as one: pending while any is, failed when any has no data, and Retry refetches the failed ones. */
+export function allLoads(loads: LoadState[]): LoadState {
+  const failed = loads.filter((load) => load.data === undefined);
+  return {
+    isPending: loads.some((load) => load.isPending),
+    data: failed.length === 0 ? loads.map((load) => load.data) : undefined,
+    error: failed.find((load) => load.error)?.error ?? null,
+    refetch: () => {
+      for (const load of failed) {
+        void load.refetch();
+      }
+    },
+  };
 }
 
 /** One load on screen: loading, then an error with Retry, then the empty state, then the content. */
@@ -32,17 +45,7 @@ export function QueryState({
 
   // A failed refetch keeps the data on screen, and the query cache warns once.
   if (query.data === undefined) {
-    return (
-      <Alert variant="destructive">
-        <AlertCircle />
-        <AlertTitle>{errorMessage(query.error, 'Something went wrong.')}</AlertTitle>
-        <AlertAction>
-          <Button variant="outline" size="xs" onClick={() => void query.refetch()}>
-            Retry
-          </Button>
-        </AlertAction>
-      </Alert>
-    );
+    return <LoadError message={errorMessage(query.error, 'Something went wrong.')} onRetry={() => void query.refetch()} />;
   }
 
   return isEmpty ? empty : children;

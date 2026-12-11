@@ -1,4 +1,5 @@
 import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import type { Survey } from '@/lib/types';
 import { attendee, event, organizer, renderApp } from '@/test/app';
@@ -15,7 +16,37 @@ const survey: Survey = {
   questions: [{ id: 'sq1', surveyId: 's1', questionText: 'Rate it', questionType: 'RATING_1_TO_5', required: true, sortOrder: 0 }],
 };
 
+const TOO_LONG = 'Answer is too long';
+
 describe('event survey page', () => {
+  it('surveyAnswerErrorShowsUnderItsQuestion (ERR7)', async () => {
+    const twoTextQuestions: Survey = {
+      ...survey,
+      questions: [
+        { id: 'sq1', surveyId: 's1', questionText: 'Best talk', questionType: 'TEXT', required: false, sortOrder: 0 },
+        { id: 'sq2', surveyId: 's1', questionText: 'Anything else', questionType: 'TEXT', required: false, sortOrder: 1 },
+      ],
+    };
+    mockApi({
+      ...eventRoute,
+      [apiPath]: () => ({ body: twoTextQuestions }),
+      [`POST /api/events/${event.id}/surveys/${survey.id}/responses`]: () => ({
+        status: 400,
+        body: { status: 400, detail: 'Validation failed', fields: { 'answers[0].answerText': TOO_LONG } },
+      }),
+    });
+    const user = userEvent.setup();
+    renderApp(path, attendee);
+
+    await user.type(await screen.findByLabelText(/Anything else/), 'More coffee');
+    await user.click(screen.getByRole('button', { name: /Submit/ }));
+
+    const anythingElse = screen.getByLabelText(/Anything else/);
+    await waitFor(() => expect(anythingElse).toHaveAttribute('aria-invalid', 'true'));
+    expect(anythingElse.closest('[data-slot="field"]')).toHaveTextContent(TOO_LONG);
+    expect(screen.getByLabelText(/Best talk/)).toHaveAttribute('aria-invalid', 'false');
+  });
+
   it('shows the empty state when no survey is open (404)', async () => {
     mockApi({ ...eventRoute, [apiPath]: () => ({ status: 404, body: { status: 404, detail: 'No active survey.' } }) });
     renderApp(path, attendee);

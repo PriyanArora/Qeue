@@ -3,8 +3,7 @@ import { errorMessage } from '@/lib/api';
 import { eventQueries } from '@/pages/organizer/eventQueries';
 import { useEventContext } from '@/pages/organizer/eventContext';
 import { PageLoading } from '@/components/layout/Page';
-import { Alert, AlertAction, AlertTitle } from '@/components/ui/alert';
-import { Button } from '@/components/ui/button';
+import { LoadError } from '@/components/LoadError';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { Progress, ProgressLabel, ProgressValue } from '@/components/ui/progress';
@@ -18,15 +17,8 @@ export function AnalyticsTab() {
     return <PageLoading />;
   }
 
-  if (error || !data) {
-    return (
-      <Alert variant="destructive">
-        <AlertTitle>{errorMessage(error, 'Could not load analytics.')}</AlertTitle>
-        <AlertAction>
-          <Button size="xs" variant="outline" onClick={() => void refetch()}>Retry</Button>
-        </AlertAction>
-      </Alert>
-    );
+  if (!data) {
+    return <LoadError message={errorMessage(error, 'Could not load analytics.')} onRetry={() => void refetch()} />;
   }
 
   const fillPct = data.capacity > 0 ? Math.min(100, Math.round((data.confirmedRegistrations / data.capacity) * 100)) : 0;

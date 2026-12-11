@@ -69,7 +69,7 @@ describe('API client', () => {
   it('rejects a 2xx JSON call whose body is not JSON (WEB3)', async () => {
     stubFetch(() => new Response('<html></html>', { headers: { 'Content-Type': 'text/html' } }));
 
-    await expect(publicClient.GET('/api/events')).rejects.toThrow('Unexpected response from API');
+    await expect(publicClient.GET('/api/events')).rejects.toThrow('The server sent an unexpected response. Try again.');
   });
 
   it('unknownPathFailsTypeCheck (WEB3)', () => {

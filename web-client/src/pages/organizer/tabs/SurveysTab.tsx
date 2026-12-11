@@ -10,6 +10,7 @@ import type { Survey, SurveyQuestionRequest } from '@/lib/types';
 import { QUESTION_TYPES, isKeyOf, questionTypeLabel, countLabel } from '@/lib/labels';
 import { formatDateTime } from '@/lib/datetime';
 import { eventPermissions } from '@/lib/eventPermissions';
+import { fieldsBySentIndex } from '@/lib/fieldErrors';
 import { useEventContext } from '@/pages/organizer/eventContext';
 import { LoadMoreButton } from '@/components/LoadMoreButton';
 import { Button } from '@/components/ui/button';
@@ -17,7 +18,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { FormDialog } from '@/pages/organizer/tabs/FormDialog';
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
-import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
+import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@/components/ui/item';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
@@ -119,10 +120,10 @@ function CreateSurveyDialog({
     setQuestions((q) => q.map((x) => (x.draftId === draftId ? { ...x, ...patch } : x)));
 
   // The list order is the sort order sent to the server.
-  const cleaned: SurveyQuestionRequest[] = questions
-    .filter((q) => q.questionText.trim())
+  const sentDrafts = questions.filter((q) => q.questionText.trim());
+  const cleaned: SurveyQuestionRequest[] = sentDrafts
     .map(({ questionText, questionType, required }, i) => ({ questionText: questionText.trim(), questionType, required, sortOrder: i }));
-  const { busy, run } = useSave(
+  const { busy, run, fields } = useSave(
     () =>
       client.POST('/api/organizer/events/{eventId}/surveys', {
         params: { path: { eventId } },
@@ -132,6 +133,8 @@ function CreateSurveyDialog({
     'Survey created.',
     'Could not create survey.',
   );
+
+  const errors = fieldsBySentIndex(fields, 'questions', sentDrafts.map((q) => q.draftId));
 
   const save = async () => {
     if (!title.trim()) {
@@ -162,11 +165,13 @@ function CreateSurveyDialog({
           <FieldLabel htmlFor="survey-title">Survey title</FieldLabel>
           <Input
             id="survey-title"
+            aria-invalid={Boolean(errors.title)}
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="Post-event feedback"
             required
           />
+          <FieldError>{errors.title}</FieldError>
         </Field>
 
         <div className="flex flex-col gap-3">
@@ -186,7 +191,9 @@ function CreateSurveyDialog({
                   onChange={(e) => update(q.draftId, { questionText: e.target.value })}
                   placeholder="How would you rate the event?"
                   aria-label={`Question ${i + 1}`}
+                  aria-invalid={Boolean(errors[q.draftId])}
                 />
+                <FieldError>{errors[q.draftId]}</FieldError>
                 <div className="flex flex-wrap items-center gap-4">
                   <NativeSelect
                     aria-label={`Question ${i + 1} type`}

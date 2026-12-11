@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { AlertCircleIcon, CheckIcon, CopyIcon, TicketIcon } from 'lucide-react';
+import { CheckIcon, CopyIcon, TicketIcon } from 'lucide-react';
 import { toast } from 'sonner';
-import { api, errorMessage } from '@/lib/api';
+import { api } from '@/lib/api';
 import type { Registration } from '@/lib/types';
 import { formatDateTime } from '@/lib/datetime';
 import { PageLoading } from '@/components/layout/Page';
-import { Alert, AlertTitle } from '@/components/ui/alert';
+import { QueryState } from '@/components/QueryState';
 import {
   Dialog,
   DialogContent,
@@ -50,9 +50,10 @@ export function TicketModal({
 }
 
 function TicketBody({ registration }: { registration: Registration }) {
-  const { data: ticket, error } = api.useQuery('get', '/api/me/registrations/{registrationId}/ticket', {
+  const ticketLoad = api.useQuery('get', '/api/me/registrations/{registrationId}/ticket', {
     params: { path: { registrationId: registration.registrationId } },
   });
+  const { data: ticket } = ticketLoad;
   const [copied, setCopied] = useState(false);
 
   const copy = () => {
@@ -69,14 +70,7 @@ function TicketBody({ registration }: { registration: Registration }) {
   };
 
   return (
-    <>
-      {!ticket && !error ? <PageLoading label="Loading ticket…" /> : null}
-      {error ? (
-        <Alert variant="destructive">
-          <AlertCircleIcon />
-          <AlertTitle>{errorMessage(error, 'Something went wrong.')}</AlertTitle>
-        </Alert>
-      ) : null}
+    <QueryState query={ticketLoad} loading={<PageLoading label="Loading ticket…" />}>
       {ticket ? (
         <div className="flex flex-col gap-4">
           <Item variant="muted">
@@ -110,6 +104,6 @@ function TicketBody({ registration }: { registration: Registration }) {
           </Field>
         </div>
       ) : null}
-    </>
+    </QueryState>
   );
 }

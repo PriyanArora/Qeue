@@ -1,6 +1,7 @@
-import { act, screen } from '@testing-library/react';
+import { act, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import type { EventDetail, RegistrationType } from '@/lib/types';
+import type { EventDetail, RegistrationType, Session } from '@/lib/types';
 import { attendee, event, renderApp } from '@/test/app';
 import { mockApi, type Routes } from '@/test/fetch';
 
@@ -15,6 +16,21 @@ const fullType: RegistrationType = {
   active: true,
   sortOrder: 0,
 };
+
+const session: Session = {
+  id: 's1',
+  eventId: event.id,
+  title: 'Opening talk',
+  description: 'Welcome.',
+  startsAt: event.startsAt,
+  endsAt: event.endsAt,
+  roomName: 'Hall A',
+  capacity: 50,
+  status: 'PUBLISHED',
+  speakers: [],
+};
+
+const serverError = { status: 500, body: { title: 'Internal Server Error', status: 500, detail: 'Unexpected server error' } };
 
 const notFound = { status: 404, body: { title: 'Not Found', status: 404, detail: 'Event not found' } };
 
@@ -53,6 +69,27 @@ describe('event page', () => {
     expect(screen.queryByRole('heading', { name: event.title })).not.toBeInTheDocument();
     release();
     expect(await screen.findByRole('heading', { name: secondEvent.title })).toBeInTheDocument();
+  });
+
+  it('agendaLoadErrorShowsRetryNotComingSoon (ERR15)', async () => {
+    let sessionsFail = true;
+    mockApi({
+      [`GET /api/events/${event.id}`]: () => ({ body: event }),
+      ...emptySetup(event.id),
+      [`GET /api/events/${event.id}/sessions`]: () => (sessionsFail ? serverError : { body: [session] }),
+    });
+    const user = userEvent.setup();
+    renderApp(`/events/${event.id}`);
+
+    const alert = await screen.findByRole('alert');
+    expect(within(alert).getByText('Unexpected server error')).toBeInTheDocument();
+    expect(screen.queryByText('Agenda coming soon')).not.toBeInTheDocument();
+
+    sessionsFail = false;
+    await user.click(within(alert).getByRole('button', { name: 'Retry' }));
+
+    expect(await screen.findByText(session.title)).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('forbiddenShowsAtOnceWithoutRetry (WEB3)', async () => {

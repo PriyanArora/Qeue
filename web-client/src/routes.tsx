@@ -4,7 +4,7 @@ import { PageLoading } from '@/components/layout/Page';
 import { RequireAuth } from '@/components/layout/RequireAuth';
 import { RootLayout } from '@/components/layout/RootLayout';
 import { LandingPage } from '@/pages/LandingPage';
-import { ForbiddenPage, NotFoundPage } from '@/pages/StatusPages';
+import { ForbiddenPage, NotFoundPage, RouteErrorPage } from '@/pages/StatusPages';
 import { LoginPage } from '@/pages/auth/LoginPage';
 import { SignupPage } from '@/pages/auth/SignupPage';
 import { BrowseEventsPage } from '@/pages/events/BrowseEventsPage';
@@ -58,6 +58,7 @@ const GUARDED_PAGES: Record<GuardedPath, NonIndexRouteObject> = {
 export const routes: RouteObject[] = [
   {
     Component: RootLayout,
+    ErrorBoundary: RouteErrorPage,
     hydrateFallbackElement: <PageLoading />,
     children: [
       { path: PATHS.login, Component: LoginPage },

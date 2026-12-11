@@ -14,7 +14,7 @@ describe('site header', () => {
     expect(link).toHaveAttribute('data-active');
   });
 
-  it('signs out from the account menu', async () => {
+  it('accountMenuOpensAndShowsSignOut (ERR13)', async () => {
     mockApi({
       'GET /api/events?page=0': () => ({ body: pageOf([]) }),
       'GET /api/events?size=6': () => ({ body: pageOf([]) }),

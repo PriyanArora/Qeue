@@ -23,7 +23,7 @@ const registration: Registration = {
 const ticket: Ticket = { registrationId: 'r1', eventId: event.id, ticketCode: 'QEUE-1234', issuedAt: '2026-01-01T00:00:00Z' };
 
 describe('ticket modal', () => {
-  it('says the copy failed when the clipboard write is refused', async () => {
+  it('copyFailureIsReported (ERR7)', async () => {
     mockApi({
       'GET /api/me/registrations?page=0': () => ({ body: pageOf([registration]) }),
       'GET /api/me/registrations/r1/ticket': () => ({ body: ticket }),
