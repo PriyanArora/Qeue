@@ -3,6 +3,7 @@ package io.github.priyanarora.qeue.registrationservice.registration;
 import io.github.priyanarora.qeue.registrationservice.web.CurrentUser;
 
 import jakarta.validation.Valid;
+import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -74,9 +75,11 @@ class RegistrationController {
     @GetMapping("/organizer/events/{eventId}/registrations/export.csv")
     public ResponseEntity<String> exportOrganizerRegistrations(@PathVariable UUID eventId, CurrentUser user) {
         String csv = organizerService.exportOrganizerRegistrations(user.requireOrganizerId(), eventId);
+        ContentDisposition attachment = ContentDisposition.attachment()
+                .filename("qeue-event-" + eventId + "-registrations.csv")
+                .build();
         return ResponseEntity.ok()
-                .header(HttpHeaders.CONTENT_DISPOSITION,
-                        "attachment; filename=\"qeue-event-" + eventId + "-registrations.csv\"")
+                .header(HttpHeaders.CONTENT_DISPOSITION, attachment.toString())
                 .contentType(TEXT_CSV)
                 .body(csv);
     }

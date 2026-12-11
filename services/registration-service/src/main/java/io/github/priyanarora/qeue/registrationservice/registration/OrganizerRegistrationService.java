@@ -74,17 +74,17 @@ class OrganizerRegistrationService {
         csv.append(CSV_HEADER);
 
         for (RegistrationResponseDTO registration : registrations) {
-            csv.append(csv(registration.registrationId()));
-            csv.append(',').append(csv(registration.eventId()));
-            csv.append(',').append(csv(registration.attendeeEmail()));
-            csv.append(',').append(csv(registration.attendeeDisplayNameSnapshot()));
-            csv.append(',').append(csv(registration.registrationTypeNameSnapshot()));
-            csv.append(',').append(csv(registration.status()));
-            csv.append(',').append(csv(registration.checkInStatus()));
-            csv.append(',').append(csv(registration.createdAt()));
-            csv.append(',').append(csv(registration.cancelledAt()));
-            csv.append(',').append(csv(registration.checkedInAt()));
-            csv.append(',').append(csv(registration.answers().stream()
+            csv.append(cell(registration.registrationId()));
+            csv.append(',').append(cell(registration.eventId()));
+            csv.append(',').append(cell(registration.attendeeEmail()));
+            csv.append(',').append(cell(registration.attendeeDisplayNameSnapshot()));
+            csv.append(',').append(cell(registration.registrationTypeNameSnapshot()));
+            csv.append(',').append(cell(registration.status()));
+            csv.append(',').append(cell(registration.checkInStatus()));
+            csv.append(',').append(cell(registration.createdAt()));
+            csv.append(',').append(cell(registration.cancelledAt()));
+            csv.append(',').append(cell(registration.checkedInAt()));
+            csv.append(',').append(cell(registration.answers().stream()
                     .map(answer -> answer.questionId() + "=" + Objects.toString(answer.answerText(), ""))
                     .collect(Collectors.joining("; "))));
             csv.append('\n');
@@ -93,7 +93,7 @@ class OrganizerRegistrationService {
         return csv.toString();
     }
 
-    private String csv(Object value) {
+    private String cell(Object value) {
         String text = value == null ? "" : value.toString();
 
         if (!text.isEmpty() && FORMULA_PREFIXES.indexOf(text.charAt(0)) >= 0) {

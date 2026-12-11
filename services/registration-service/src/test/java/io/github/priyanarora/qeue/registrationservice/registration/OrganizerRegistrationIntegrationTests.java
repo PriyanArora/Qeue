@@ -7,6 +7,7 @@ import io.github.priyanarora.qeue.registrationservice.inventory.RegistrationType
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -85,6 +86,8 @@ class OrganizerRegistrationIntegrationTests extends RegistrationIntegrationTest 
         assertThat(mvc.perform(get("/api/organizer/events/{eventId}/registrations/export.csv", eventId)
                         .headers(organizerHeaders(organizerId))))
                 .hasStatusOk()
+                .hasHeader(HttpHeaders.CONTENT_DISPOSITION,
+                        "attachment; filename=\"qeue-event-" + eventId + "-registrations.csv\"")
                 .satisfies(content -> assertThat(content.getResponse().getContentAsString()).contains(questionId
                         + "=Vegetarian"));
     }
