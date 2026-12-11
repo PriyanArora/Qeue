@@ -77,16 +77,20 @@ export function SiteHeader() {
                   </DropdownMenuLabel>
                 </DropdownMenuGroup>
                 <DropdownMenuSeparator />
-                {navItems.map(({ label, to }) => (
-                  <DropdownMenuItem key={to} render={<Link to={to} />}>
-                    {label}
-                  </DropdownMenuItem>
-                ))}
+                <DropdownMenuGroup>
+                  {navItems.map(({ label, to }) => (
+                    <DropdownMenuItem key={to} render={<Link to={to} />}>
+                      {label}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuGroup>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={handleLogout}>
-                  <LogOut />
-                  Sign out
-                </DropdownMenuItem>
+                <DropdownMenuGroup>
+                  <DropdownMenuItem onClick={handleLogout}>
+                    <LogOut />
+                    Sign out
+                  </DropdownMenuItem>
+                </DropdownMenuGroup>
               </DropdownMenuContent>
             </DropdownMenu>
           ) : (
