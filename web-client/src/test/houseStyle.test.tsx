@@ -4,8 +4,8 @@ import { describe, expect, it } from 'vitest';
 const LINT_TIMEOUT_MS = 30_000;
 
 // Snippets are linted at this file's path, so the type-aware rules see them inside the project.
-const eslint = new ESLint({ cwd: new URL('../..', import.meta.url).pathname });
-const filePath = new URL(import.meta.url).pathname;
+const eslint = new ESLint();
+const filePath = decodeURIComponent(new URL(import.meta.url).pathname);
 
 async function ruleIdsFor(code: string): Promise<(string | null)[]> {
   const [result] = await eslint.lintText(code, { filePath });
