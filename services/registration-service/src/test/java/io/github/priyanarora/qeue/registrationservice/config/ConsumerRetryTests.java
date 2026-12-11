@@ -17,14 +17,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 
 class ConsumerRetryTests {
-    private static final String DELAYS_PROPERTY = "qeue.rabbitmq.retry-delays";
     private static final Duration RETRY_BUDGET = Duration.ofMinutes(15);
 
     @Test
     void productionRetryDelaysGrowAndCoverFifteenMinutes_OUT10() throws IOException {
         // The classpath root holds the main properties, the test values sit under config/
         String delays = PropertiesLoaderUtils.loadProperties(new ClassPathResource("application.properties"))
-                .getProperty(DELAYS_PROPERTY);
+                .getProperty(ConsumerRetry.DELAYS_PROPERTY);
         List<Duration> parsed = Arrays.stream(delays.split(",")).map(DurationStyle::detectAndParse).toList();
 
         assertThat(parsed).isSortedAccordingTo(Duration::compareTo).doesNotHaveDuplicates();
@@ -36,7 +35,7 @@ class ConsumerRetryTests {
     void retryDelaysThatDoNotGrowStopStartup_OUT10(List<Duration> delays) {
         assertThatIllegalArgumentException()
                 .isThrownBy(() -> new ConsumerRetry("any.queue", delays, null))
-                .withMessageContaining(DELAYS_PROPERTY);
+                .withMessageContaining(ConsumerRetry.DELAYS_PROPERTY);
     }
 
     static Stream<List<Duration>> delaysThatDoNotGrow() {
