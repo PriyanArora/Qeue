@@ -11,7 +11,7 @@ import java.util.Base64;
 import java.util.Locale;
 import java.util.UUID;
 
-/** Derives a registration's ticket code and the hash stored for check-in (TIX-1, TIX-2). */
+/** Derives a registration's ticket code and the hash stored for check-in. */
 @Component
 public class TicketCodes {
     private static final char[] BASE32 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".toCharArray();
@@ -29,14 +29,17 @@ public class TicketCodes {
         StringBuilder code = new StringBuilder();
         int buffer = 0;
         int bits = 0;
+
         for (int i = 0; i < CODE_BYTES; i++) {
             buffer = (buffer << 8) | (mac[i] & 0xFF);
             bits += 8;
+
             while (bits >= 5) {
                 bits -= 5;
                 code.append(BASE32[(buffer >>> bits) & 31]);
             }
         }
+
         return code.toString();
     }
 

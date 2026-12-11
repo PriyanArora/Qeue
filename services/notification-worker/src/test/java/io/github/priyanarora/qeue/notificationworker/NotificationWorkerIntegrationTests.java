@@ -37,13 +37,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
-// A restarted cached context starts the disabled listener; port 1 keeps it off any real local broker.
+// A restarted cached context starts the disabled listener, and port 1 keeps it off any real local broker
 @SpringBootTest(properties = "spring.rabbitmq.port=1")
 @Import(TestcontainersConfiguration.class)
 @AutoConfigureMockMvc
 @ExtendWith(OutputCaptureExtension.class)
 class NotificationWorkerIntegrationTests {
-
     @Autowired
     private RegistrationNotificationConsumer consumer;
 
@@ -98,7 +97,8 @@ class NotificationWorkerIntegrationTests {
         assertThat(notification.getStatus()).isEqualTo(NotificationStatus.SKIPPED);
         assertThat(notification.getRecipientEmail()).isEqualTo("attendee@example.com");
         assertThat(notification.getRenderedSubject()).isEqualTo("Registration confirmed: Springfield Java Meetup");
-        assertThat(notification.getRenderedBody()).isEqualTo("Your registration for Springfield Java Meetup is confirmed. "
+        assertThat(notification.getRenderedBody()).isEqualTo(
+                "Your registration for Springfield Java Meetup is confirmed. "
                 + "Start: 2026-11-20T18:00:00Z. Venue: Halifax Central Library. Type: General.");
     }
 
@@ -146,8 +146,9 @@ class NotificationWorkerIntegrationTests {
     @Test
     void rejectsCancellationWithoutKnownReason() throws Exception {
         UUID registrationId = UUID.randomUUID();
+        String organizerCancelled = cancelledMessage(registrationId, "ORGANIZER");
 
-        assertThatThrownBy(() -> consumer.consumeRegistrationMessage(cancelledMessage(registrationId, "ORGANIZER"), null))
+        assertThatThrownBy(() -> consumer.consumeRegistrationMessage(organizerCancelled, null))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThat(notificationLogRepository.findAll())
                 .noneMatch(notification -> notification.getRegistrationId().equals(registrationId));
@@ -212,7 +213,8 @@ class NotificationWorkerIntegrationTests {
     static Stream<Arguments> invalidMessages() {
         Consumer<Map<String, Object>> unknownType = payload -> payload.put("eventType", "EventReminder");
         return Stream.of(
-                Arguments.of("unknown type", unknownType, IllegalArgumentException.class, "Unsupported notification event type EventReminder"),
+                Arguments.of("unknown type", unknownType, IllegalArgumentException.class,
+                        "Unsupported notification event type EventReminder"),
                 missing("eventType"),
                 missing("registrationId"),
                 missing("eventId"),

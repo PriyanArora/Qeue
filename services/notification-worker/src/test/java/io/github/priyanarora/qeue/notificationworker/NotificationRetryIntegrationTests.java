@@ -49,7 +49,6 @@ import static org.mockito.Mockito.verify;
 @Import({TestcontainersConfiguration.class, RabbitTestcontainersConfiguration.class})
 @ExtendWith(OutputCaptureExtension.class)
 class NotificationRetryIntegrationTests {
-
     @MockitoBean
     private JavaMailSender mailSender;
 
@@ -96,7 +95,8 @@ class NotificationRetryIntegrationTests {
 
         await().atMost(Duration.ofSeconds(15)).untilAsserted(() ->
                 assertThat(notificationLogRepository
-                        .findByRegistrationIdAndNotificationType(registrationId, NotificationType.REGISTRATION_CONFIRMED))
+                        .findByRegistrationIdAndNotificationType(
+                                registrationId, NotificationType.REGISTRATION_CONFIRMED))
                         .get()
                         .extracting(NotificationLog::getStatus)
                         .isEqualTo(NotificationStatus.SENT));

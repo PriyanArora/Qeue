@@ -6,6 +6,8 @@ import org.springframework.security.oauth2.jwt.Jwt;
 
 /** Maps a user and their token to the auth responses. */
 final class AuthMapper {
+    private static final String BEARER = "Bearer";
+
     private AuthMapper() {
     }
 
@@ -19,7 +21,7 @@ final class AuthMapper {
                 user.getEmail(),
                 user.getDisplayName(),
                 user.getRole(),
-                "Bearer",
+                BEARER,
                 token.getTokenValue(),
                 token.getExpiresAt()
         );

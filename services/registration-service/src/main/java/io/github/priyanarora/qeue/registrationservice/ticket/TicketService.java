@@ -20,7 +20,7 @@ import static org.springframework.http.HttpStatus.CONFLICT;
 import static org.springframework.http.HttpStatus.FORBIDDEN;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
 
-/** An attendee reads their ticket; an organizer scans it at the door. */
+/** An attendee reads their ticket and an organizer scans it at the door. */
 @Service
 public class TicketService {
     private final RegistrationRepository registrationRepository;
@@ -42,30 +42,40 @@ public class TicketService {
     public TicketResponseDTO getTicket(UUID registrationId, UUID attendeeId) {
         Registration registration = registrationRepository.findById(registrationId)
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Registration not found"));
+
         if (!registration.getAttendeeId().equals(attendeeId)) {
             throw new ResponseStatusException(FORBIDDEN, "Cannot view another attendee's ticket");
         }
+
         if (registration.getStatus() != RegistrationStatus.CONFIRMED) {
             throw new ResponseStatusException(CONFLICT, "Only confirmed registrations have tickets");
         }
+
         return TicketMapper.toTicket(registration, ticketCodes.codeFor(registration.getId()));
     }
 
     @Transactional
     public CheckInResponseDTO checkIn(UUID organizerId, UUID eventId, CheckInRequestDTO request) {
-        // Lock the event first, as cancel does, so the status check below cannot race a cancel (CAP-2).
+        // Locks the event first, as cancel does, so the status check below cannot race a cancel
         EventInventory inventory = inventoryAccess.lockOwned(organizerId, eventId);
-        Registration registration = registrationRepository.findByEventIdAndTicketCodeHash(eventId, ticketCodes.hash(request.ticketCode()))
+        Registration registration = registrationRepository.findByEventIdAndTicketCodeHash(eventId,
+                ticketCodes.hash(request.ticketCode()))
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Registration not found for ticket code"));
+
         if (registration.getStatus() != RegistrationStatus.CONFIRMED) {
             throw new ResponseStatusException(CONFLICT, "Cancelled registrations cannot be checked in");
         }
-        boolean firstCheckIn = registrationRepository.markCheckedIn(registration.getId(), organizerId, Instant.now()) == 1;
+
+        boolean firstCheckIn = registrationRepository.markCheckedIn(registration.getId(), organizerId,
+                Instant.now()) == 1;
         registration = registrationRepository.findById(registration.getId())
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Registration not found for ticket code"));
+
         if (firstCheckIn) {
-            outbox.add(registration, inventory, "CheckInCompleted", RegistrationRabbitConfig.CHECK_IN_COMPLETED_ROUTING_KEY, null);
+            outbox.add(registration, inventory, "CheckInCompleted",
+                    RegistrationRabbitConfig.CHECK_IN_COMPLETED_ROUTING_KEY, null);
         }
+
         return TicketMapper.toCheckIn(registration, firstCheckIn);
     }
 }

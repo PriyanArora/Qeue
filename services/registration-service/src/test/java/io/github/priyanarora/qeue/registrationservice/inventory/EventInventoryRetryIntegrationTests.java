@@ -35,7 +35,6 @@ import static org.mockito.Mockito.verify;
 @SpringBootTest(properties = "spring.rabbitmq.listener.simple.auto-startup=true")
 @Import({TestcontainersConfiguration.class, RabbitTestcontainersConfiguration.class})
 class EventInventoryRetryIntegrationTests {
-
     @MockitoSpyBean
     private ObjectMapper objectMapper;
 
@@ -63,21 +62,23 @@ class EventInventoryRetryIntegrationTests {
         doThrow(new IllegalStateException("transient failure")).doCallRealMethod()
                 .when(objectMapper).readValue(eq(payload), eq(EventInventoryMessage.class));
 
-        rabbitTemplate.convertAndSend(RegistrationRabbitConfig.EXCHANGE, RegistrationRabbitConfig.EVENT_PUBLISHED_ROUTING_KEY, payload);
+        rabbitTemplate.convertAndSend(RegistrationRabbitConfig.EXCHANGE,
+                RegistrationRabbitConfig.EVENT_PUBLISHED_ROUTING_KEY, payload);
 
         await().atMost(Duration.ofSeconds(15)).untilAsserted(() ->
                 assertThat(inventoryRepository.findById(eventId)).isPresent());
-        assertThat(rabbitTemplate.receive(RegistrationRabbitConfig.INVENTORY_DEAD_LETTER_QUEUE)).isNull();
+        assertThat(rabbitTemplate.receive(RegistrationRabbitConfig.DEAD_LETTER_QUEUE)).isNull();
     }
 
     @Test
     void unreadableMessageGoesStraightToDeadLetterQueueWithoutRetries() throws Exception {
         String payload = "{not json";
 
-        rabbitTemplate.convertAndSend(RegistrationRabbitConfig.EXCHANGE, RegistrationRabbitConfig.EVENT_PUBLISHED_ROUTING_KEY, payload);
+        rabbitTemplate.convertAndSend(RegistrationRabbitConfig.EXCHANGE,
+                RegistrationRabbitConfig.EVENT_PUBLISHED_ROUTING_KEY, payload);
 
         // Five attempts at the production backoff take 15 s, so a dead letter inside 10 s means there was no retry.
-        Message deadLettered = rabbitTemplate.receive(RegistrationRabbitConfig.INVENTORY_DEAD_LETTER_QUEUE, 10_000);
+        Message deadLettered = rabbitTemplate.receive(RegistrationRabbitConfig.DEAD_LETTER_QUEUE, 10_000);
         assertThat(deadLettered).isNotNull();
         verify(objectMapper, times(1)).readValue(eq(payload), eq(EventInventoryMessage.class));
     }
@@ -102,10 +103,11 @@ class EventInventoryRetryIntegrationTests {
         Optional.ofNullable(eventType).ifPresent(type -> message.put("eventType", type));
         String payload = objectMapper.writeValueAsString(message);
 
-        rabbitTemplate.convertAndSend(RegistrationRabbitConfig.EXCHANGE, RegistrationRabbitConfig.EVENT_PUBLISHED_ROUTING_KEY, payload);
+        rabbitTemplate.convertAndSend(RegistrationRabbitConfig.EXCHANGE,
+                RegistrationRabbitConfig.EVENT_PUBLISHED_ROUTING_KEY, payload);
 
         // Five attempts at the production backoff take 15 s, so a dead letter inside 10 s means there was no retry.
-        Message deadLettered = rabbitTemplate.receive(RegistrationRabbitConfig.INVENTORY_DEAD_LETTER_QUEUE, 10_000);
+        Message deadLettered = rabbitTemplate.receive(RegistrationRabbitConfig.DEAD_LETTER_QUEUE, 10_000);
         assertThat(deadLettered).isNotNull();
         assertThat(new String(deadLettered.getBody(), StandardCharsets.UTF_8)).isEqualTo(payload);
         verify(objectMapper, times(1)).readValue(eq(payload), eq(EventInventoryMessage.class));
@@ -116,10 +118,11 @@ class EventInventoryRetryIntegrationTests {
     void nullBodyIsParkedWithoutRetry_OUT13() throws Exception {
         String payload = "null";
 
-        rabbitTemplate.convertAndSend(RegistrationRabbitConfig.EXCHANGE, RegistrationRabbitConfig.EVENT_PUBLISHED_ROUTING_KEY, payload);
+        rabbitTemplate.convertAndSend(RegistrationRabbitConfig.EXCHANGE,
+                RegistrationRabbitConfig.EVENT_PUBLISHED_ROUTING_KEY, payload);
 
         // Five attempts at the production backoff take 15 s, so a dead letter inside 10 s means there was no retry.
-        Message deadLettered = rabbitTemplate.receive(RegistrationRabbitConfig.INVENTORY_DEAD_LETTER_QUEUE, 10_000);
+        Message deadLettered = rabbitTemplate.receive(RegistrationRabbitConfig.DEAD_LETTER_QUEUE, 10_000);
         assertThat(deadLettered).isNotNull();
         assertThat(new String(deadLettered.getBody(), StandardCharsets.UTF_8)).isEqualTo(payload);
         verify(objectMapper, times(1)).readValue(eq(payload), eq(EventInventoryMessage.class));

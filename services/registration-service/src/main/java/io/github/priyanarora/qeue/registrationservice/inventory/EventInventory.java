@@ -1,6 +1,12 @@
 package io.github.priyanarora.qeue.registrationservice.inventory;
 
-import jakarta.persistence.*;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -27,10 +33,10 @@ public class EventInventory {
     private String timezone;
 
     @Column(nullable = false)
-    private Integer capacity;
+    private int capacity;
 
     @Column(nullable = false)
-    private Integer confirmedCount;
+    private int confirmedCount;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
@@ -90,19 +96,19 @@ public class EventInventory {
         this.timezone = timezone;
     }
 
-    public Integer getCapacity() {
+    public int getCapacity() {
         return capacity;
     }
 
-    public void setCapacity(Integer capacity) {
+    public void setCapacity(int capacity) {
         this.capacity = capacity;
     }
 
-    public Integer getConfirmedCount() {
+    public int getConfirmedCount() {
         return confirmedCount;
     }
 
-    public void setConfirmedCount(Integer confirmedCount) {
+    public void setConfirmedCount(int confirmedCount) {
         this.confirmedCount = confirmedCount;
     }
 

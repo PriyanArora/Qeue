@@ -11,7 +11,6 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @EnableScheduling
 @EnableConfigurationProperties(TicketProperties.class)
 public class RegistrationServiceApplication {
-
     public static void main(String[] args) {
         SpringApplication.run(RegistrationServiceApplication.class, args);
     }

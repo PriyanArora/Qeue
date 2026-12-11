@@ -13,8 +13,8 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.*;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 class SurveySubmissionIntegrationTests extends RegistrationIntegrationTest {
     @Test
@@ -25,7 +25,8 @@ class SurveySubmissionIntegrationTests extends RegistrationIntegrationTest {
         UUID surveyId = UUID.randomUUID();
         UUID questionId = UUID.randomUUID();
         inventoryRepository.saveAndFlush(inventory(eventId, organizerId, 5, 0, EventStatus.PUBLISHED));
-        eventInventoryConsumer.consumeEventMessage(surveyMessage(eventId, surveyId, List.of(surveyQuestion(questionId, false, "TEXT"))), null);
+        eventInventoryConsumer.consumeEventMessage(surveyMessage(eventId, surveyId, List.of(surveyQuestion(questionId,
+                false, "TEXT"))), null);
         registerAndReadId(eventId, attendeeId, "survey@example.com", "survey-registration");
 
         String requestBody = objectMapper.writeValueAsString(Map.of("answers", List.of(Map.of(
@@ -55,7 +56,8 @@ class SurveySubmissionIntegrationTests extends RegistrationIntegrationTest {
                         .content(requestBody)))
                 .hasStatus(HttpStatus.FORBIDDEN)
                 .bodyJson()
-                .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo("Only confirmed attendees can submit this survey"));
+                .hasPathSatisfying("$.detail",
+                        value -> assertThat(value).isEqualTo("Only confirmed attendees can submit this survey"));
 
         assertThat(mvc.perform(get("/api/organizer/events/{eventId}/surveys/{surveyId}/responses", eventId, surveyId)
                         .headers(organizerHeaders(organizerId))))
@@ -77,15 +79,18 @@ class SurveySubmissionIntegrationTests extends RegistrationIntegrationTest {
         eventInventoryConsumer.consumeEventMessage(surveyMessage(eventId, surveyId, List.of(
                 surveyQuestion(ratingId, true, "RATING_1_TO_5"), surveyQuestion(commentId, false, "TEXT"))), null);
 
-        assertBadRequest(submitSurvey(eventId, surveyId, attendeeId, List.of(Map.of("questionId", commentId, "answerText", "Great"))),
+        assertBadRequest(submitSurvey(eventId, surveyId, attendeeId, List.of(Map.of("questionId", commentId,
+                "answerText", "Great"))),
                 "Every required question needs an answer");
         assertBadRequest(submitSurvey(eventId, surveyId, attendeeId, List.of(
                 Map.of("questionId", ratingId, "ratingValue", 5),
-                Map.of("questionId", UUID.randomUUID(), "answerText", "x"))), "Question does not belong to this survey");
+                Map.of("questionId", UUID.randomUUID(), "answerText", "x"))),
+                        "Question does not belong to this survey");
         assertBadRequest(submitSurvey(eventId, surveyId, attendeeId, List.of(
                 Map.of("questionId", ratingId, "ratingValue", 5),
                 Map.of("questionId", ratingId, "ratingValue", 4))), "Each question can be answered only once");
-        assertBadRequest(submitSurvey(eventId, surveyId, attendeeId, List.of(Map.of("questionId", ratingId, "answerText", "5"))),
+        assertBadRequest(submitSurvey(eventId, surveyId, attendeeId, List.of(Map.of("questionId", ratingId,
+                "answerText", "5"))),
                 "Answer does not match the question type");
         assertBadRequest(submitSurvey(eventId, surveyId, attendeeId, List.of(
                 Map.of("questionId", ratingId, "ratingValue", 5),
@@ -126,7 +131,8 @@ class SurveySubmissionIntegrationTests extends RegistrationIntegrationTest {
                 .hasStatus(HttpStatus.CREATED);
     }
 
-    private MvcTestResult submitSurvey(UUID eventId, UUID surveyId, UUID attendeeId, List<Map<String, Object>> answers) {
+    private MvcTestResult submitSurvey(UUID eventId, UUID surveyId, UUID attendeeId, List<Map<String,
+            Object>> answers) {
         return mvc.perform(post("/api/events/{eventId}/surveys/{surveyId}/responses", eventId, surveyId)
                 .headers(attendeeHeaders(attendeeId, "survey-answers@example.com"))
                 .contentType(MediaType.APPLICATION_JSON)

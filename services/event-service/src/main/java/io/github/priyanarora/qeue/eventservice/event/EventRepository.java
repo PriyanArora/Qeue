@@ -16,7 +16,7 @@ public interface EventRepository extends JpaRepository<Event, UUID> {
 
     List<Event> findByOrganizerIdOrderByStartsAtAsc(UUID organizerId);
 
-    /** Every write that checks the event's status takes this lock, so publish's snapshot never misses a concurrent setup write (ADR 0004) and nothing is written after a cancel. */
+    /** Every status-checked write takes this lock, so publish sees every setup write and none follows a cancel. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select event from Event event where event.id = :eventId")
     Optional<Event> findByIdForUpdate(@Param("eventId") UUID eventId);

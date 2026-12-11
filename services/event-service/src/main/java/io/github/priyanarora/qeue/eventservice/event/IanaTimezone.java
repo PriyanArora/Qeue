@@ -23,7 +23,6 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME;
 @Target({METHOD, FIELD, ANNOTATION_TYPE, CONSTRUCTOR, PARAMETER, TYPE_USE})
 @Retention(RUNTIME)
 @interface IanaTimezone {
-
     String message() default "Timezone must be an IANA time zone id";
 
     Class<?>[] groups() default {};
@@ -32,7 +31,6 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME;
 
     /** Accepts null, so @NotBlank alone reports a missing value. */
     class Validator implements ConstraintValidator<IanaTimezone, String> {
-
         private static final Set<String> ZONE_IDS = ZoneId.getAvailableZoneIds();
 
         @Override

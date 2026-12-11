@@ -5,7 +5,7 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
-// No filter chain: the gateway authenticates and forwards X-User-* (ADR 0002).
+// No filter chain because the gateway authenticates and forwards X-User-*
 @Configuration
 class SecurityConfig {
     @Bean

@@ -67,7 +67,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 
-// RANDOM_PORT: the mock servlet skips the ERROR dispatch, which the ERR-5 test needs a real server for.
+// RANDOM_PORT because the mock servlet skips the ERROR dispatch, which the unknown-path test needs
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "gateway.jwt.issuer=" + GatewayRoutingIntegrationTests.ISSUER
 })
@@ -113,7 +113,7 @@ class GatewayRoutingIntegrationTests {
     @Autowired
     private MockMvcTester mvc;
 
-    // Reads a bodyless request's empty stream to the end, as Tomcat reports it finished, so the gateway forwards no body
+    // Reads a bodyless request's empty stream to the end so Tomcat reports it finished and no body is forwarded
     @TestConfiguration(proxyBeanMethods = false)
     static class FinishedEmptyBody {
         private static final RequestPostProcessor FINISH_EMPTY_BODY = request -> {
@@ -211,14 +211,16 @@ class GatewayRoutingIntegrationTests {
                 .bodyJson()
                 .hasPathSatisfying("$.status", value -> assertThat(value).isEqualTo(401))
                 .hasPathSatisfying("$.title", value -> assertThat(value).isEqualTo("Unauthorized"))
-                .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo("Missing, invalid or expired token"))
+                .hasPathSatisfying("$.detail",
+                        value -> assertThat(value).isEqualTo("Missing, invalid or expired token"))
                 .hasPathSatisfying("$.instance", value -> assertThat(value).isEqualTo("/api/organizer/events"));
     }
 
     @Test
     void anonymousCallerSeesRealErrorStatusNotUnauthorized() throws Exception {
         // Spring Security's firewall rejects the semicolon with sendError(400), which dispatches to /error.
-        HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/events;x=1")).build();
+        URI matrixUri = URI.create("http://localhost:" + port + "/api/events;x=1");
+        HttpRequest request = HttpRequest.newBuilder(matrixUri).build();
 
         try (HttpClient client = HttpClient.newHttpClient()) {
             HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
@@ -250,9 +252,10 @@ class GatewayRoutingIntegrationTests {
 
     static Stream<Arguments> badTokens() {
         Instant later = Instant.now().plusSeconds(3600);
+        Instant earlier = Instant.now().minusSeconds(3600);
         return Stream.of(
                 Arguments.of("malformed", "invalid-token"),
-                Arguments.of("expired", sign(TestKeys.PAIR, claims(ISSUER, "ORGANIZER", NAME, Instant.now().minusSeconds(3600)))),
+                Arguments.of("expired", sign(TestKeys.PAIR, claims(ISSUER, "ORGANIZER", NAME, earlier))),
                 Arguments.of("wrong issuer", sign(TestKeys.PAIR, claims("someone-else", "ORGANIZER", NAME, later))),
                 Arguments.of("re-signed with another key", sign(ANOTHER_KEY, claims(ISSUER, "ORGANIZER", NAME, later))),
                 Arguments.of("unknown role", sign(TestKeys.PAIR, claims(ISSUER, "ADMIN", NAME, later))),
@@ -271,9 +274,11 @@ class GatewayRoutingIntegrationTests {
 
     static Stream<Arguments> nonRs256Tokens() {
         JwtClaimsSet claims = claims(ISSUER, "ORGANIZER", NAME, Instant.now().plusSeconds(3600)).build();
+        byte[] oldSecret = OLD_SHARED_SECRET.getBytes(StandardCharsets.UTF_8);
+        byte[] publicKey = TestKeys.publicPem().getBytes(StandardCharsets.US_ASCII);
         return Stream.of(
-                Arguments.of("HS256 under the old shared secret", hs256(OLD_SHARED_SECRET.getBytes(StandardCharsets.UTF_8), claims)),
-                Arguments.of("HS256 keyed with the public key", hs256(TestKeys.publicPem().getBytes(StandardCharsets.US_ASCII), claims)),
+                Arguments.of("HS256 under the old shared secret", hs256(oldSecret, claims)),
+                Arguments.of("HS256 keyed with the public key", hs256(publicKey, claims)),
                 Arguments.of("alg none", unsigned(claims)));
     }
 
@@ -290,8 +295,11 @@ class GatewayRoutingIntegrationTests {
     static Stream<Arguments> otherAudiences() {
         Instant later = Instant.now().plusSeconds(3600);
         return Stream.of(
-                Arguments.of("another audience", sign(TestKeys.PAIR, claims(ISSUER, "ORGANIZER", NAME, later).audience(List.of("another-api")))),
-                Arguments.of("no audience", sign(TestKeys.PAIR, claims(ISSUER, "ORGANIZER", NAME, later).claims(all -> all.remove("aud")))));
+                Arguments.of("another audience",
+                        sign(TestKeys.PAIR, claims(ISSUER, "ORGANIZER", NAME, later).audience(List.of("another-api")))),
+                Arguments.of("no audience",
+                        sign(TestKeys.PAIR, claims(ISSUER, "ORGANIZER", NAME, later)
+                                .claims(all -> all.remove("aud")))));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -306,10 +314,13 @@ class GatewayRoutingIntegrationTests {
 
     static Stream<Arguments> invalidTokens() {
         Instant later = Instant.now().plusSeconds(3600);
+        Instant earlier = Instant.now().minusSeconds(3600);
         return Stream.of(
                 Arguments.of("malformed", "invalid-token"),
-                Arguments.of("expired", sign(TestKeys.PAIR, claims(ISSUER, "ORGANIZER", NAME, Instant.now().minusSeconds(3600)))),
-                Arguments.of("wrong audience", sign(TestKeys.PAIR, claims(ISSUER, "ORGANIZER", NAME, later).audience(List.of("another-api")))));
+                Arguments.of("expired", sign(TestKeys.PAIR, claims(ISSUER, "ORGANIZER", NAME, earlier))),
+                Arguments.of("wrong audience",
+                        sign(TestKeys.PAIR, claims(ISSUER, "ORGANIZER", NAME, later)
+                                .audience(List.of("another-api")))));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -325,7 +336,8 @@ class GatewayRoutingIntegrationTests {
                 .bodyJson()
                 .hasPathSatisfying("$.status", value -> assertThat(value).isEqualTo(401))
                 .hasPathSatisfying("$.title", value -> assertThat(value).isEqualTo("Unauthorized"))
-                .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo("Missing, invalid or expired token"))
+                .hasPathSatisfying("$.detail",
+                        value -> assertThat(value).isEqualTo("Missing, invalid or expired token"))
                 .hasPathSatisfying("$.instance", value -> assertThat(value).isEqualTo("/api/organizer/events"));
     }
 
@@ -392,14 +404,17 @@ class GatewayRoutingIntegrationTests {
 
     @ParameterizedTest(name = "{1} {2}")
     @MethodSource("contractOperations")
-    void everyContractOperationReachesItsService_AUTH5(String service, String method, String template) throws Exception {
+    void everyContractOperationReachesItsService_AUTH5(String service, String method, String template)
+            throws Exception {
         String path = template.replaceAll(PATH_PARAMETER, PATH_ID);
         String admittedAs = ROLES_TO_TRY.stream()
                 .filter(role -> mvc.perform(operation(method, path, role)).getResponse().getStatus() / 100 == 2)
                 .findFirst()
                 .orElse(NOT_ADMITTED);
 
-        assertThat(admittedAs).as("first role admitted to %s %s", method, path).isEqualTo(firstAdmittedRole(method, template));
+        assertThat(admittedAs)
+                .as("first role admitted to %s %s", method, path)
+                .isEqualTo(firstAdmittedRole(method, template));
         Received reached = nextReceived();
         assertThat(reached.service()).isEqualTo(service);
         assertThat(reached.uri()).isEqualTo(path);
@@ -496,7 +511,9 @@ class GatewayRoutingIntegrationTests {
         return Optional.of(template)
                 .filter(path -> path.startsWith("/api/organizer/"))
                 .map(path -> "ORGANIZER")
-                .or(() -> Optional.of(method + " " + template).filter(PUBLIC_OPERATIONS::contains).map(operation -> ANONYMOUS))
+                .or(() -> Optional.of(method + " " + template)
+                        .filter(PUBLIC_OPERATIONS::contains)
+                        .map(operation -> ANONYMOUS))
                 .orElse("ATTENDEE");
     }
 
@@ -537,7 +554,8 @@ class GatewayRoutingIntegrationTests {
 
     private static String hs256(byte[] secret, JwtClaimsSet claims) {
         NimbusJwtEncoder encoder = NimbusJwtEncoder.withSecretKey(new SecretKeySpec(secret, "HmacSHA256")).build();
-        return encoder.encode(JwtEncoderParameters.from(JwsHeader.with(MacAlgorithm.HS256).build(), claims)).getTokenValue();
+        JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();
+        return encoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();
     }
 
     // header.payload. with an empty signature, which no encoder will produce
@@ -574,7 +592,8 @@ class GatewayRoutingIntegrationTests {
                 received.add(new Received(name, exchange.getRequestURI().toString(), exchange.getRequestHeaders()));
                 byte[] body = ("{\"service\":\"" + name + "\"}").getBytes(StandardCharsets.UTF_8);
                 exchange.getResponseHeaders().set("Content-Type", "application/json");
-                exchange.sendResponseHeaders(DOWNSTREAM_STATUS.getOrDefault(exchange.getRequestMethod(), 200), body.length);
+                int status = DOWNSTREAM_STATUS.getOrDefault(exchange.getRequestMethod(), 200);
+                exchange.sendResponseHeaders(status, body.length);
                 exchange.getResponseBody().write(body);
                 exchange.close();
             });

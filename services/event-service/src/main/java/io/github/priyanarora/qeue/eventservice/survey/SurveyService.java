@@ -60,6 +60,7 @@ class SurveyService {
         if (event.getStatus() == EventStatus.PUBLISHED) {
             outbox.surveyPublished(saved);
         }
+
         return toSurveyResponses(List.of(saved)).getFirst();
     }
 

@@ -9,7 +9,6 @@
         <relativePath>../../pom.xml</relativePath>
     </parent>
     <artifactId>gateway-service</artifactId>
-    <name>gateway-service</name>
 
     <dependencies>
         <dependency>

@@ -13,7 +13,9 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 class WebIntegrationTests extends EventIntegrationTest {
     @Test
@@ -61,8 +63,11 @@ class WebIntegrationTests extends EventIntegrationTest {
 
         int status = transactionTemplate.execute(tx -> {
             eventService.cancel(ORGANIZER_ID, eventId);
-            return CompletableFuture.supplyAsync(() -> mvc.perform(post("/api/organizer/events/{eventId}/publish", eventId)
-                            .headers(organizerHeaders())).getResponse().getStatus())
+            return CompletableFuture.supplyAsync(() -> mvc.perform(
+                                    post("/api/organizer/events/{eventId}/publish", eventId)
+                                            .headers(organizerHeaders()))
+                            .getResponse()
+                            .getStatus())
                     .orTimeout(15, TimeUnit.SECONDS)
                     .join();
         });

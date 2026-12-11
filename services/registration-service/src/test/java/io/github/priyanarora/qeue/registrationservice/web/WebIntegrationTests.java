@@ -16,8 +16,9 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.*;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
 class WebIntegrationTests extends RegistrationIntegrationTest {
     @Test
@@ -47,7 +48,8 @@ class WebIntegrationTests extends RegistrationIntegrationTest {
     @Test
     void frameworkErrorsAreClientErrorsNotServerErrors() throws Exception {
         UUID organizerId = UUID.randomUUID();
-        EventInventory inventory = inventoryRepository.saveAndFlush(inventory(UUID.randomUUID(), organizerId, 5, 0, EventStatus.PUBLISHED));
+        EventInventory inventory = inventoryRepository.saveAndFlush(inventory(UUID.randomUUID(), organizerId, 5, 0,
+                EventStatus.PUBLISHED));
 
         assertThat(mvc.perform(get("/api/me/registrations/not-a-uuid/ticket")
                         .headers(attendeeHeaders(UUID.randomUUID(), "bad-id@example.com"))))
@@ -74,10 +76,12 @@ class WebIntegrationTests extends RegistrationIntegrationTest {
         try (var executor = Executors.newSingleThreadExecutor()) {
             int status = transactionTemplate.execute(tx -> {
                 lockEvent(eventId);
-                Future<Integer> attempt = executor.submit(() -> mvc.perform(post("/api/events/{eventId}/registrations", eventId)
+                Future<Integer> attempt = executor.submit(() -> mvc.perform(post("/api/events/{eventId}/registrations",
+                        eventId)
                                 .headers(attendeeHeaders(UUID.randomUUID(), "lock-timeout@example.com"))
                                 .contentType(MediaType.APPLICATION_JSON)
                                 .content(registrationRequest("lock-timeout"))).getResponse().getStatus());
+
                 try {
                     return attempt.get(15, TimeUnit.SECONDS);
                 } catch (Exception ex) {
@@ -86,6 +90,7 @@ class WebIntegrationTests extends RegistrationIntegrationTest {
             });
             assertThat(status).isEqualTo(503);
         }
+
         assertThat(inventoryRepository.findById(eventId).orElseThrow().getConfirmedCount()).isZero();
     }
 }

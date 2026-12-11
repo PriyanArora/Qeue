@@ -37,7 +37,9 @@ public abstract class IdentityIntegrationTest {
     // The gateway checks the bearer token on /me and forwards X-User-Id.
     protected static final ResultMatcher MATCHES_CONTRACT = openApi().isValid(OpenApiInteractionValidator
             .createForSpecificationUrl("../../contracts/openapi/identity-api.yaml")
-            .withLevelResolver(LevelResolver.create().withLevel("validation.request.security", ValidationReport.Level.IGNORE).build())
+            .withLevelResolver(LevelResolver.create()
+                    .withLevel("validation.request.security", ValidationReport.Level.IGNORE)
+                    .build())
             .build());
     protected static final String PASSWORD = "ValidPassword1!";
 

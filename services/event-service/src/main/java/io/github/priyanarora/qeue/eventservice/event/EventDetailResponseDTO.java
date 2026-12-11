@@ -16,7 +16,7 @@ record EventDetailResponseDTO(
         String timezone,
         Instant startsAt,
         Instant endsAt,
-        Integer capacity,
+        int capacity,
         EventStatus status,
         Instant createdAt,
         Instant updatedAt

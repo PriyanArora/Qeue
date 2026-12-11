@@ -16,7 +16,8 @@ import static org.awaitility.Awaitility.await;
 
 /** Races requests against row locks held by a test transaction, watching Postgres instead of guessing with sleeps. */
 public final class LockRaces {
-    private static final String LOCK_WAITERS = "select count(*) from pg_stat_activity where wait_event_type = 'Lock' and datname = current_database()";
+    private static final String LOCK_WAITERS =
+            "select count(*) from pg_stat_activity where wait_event_type = 'Lock' and datname = current_database()";
 
     private final TransactionTemplate transactionTemplate;
     private final JdbcTemplate jdbcTemplate;
@@ -26,16 +27,19 @@ public final class LockRaces {
         this.jdbcTemplate = jdbcTemplate;
     }
 
-    /** Runs the task on that many threads, all queued behind the locks the lock step takes, then commits and returns their results. */
+    /** Runs the task on that many threads queued behind the lock step, then commits and returns the results. */
     public <T> List<T> runWhileLocked(Runnable lock, int threads, Callable<T> task) {
         try (var executor = Executors.newFixedThreadPool(threads)) {
             List<Future<T>> futures = transactionTemplate.execute(status -> {
                 lock.run();
-                List<Future<T>> started = IntStream.range(0, threads).mapToObj(thread -> executor.submit(task)).toList();
+                List<Future<T>> started = IntStream.range(0, threads)
+                        .mapToObj(thread -> executor.submit(task))
+                        .toList();
                 awaitLockWaiters(threads);
                 assertThat(started).noneMatch(Future::isDone);
                 return started;
             });
+
             return futures.stream().map(LockRaces::result).toList();
         }
     }

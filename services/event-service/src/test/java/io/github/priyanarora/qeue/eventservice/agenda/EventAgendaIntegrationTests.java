@@ -15,7 +15,11 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 
 class EventAgendaIntegrationTests extends EventIntegrationTest {
     @Test
@@ -40,7 +44,8 @@ class EventAgendaIntegrationTests extends EventIntegrationTest {
                 .hasStatus(HttpStatus.BAD_REQUEST)
                 .hasContentType(MediaType.APPLICATION_PROBLEM_JSON)
                 .bodyJson()
-                .hasPathSatisfying("$.fields.endsAt", value -> assertThat(value).isEqualTo("End time must be after start time"));
+                .hasPathSatisfying("$.fields.endsAt",
+                        value -> assertThat(value).isEqualTo("End time must be after start time"));
     }
 
     @Test
@@ -64,7 +69,8 @@ class EventAgendaIntegrationTests extends EventIntegrationTest {
                         )))))
                 .hasStatus(HttpStatus.BAD_REQUEST)
                 .bodyJson()
-                .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo("Session must be inside event time range"));
+                .hasPathSatisfying("$.detail",
+                        value -> assertThat(value).isEqualTo("Session must be inside event time range"));
     }
 
     @Test
@@ -80,7 +86,8 @@ class EventAgendaIntegrationTests extends EventIntegrationTest {
                         .content(sessionRequest("Borrowed Speaker", created.startsAt(), foreignSpeakerId))))
                 .hasStatus(HttpStatus.BAD_REQUEST)
                 .bodyJson()
-                .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo("Every session speaker must belong to the event"));
+                .hasPathSatisfying("$.detail",
+                        value -> assertThat(value).isEqualTo("Every session speaker must belong to the event"));
 
         assertThat(mvc.perform(get("/api/organizer/events/{eventId}/sessions", eventId)
                         .headers(organizerHeaders())))
@@ -133,7 +140,9 @@ class EventAgendaIntegrationTests extends EventIntegrationTest {
     void unknownSpeakerDetailNamesWhatIsMissing() throws Exception {
         UUID eventId = createDraftEvent("Missing Speaker " + UUID.randomUUID(), 20).id();
 
-        assertThat(mvc.perform(delete("/api/organizer/events/{eventId}/speakers/{speakerId}", eventId, UUID.randomUUID())
+        UUID unknownSpeakerId = UUID.randomUUID();
+
+        assertThat(mvc.perform(delete("/api/organizer/events/{eventId}/speakers/{speakerId}", eventId, unknownSpeakerId)
                         .headers(organizerHeaders())))
                 .hasStatus(HttpStatus.NOT_FOUND)
                 .bodyJson()
@@ -150,7 +159,8 @@ class EventAgendaIntegrationTests extends EventIntegrationTest {
             "DELETE, /sessions/{id}, sessions",
             "POST,   /surveys,       surveys"
     })
-    void cancelledEventRejectsAgendaAndSurveyWrites(HttpMethod method, String subPath, String resource) throws Exception {
+    void cancelledEventRejectsAgendaAndSurveyWrites(HttpMethod method, String subPath, String resource)
+            throws Exception {
         DraftEvent created = createDraftEvent("Cancelled Setup " + UUID.randomUUID(), 20);
         UUID eventId = created.id();
         assertThat(mvc.perform(post("/api/organizer/events/{eventId}/cancel", eventId)
@@ -163,7 +173,8 @@ class EventAgendaIntegrationTests extends EventIntegrationTest {
                         .content(setupBody(resource, created.startsAt()))))
                 .hasStatus(HttpStatus.CONFLICT)
                 .bodyJson()
-                .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo("Cancelled events cannot be changed"));
+                .hasPathSatisfying("$.detail",
+                        value -> assertThat(value).isEqualTo("Cancelled events cannot be changed"));
 
         assertThat(mvc.perform(get("/api/organizer/events/{eventId}/" + resource, eventId)
                         .headers(organizerHeaders())))

@@ -10,7 +10,7 @@ record RegistrationQuestionResponseDTO(
         String questionText,
         QuestionType questionType,
         boolean required,
-        Integer sortOrder,
+        int sortOrder,
         boolean active
 ) {
 }

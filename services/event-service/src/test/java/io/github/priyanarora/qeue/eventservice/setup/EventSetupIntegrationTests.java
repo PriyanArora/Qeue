@@ -24,7 +24,11 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 
 class EventSetupIntegrationTests extends EventIntegrationTest {
     @Test
@@ -211,8 +215,11 @@ class EventSetupIntegrationTests extends EventIntegrationTest {
 
     static Stream<Arguments> setupItemsWithoutActiveFlag() {
         return Stream.of(
-                Arguments.of("registration-types", Map.of("name", "Student", "description", "Student attendee", "capacity", 10, "sortOrder", 1)),
-                Arguments.of("registration-questions", Map.of("questionText", "Dietary restrictions?", "questionType", "TEXT", "required", true, "sortOrder", 1)));
+                Arguments.of("registration-types", Map.of(
+                        "name", "Student", "description", "Student attendee", "capacity", 10, "sortOrder", 1)),
+                Arguments.of("registration-questions", Map.of(
+                        "questionText", "Dietary restrictions?", "questionType", "TEXT", "required", true,
+                        "sortOrder", 1)));
     }
 
     @Test
@@ -226,7 +233,9 @@ class EventSetupIntegrationTests extends EventIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(questionRequest(true))))
                 .hasStatus(HttpStatus.CONFLICT);
-        assertThat(mvc.perform(put("/api/organizer/events/{eventId}/registration-questions/{questionId}", eventId, questionId)
+        String questionPath = "/api/organizer/events/{eventId}/registration-questions/{questionId}";
+
+        assertThat(mvc.perform(put(questionPath, eventId, questionId)
                         .headers(organizerHeaders())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(questionRequest(true))))
@@ -245,7 +254,8 @@ class EventSetupIntegrationTests extends EventIntegrationTest {
 
         lockRaces().runWhileLocked(
                 () -> questionId.set(setupService.createQuestion(ORGANIZER_ID, eventId,
-                        new RegistrationQuestionRequestDTO("Dietary restrictions?", QuestionType.TEXT, true, 1, true)).id()),
+                        new RegistrationQuestionRequestDTO("Dietary restrictions?", QuestionType.TEXT, true, 1, true))
+                        .id()),
                 1,
                 () -> {
                     publish(eventId);
@@ -259,8 +269,13 @@ class EventSetupIntegrationTests extends EventIntegrationTest {
 
     @ParameterizedTest(name = "{0} {3}")
     @MethodSource("invalidSetupFields")
-    void rejectsOversizedListsMissingRequiredFlagsAndNonHttpsUrls(String resource, HttpMethod method, String subPath,
-                                                                  String field, Object value, String errorField) throws Exception {
+    void rejectsOversizedListsMissingRequiredFlagsAndNonHttpsUrls(
+            String resource,
+            HttpMethod method,
+            String subPath,
+            String field,
+            Object value,
+            String errorField) throws Exception {
         DraftEvent created = createDraftEvent("Invalid " + resource + " " + UUID.randomUUID(), 20);
         UUID eventId = created.id();
         Map<String, Object> body = new HashMap<>(objectMapper.readValue(
@@ -339,6 +354,7 @@ class EventSetupIntegrationTests extends EventIntegrationTest {
     }
 
     private static Arguments setupRow(String resource, Object... row) {
-        return Arguments.of(Stream.concat(Stream.of(resource, HttpMethod.POST, "/" + resource), Stream.of(row)).toArray());
+        Stream<Object> head = Stream.of(resource, HttpMethod.POST, "/" + resource);
+        return Arguments.of(Stream.concat(head, Stream.of(row)).toArray());
     }
 }

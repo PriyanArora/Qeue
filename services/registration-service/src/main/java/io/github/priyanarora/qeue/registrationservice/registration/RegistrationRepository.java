@@ -41,15 +41,18 @@ public interface RegistrationRepository extends JpaRepository<Registration, UUID
     @Query("select registration.eventId from Registration registration where registration.id = :id")
     Optional<UUID> findEventIdById(@Param("id") UUID id);
 
-    /** Returns 1 for the first check-in and 0 for a repeat scan (TIX-9). */
+    /** Returns 1 for the first check-in and 0 for a repeat scan. */
     @Modifying(clearAutomatically = true)
     @Query("""
             update Registration registration
-            set registration.checkInStatus = io.github.priyanarora.qeue.registrationservice.registration.CheckInStatus.CHECKED_IN,
+            set registration.checkInStatus =
+                    io.github.priyanarora.qeue.registrationservice.registration.CheckInStatus.CHECKED_IN,
                 registration.checkedInAt = :checkedInAt,
                 registration.checkedInByOrganizerId = :organizerId
             where registration.id = :id
-              and registration.checkInStatus <> io.github.priyanarora.qeue.registrationservice.registration.CheckInStatus.CHECKED_IN
+              and registration.checkInStatus <>
+                    io.github.priyanarora.qeue.registrationservice.registration.CheckInStatus.CHECKED_IN
             """)
-    int markCheckedIn(@Param("id") UUID id, @Param("organizerId") UUID organizerId, @Param("checkedInAt") Instant checkedInAt);
+    int markCheckedIn(@Param("id") UUID id, @Param("organizerId") UUID organizerId,
+            @Param("checkedInAt") Instant checkedInAt);
 }

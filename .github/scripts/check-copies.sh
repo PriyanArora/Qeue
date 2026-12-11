@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Fails when a file copied across services differs once the service name is replaced.
+set -euo pipefail
+
+cd "$(git rev-parse --show-toplevel)"
+
+status=0
+
+# Prints a copy with every spelling of its service name replaced by SVC.
+normalize() {
+  local svc="$1" file="$2"
+  local Svc="${svc^}"
+  sed -e "s/${svc}service/SVCservice/g" \
+      -e "s/${Svc}Outbox/SVCOutbox/g" \
+      -e "s/${Svc}RabbitConfig/SVCRabbitConfig/g" \
+      -e "s/${svc}_outbox/SVC_outbox/g" "$file"
+}
+
+# Diffs one copy in every listed service against the copy in the first one.
+check() {
+  local tree="$1" path="$2"
+  shift 2
+  local first="$1" first_file
+  first_file="services/${first}-service/src/${tree}/java/io/github/priyanarora/qeue/${first}service/${path//\{Svc\}/${first^}}"
+
+  for svc in "${@:2}"; do
+    local file="services/${svc}-service/src/${tree}/java/io/github/priyanarora/qeue/${svc}service/${path//\{Svc\}/${svc^}}"
+
+    if ! diff -u --label "$first_file" --label "$file" <(normalize "$first" "$first_file") <(normalize "$svc" "$file"); then
+      status=1
+    fi
+  done
+}
+
+check main web/CurrentUser.java identity event registration
+check main web/CurrentUserResolver.java identity event registration
+check main web/RequestIdFilter.java identity event registration
+check main web/ProblemInstanceInterceptor.java identity event registration gateway
+check main outbox/{Svc}OutboxPublisher.java event registration
+check main outbox/{Svc}OutboxMessage.java event registration
+check main outbox/{Svc}OutboxRepository.java event registration
+check main outbox/OutboxStatus.java event registration
+check test LockRaces.java event registration
+
+exit "$status"

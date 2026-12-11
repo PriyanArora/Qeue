@@ -11,7 +11,7 @@ import java.util.UUID;
 
 import static org.springframework.http.HttpStatus.NOT_FOUND;
 
-/** Registration questions and types; editable only while the event is a draft (ADR 0004). */
+/** Registration questions and types, editable only while the event is a draft. */
 @Service
 public class EventSetupService {
     private final RegistrationQuestionRepository questionRepository;
@@ -29,17 +29,26 @@ public class EventSetupService {
     @Transactional(readOnly = true)
     public List<RegistrationQuestionResponseDTO> listOrganizerQuestions(UUID organizerId, UUID eventId) {
         access.findOwnedEvent(organizerId, eventId);
-        return questionRepository.findByEventIdOrderBySortOrderAsc(eventId).stream().map(SetupMapper::toQuestion).toList();
+        return questionRepository.findByEventIdOrderBySortOrderAsc(eventId)
+                .stream()
+                .map(SetupMapper::toQuestion)
+                .toList();
     }
 
     @Transactional(readOnly = true)
     public List<RegistrationQuestionResponseDTO> listPublicQuestions(UUID eventId) {
         access.requirePublishedEvent(eventId);
-        return questionRepository.findByEventIdAndActiveTrueOrderBySortOrderAsc(eventId).stream().map(SetupMapper::toQuestion).toList();
+        return questionRepository.findByEventIdAndActiveTrueOrderBySortOrderAsc(eventId)
+                .stream()
+                .map(SetupMapper::toQuestion)
+                .toList();
     }
 
     @Transactional
-    public RegistrationQuestionResponseDTO createQuestion(UUID organizerId, UUID eventId, RegistrationQuestionRequestDTO request) {
+    public RegistrationQuestionResponseDTO createQuestion(
+            UUID organizerId,
+            UUID eventId,
+            RegistrationQuestionRequestDTO request) {
         access.findEditableOwnedEvent(organizerId, eventId);
         RegistrationQuestion question = new RegistrationQuestion();
         question.setEventId(eventId);
@@ -48,7 +57,11 @@ public class EventSetupService {
     }
 
     @Transactional
-    public RegistrationQuestionResponseDTO updateQuestion(UUID organizerId, UUID eventId, UUID questionId, RegistrationQuestionRequestDTO request) {
+    public RegistrationQuestionResponseDTO updateQuestion(
+            UUID organizerId,
+            UUID eventId,
+            UUID questionId,
+            RegistrationQuestionRequestDTO request) {
         access.findEditableOwnedEvent(organizerId, eventId);
         RegistrationQuestion question = findQuestion(eventId, questionId);
         applyQuestionRequest(question, request);
@@ -58,13 +71,19 @@ public class EventSetupService {
     @Transactional(readOnly = true)
     public List<RegistrationTypeResponseDTO> listOrganizerTypes(UUID organizerId, UUID eventId) {
         access.findOwnedEvent(organizerId, eventId);
-        return typeRepository.findByEventIdOrderBySortOrderAsc(eventId).stream().map(SetupMapper::toType).toList();
+        return typeRepository.findByEventIdOrderBySortOrderAsc(eventId)
+                .stream()
+                .map(SetupMapper::toType)
+                .toList();
     }
 
     @Transactional(readOnly = true)
     public List<RegistrationTypeResponseDTO> listPublicTypes(UUID eventId) {
         access.requirePublishedEvent(eventId);
-        return typeRepository.findByEventIdAndActiveTrueOrderBySortOrderAsc(eventId).stream().map(SetupMapper::toType).toList();
+        return typeRepository.findByEventIdAndActiveTrueOrderBySortOrderAsc(eventId)
+                .stream()
+                .map(SetupMapper::toType)
+                .toList();
     }
 
     @Transactional
@@ -77,7 +96,11 @@ public class EventSetupService {
     }
 
     @Transactional
-    public RegistrationTypeResponseDTO updateType(UUID organizerId, UUID eventId, UUID typeId, RegistrationTypeRequestDTO request) {
+    public RegistrationTypeResponseDTO updateType(
+            UUID organizerId,
+            UUID eventId,
+            UUID typeId,
+            RegistrationTypeRequestDTO request) {
         access.findEditableOwnedEvent(organizerId, eventId);
         RegistrationType type = findType(eventId, typeId);
         applyTypeRequest(type, request);

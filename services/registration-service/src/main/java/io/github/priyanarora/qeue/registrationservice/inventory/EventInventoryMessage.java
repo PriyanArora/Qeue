@@ -12,7 +12,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
-/** EventPublished, EventCancelled and SurveyPublished share this shape, and the type picks which fields are required. */
+/** EventPublished, EventCancelled and SurveyPublished share this shape, and the type picks the required fields. */
 @GroupSequenceProvider(EventInventoryMessage.TypeGroups.class)
 record EventInventoryMessage(
         @NotNull Type eventType,
@@ -31,7 +31,6 @@ record EventInventoryMessage(
         @NotNull(groups = SurveySnapshot.class)
         List<@NotNull(groups = SurveySnapshot.class) @Valid SurveyQuestionProjection> questions
 ) {
-
     public enum Type {
         @JsonProperty("EventPublished")
         EVENT_PUBLISHED,
@@ -71,14 +70,14 @@ record EventInventoryMessage(
 
     /** Checks the shared fields first, then the group for the message's type. */
     public static class TypeGroups implements DefaultGroupSequenceProvider<EventInventoryMessage> {
-
         @Override
         public List<Class<?>> getValidationGroups(Class<?> klass, EventInventoryMessage message) {
             if (message == null || message.eventType() == null) {
                 return List.of(EventInventoryMessage.class);
             }
 
-            Class<?> typeGroup = message.eventType() == Type.SURVEY_PUBLISHED ? SurveySnapshot.class : EventSnapshot.class;
+            Class<?> typeGroup = message.eventType() == Type.SURVEY_PUBLISHED ? SurveySnapshot.class
+                    : EventSnapshot.class;
             return List.of(EventInventoryMessage.class, typeGroup);
         }
     }

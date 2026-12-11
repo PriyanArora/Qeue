@@ -3,12 +3,18 @@ package io.github.priyanarora.qeue.registrationservice.survey;
 import io.github.priyanarora.qeue.registrationservice.web.CurrentUser;
 
 import jakarta.validation.Valid;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 import java.util.UUID;
+
+import static org.springframework.http.HttpStatus.CREATED;
 
 @RestController
 @RequestMapping("/api")
@@ -20,12 +26,13 @@ class SurveyController {
     }
 
     @PostMapping("/events/{eventId}/surveys/{surveyId}/responses")
-    public ResponseEntity<SurveySubmissionResponseDTO> submitSurvey(@PathVariable UUID eventId,
-                                                                    @PathVariable UUID surveyId,
-                                                                    CurrentUser user,
-                                                                    @Valid @RequestBody SurveySubmissionRequestDTO request) {
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(surveyService.submitSurvey(eventId, surveyId, user.requireAttendeeId(), request));
+    @ResponseStatus(CREATED)
+    public SurveySubmissionResponseDTO submitSurvey(
+            @PathVariable UUID eventId,
+            @PathVariable UUID surveyId,
+            CurrentUser user,
+            @Valid @RequestBody SurveySubmissionRequestDTO request) {
+        return surveyService.submitSurvey(eventId, surveyId, user.requireAttendeeId(), request);
     }
 
     @GetMapping("/organizer/events/{eventId}/surveys/{surveyId}/responses")

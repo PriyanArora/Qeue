@@ -26,9 +26,11 @@ class NotificationDeliveryService {
     public NotificationDeliveryResult deliver(NotificationType type, RegistrationNotificationMessage message) {
         String subject = subjectFor(type, message);
         String body = bodyFor(type, message);
+
         if (!properties.smtpEnabled()) {
             log.info(
-                    "Notification recorded without SMTP action=notification_log_only type={} registrationId={} eventId={}",
+                    "Notification recorded without SMTP action=notification_log_only type={} registrationId={} "
+                            + "eventId={}",
                     type,
                     message.registrationId(),
                     message.eventId()
@@ -45,13 +47,15 @@ class NotificationDeliveryService {
             mailSender.send(email);
             return new NotificationDeliveryResult(NotificationStatus.SENT, subject, body);
         } catch (MailException ex) {
+            // SMTP rejections echo the address back, so it is masked
+            String reason = String.valueOf(ex.getMessage())
+                    .replaceAll("(?i)" + Pattern.quote(message.attendeeEmail()), "<recipient>");
             log.warn(
                     "Notification delivery failed action=send_smtp type={} registrationId={} eventId={} reason={}",
                     type,
                     message.registrationId(),
                     message.eventId(),
-                    // SMTP rejections echo the address back (NTF-13).
-                    String.valueOf(ex.getMessage()).replaceAll("(?i)" + Pattern.quote(message.attendeeEmail()), "<recipient>")
+                    reason
             );
             return new NotificationDeliveryResult(NotificationStatus.FAILED, subject, body);
         }
@@ -70,8 +74,10 @@ class NotificationDeliveryService {
     private String bodyFor(NotificationType type, RegistrationNotificationMessage message) {
         String title = blank(message.eventTitle());
         return switch (type) {
-            case REGISTRATION_CONFIRMED -> "Your registration for " + title + " is confirmed. Start: " + blank(message.startsAt())
-                    + ". Venue: " + blank(message.venueName()) + ". Type: " + blank(message.registrationTypeName()) + ".";
+            case REGISTRATION_CONFIRMED -> "Your registration for " + title + " is confirmed."
+                    + " Start: " + blank(message.startsAt())
+                    + ". Venue: " + blank(message.venueName())
+                    + ". Type: " + blank(message.registrationTypeName()) + ".";
             case REGISTRATION_CANCELLED -> "Your registration for " + title + " was cancelled.";
             case CHECK_IN_CONFIRMATION -> "You are checked in for " + title + ".";
             case EVENT_CANCELLED -> title + " was cancelled.";

@@ -5,8 +5,6 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Instant;
-
 @Service
 class NotificationService {
     private static final Logger log = LoggerFactory.getLogger(NotificationService.class);
@@ -27,14 +25,16 @@ class NotificationService {
         NotificationLog notificationLog = notificationLogRepository
                 .findByRegistrationIdAndNotificationType(message.registrationId(), notificationType)
                 .orElseGet(NotificationLog::new);
+
         if (notificationLog.getStatus() == NotificationStatus.SENT
                 || notificationLog.getStatus() == NotificationStatus.SKIPPED) {
             return;
         }
+
         deliver(notificationLog, message, notificationType);
     }
 
-    // A missing or FAILED row is (re)sent and saved with the new status (NTF-7).
+    // A missing or FAILED row is sent again and saved with the new status
     private void deliver(NotificationLog notificationLog,
                          RegistrationNotificationMessage message,
                          NotificationType notificationType) {
@@ -47,10 +47,6 @@ class NotificationService {
         notificationLog.setStatus(delivery.status());
         notificationLog.setRenderedSubject(delivery.subject());
         notificationLog.setRenderedBody(delivery.body());
-        if (notificationLog.getCreatedAt() == null) {
-            notificationLog.setCreatedAt(Instant.now());
-        }
-
         notificationLogRepository.save(notificationLog);
         log.info(
                 "Stored notification log action=create_notification_log type={} registrationId={} eventId={} status={}",
@@ -61,7 +57,8 @@ class NotificationService {
         );
 
         if (delivery.status() == NotificationStatus.FAILED) {
-            throw new NotificationDeliveryFailedException("Notification delivery failed for " + message.registrationId());
+            throw new NotificationDeliveryFailedException(
+                    "Notification delivery failed for " + message.registrationId());
         }
     }
 

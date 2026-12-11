@@ -22,7 +22,7 @@ import static org.springframework.http.HttpStatus.CONFLICT;
 import static org.springframework.http.HttpStatus.INTERNAL_SERVER_ERROR;
 import static org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE;
 
-/** Every error is a ProblemDetail (ERR-1); Spring maps its own exceptions and ResponseStatusException. */
+/** Every error is a ProblemDetail, and Spring maps its own exceptions and ResponseStatusException. */
 @RestControllerAdvice
 class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
@@ -48,10 +48,11 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(OptimisticLockingFailureException.class)
     ProblemDetail handleOptimisticLock() {
-        return ProblemDetail.forStatusAndDetail(CONFLICT, "The event was changed by another request; reload and try again");
+        return ProblemDetail.forStatusAndDetail(
+                CONFLICT, "The event was changed by another request; reload and try again");
     }
 
-    /** A row lock wait passed Postgres lock_timeout (connection-init-sql, CAP-7); the transaction rolled back. */
+    /** A row lock wait passed the lock_timeout set in connection-init-sql, so the transaction rolled back. */
     @ExceptionHandler(PessimisticLockingFailureException.class)
     ProblemDetail handleLockTimeout() {
         return ProblemDetail.forStatusAndDetail(SERVICE_UNAVAILABLE, "Event is busy, try again");

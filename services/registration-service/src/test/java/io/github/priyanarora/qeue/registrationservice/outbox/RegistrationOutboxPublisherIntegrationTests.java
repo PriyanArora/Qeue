@@ -20,7 +20,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 
 import java.net.ConnectException;
-import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.IntStream;
@@ -29,12 +28,14 @@ import java.util.stream.Stream;
 import static io.github.priyanarora.qeue.registrationservice.config.RegistrationRabbitConfig.EXCHANGE;
 import static io.github.priyanarora.qeue.registrationservice.config.RegistrationRabbitConfig.REGISTRATION_CONFIRMED_ROUTING_KEY;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 class RegistrationOutboxPublisherIntegrationTests extends RegistrationIntegrationTest {
     private static final CorrelationData.Confirm ACK = new CorrelationData.Confirm(true, null);
@@ -52,7 +53,8 @@ class RegistrationOutboxPublisherIntegrationTests extends RegistrationIntegratio
         UUID attendeeId = UUID.randomUUID();
         inventoryRepository.saveAndFlush(inventory(eventId, UUID.randomUUID(), 3, 0, EventStatus.PUBLISHED));
 
-        UUID registrationId = registerAndReadId(eventId, attendeeId, "rabbit-confirmed@example.com", "rabbit-confirmed");
+        UUID registrationId = registerAndReadId(eventId, attendeeId, "rabbit-confirmed@example.com",
+                "rabbit-confirmed");
         brokerAcks();
 
         outboxPublisher.publishPending();
@@ -78,14 +80,17 @@ class RegistrationOutboxPublisherIntegrationTests extends RegistrationIntegratio
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("failedSends")
-    void unconfirmedRowStaysPendingAndHoldsBackLaterRowsUntilTheNextRun(String failure, Answer<Void> firstReply) throws Exception {
+    void unconfirmedRowStaysPendingAndHoldsBackLaterRowsUntilTheNextRun(String failure,
+            Answer<Void> firstReply) throws Exception {
         UUID eventId = UUID.randomUUID();
         inventoryRepository.saveAndFlush(inventory(eventId, UUID.randomUUID(), 3, 0, EventStatus.PUBLISHED));
-        UUID unconfirmed = registerAndReadId(eventId, UUID.randomUUID(), "rabbit-unconfirmed@example.com", "rabbit-unconfirmed");
+        UUID unconfirmed = registerAndReadId(eventId, UUID.randomUUID(), "rabbit-unconfirmed@example.com",
+                "rabbit-unconfirmed");
         UUID later = registerAndReadId(eventId, UUID.randomUUID(), "rabbit-later@example.com", "rabbit-later");
         doAnswer(firstReply)
                 .doAnswer(confirm(ACK))
-                .when(rabbitTemplate).convertAndSend(anyString(), anyString(), any(Object.class), any(MessagePostProcessor.class), any(CorrelationData.class));
+                .when(rabbitTemplate).convertAndSend(anyString(), anyString(), any(Object.class),
+                        any(MessagePostProcessor.class), any(CorrelationData.class));
 
         outboxPublisher.publishPending();
 
@@ -119,7 +124,8 @@ class RegistrationOutboxPublisherIntegrationTests extends RegistrationIntegratio
         brokerAcks();
         outboxPublisher.publishPending();
         ArgumentCaptor<MessagePostProcessor> sent = ArgumentCaptor.forClass(MessagePostProcessor.class);
-        verify(rabbitTemplate).convertAndSend(eq(EXCHANGE), eq(REGISTRATION_CONFIRMED_ROUTING_KEY), eq(row.getPayloadJson()),
+        verify(rabbitTemplate).convertAndSend(eq(EXCHANGE), eq(REGISTRATION_CONFIRMED_ROUTING_KEY),
+                eq(row.getPayloadJson()),
                 sent.capture(), any(CorrelationData.class));
         Message message = sent.getValue().postProcessMessage(new Message(new byte[0], new MessageProperties()));
         assertThat(message.getMessageProperties().getHeaders()).containsEntry(RequestIdFilter.HEADER, "req-123");
@@ -128,8 +134,11 @@ class RegistrationOutboxPublisherIntegrationTests extends RegistrationIntegratio
     @Test
     void publisherSendsRowsInInsertOrderEvenWhenCreatedAtDisagrees() {
         brokerAcks();
-        outboxRepository.saveAndFlush(outboxRow("first", Instant.now()));
-        outboxRepository.saveAndFlush(outboxRow("second", Instant.now().minusSeconds(60)));
+        outboxRepository.saveAndFlush(outboxRow("first"));
+        RegistrationOutboxMessage second = outboxRepository.saveAndFlush(outboxRow("second"));
+        jdbcTemplate.update(
+                "UPDATE registration_outbox_messages SET created_at = created_at - interval '1 minute' WHERE id = ?",
+                second.getId());
 
         outboxPublisher.publishPending();
 
@@ -143,7 +152,7 @@ class RegistrationOutboxPublisherIntegrationTests extends RegistrationIntegratio
     void publisherDrainsABacklogLargerThanOneBatchInOneRun() {
         brokerAcks();
         List<RegistrationOutboxMessage> backlog = IntStream.range(0, 101)
-                .mapToObj(i -> outboxRow("row-" + i, Instant.now()))
+                .mapToObj(i -> outboxRow("row-" + i))
                 .toList();
         outboxRepository.saveAll(backlog);
 
@@ -155,7 +164,8 @@ class RegistrationOutboxPublisherIntegrationTests extends RegistrationIntegratio
 
     private void brokerAcks() {
         doAnswer(confirm(ACK))
-                .when(rabbitTemplate).convertAndSend(anyString(), anyString(), any(Object.class), any(MessagePostProcessor.class), any(CorrelationData.class));
+                .when(rabbitTemplate).convertAndSend(anyString(), anyString(), any(Object.class),
+                        any(MessagePostProcessor.class), any(CorrelationData.class));
     }
 
     private static Answer<Void> confirm(CorrelationData.Confirm reply) {
@@ -166,14 +176,13 @@ class RegistrationOutboxPublisherIntegrationTests extends RegistrationIntegratio
         };
     }
 
-    private RegistrationOutboxMessage outboxRow(String payload, Instant createdAt) {
+    private RegistrationOutboxMessage outboxRow(String payload) {
         RegistrationOutboxMessage row = new RegistrationOutboxMessage();
         row.setAggregateId(UUID.randomUUID());
         row.setEventType("RegistrationConfirmed");
         row.setRoutingKey(REGISTRATION_CONFIRMED_ROUTING_KEY);
         row.setPayloadJson(payload);
         row.setStatus(OutboxStatus.PENDING);
-        row.setCreatedAt(createdAt);
         return row;
     }
 

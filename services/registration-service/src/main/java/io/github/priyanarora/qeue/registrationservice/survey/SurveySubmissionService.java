@@ -25,7 +25,7 @@ import static org.springframework.http.HttpStatus.CONFLICT;
 import static org.springframework.http.HttpStatus.FORBIDDEN;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
 
-/** Confirmed attendees answer the event's active survey; the organizer reads the answers. */
+/** Confirmed attendees answer the event's active survey, and the organizer reads the answers. */
 @Service
 class SurveySubmissionService {
     private final RegistrationRepository registrationRepository;
@@ -51,15 +51,19 @@ class SurveySubmissionService {
                                                     UUID surveyId,
                                                     UUID attendeeId,
                                                     SurveySubmissionRequestDTO request) {
-        if (!registrationRepository.existsByEventIdAndAttendeeIdAndStatus(eventId, attendeeId, RegistrationStatus.CONFIRMED)) {
+        if (!registrationRepository.existsByEventIdAndAttendeeIdAndStatus(eventId, attendeeId,
+                RegistrationStatus.CONFIRMED)) {
             throw new ResponseStatusException(FORBIDDEN, "Only confirmed attendees can submit this survey");
         }
+
         if (!surveyId.equals(inventoryAccess.find(eventId).getActiveSurveyId())) {
             throw new ResponseStatusException(NOT_FOUND, "Survey not found");
         }
+
         if (surveySubmissionRepository.existsBySurveyIdAndAttendeeId(surveyId, attendeeId)) {
             throw new ResponseStatusException(CONFLICT, "Survey already submitted");
         }
+
         validateSurveyAnswers(surveyId, request.answers());
         SurveySubmission submission = new SurveySubmission();
         submission.setSurveyId(surveyId);
@@ -74,19 +78,24 @@ class SurveySubmissionService {
     @Transactional(readOnly = true)
     public List<SurveySubmissionResponseDTO> listSurveyResponses(UUID organizerId, UUID eventId, UUID surveyId) {
         inventoryAccess.findOwned(organizerId, eventId);
-        return toResponses(surveySubmissionRepository.findByEventIdAndSurveyIdOrderBySubmittedAtDesc(eventId, surveyId));
+        return toResponses(surveySubmissionRepository.findByEventIdAndSurveyIdOrderBySubmittedAtDesc(eventId,
+                surveyId));
     }
 
-    /** Answers must match the survey's questions from SurveyPublished, plus a rating goes only to a rating question (CAP-12). */
+    /** Answers must match the survey's SurveyPublished questions, and a rating goes only to a rating question. */
     private void validateSurveyAnswers(UUID surveyId, List<SurveyAnswerDTO> answers) {
-        Map<UUID, SurveyQuestionInventory> questions = surveyQuestionInventoryRepository.findBySurveyId(surveyId).stream()
+        Map<UUID, SurveyQuestionInventory> questions = surveyQuestionInventoryRepository.findBySurveyId(surveyId)
+                .stream()
                 .collect(Collectors.toMap(SurveyQuestionInventory::getQuestionId, Function.identity()));
         Map<UUID, Boolean> requiredById = questions.values().stream()
                 .collect(Collectors.toMap(SurveyQuestionInventory::getQuestionId, SurveyQuestionInventory::isRequired));
         AnswerRules.requireAnswersMatchQuestions(answers, SurveyAnswerDTO::questionId,
-                answer -> answer.ratingValue() != null || StringUtils.hasText(answer.answerText()), requiredById, "this survey");
+                answer -> answer.ratingValue() != null || StringUtils.hasText(answer.answerText()), requiredById,
+                        "this survey");
+
         for (SurveyAnswerDTO answer : answers) {
             boolean rating = questions.get(answer.questionId()).getQuestionType() == QuestionType.RATING_1_TO_5;
+
             if (rating ? StringUtils.hasText(answer.answerText()) : answer.ratingValue() != null) {
                 throw new ResponseStatusException(BAD_REQUEST, "Answer does not match the question type");
             }
@@ -112,7 +121,8 @@ class SurveySubmissionService {
                 .collect(Collectors.groupingBy(SurveyAnswer::getSubmissionId,
                         Collectors.mapping(SurveyMapper::toAnswer, Collectors.toList())));
         return submissions.stream()
-                .map(submission -> SurveyMapper.toResponse(submission, answers.getOrDefault(submission.getId(), List.of())))
+                .map(submission -> SurveyMapper.toResponse(submission, answers.getOrDefault(submission.getId(),
+                        List.of())))
                 .toList();
     }
 }

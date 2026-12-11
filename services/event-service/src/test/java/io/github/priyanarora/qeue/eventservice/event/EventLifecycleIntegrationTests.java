@@ -19,7 +19,10 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 
 class EventLifecycleIntegrationTests extends EventIntegrationTest {
     @Test
@@ -77,7 +80,8 @@ class EventLifecycleIntegrationTests extends EventIntegrationTest {
                 .hasStatus(HttpStatus.BAD_REQUEST)
                 .hasContentType(MediaType.APPLICATION_PROBLEM_JSON)
                 .bodyJson()
-                .hasPathSatisfying("$.fields.title", value -> assertThat(value).isEqualTo("Must be a single line without control characters"));
+                .hasPathSatisfying("$.fields.title",
+                        value -> assertThat(value).isEqualTo("Must be a single line without control characters"));
     }
 
     @ParameterizedTest
@@ -93,7 +97,8 @@ class EventLifecycleIntegrationTests extends EventIntegrationTest {
                 .hasStatus(HttpStatus.BAD_REQUEST)
                 .hasContentType(MediaType.APPLICATION_PROBLEM_JSON)
                 .bodyJson()
-                .hasPathSatisfying("$.fields.timezone", value -> assertThat(value).isEqualTo("Timezone must be an IANA time zone id"));
+                .hasPathSatisfying("$.fields.timezone",
+                        value -> assertThat(value).isEqualTo("Timezone must be an IANA time zone id"));
     }
 
     @Test
@@ -104,7 +109,8 @@ class EventLifecycleIntegrationTests extends EventIntegrationTest {
                         .content(eventRequest("Tiny Event", 0))))
                 .hasStatus(HttpStatus.BAD_REQUEST)
                 .bodyJson()
-                .hasPathSatisfying("$.fields.capacity", value -> assertThat(value).isEqualTo("Capacity must be at least 1"));
+                .hasPathSatisfying("$.fields.capacity",
+                        value -> assertThat(value).isEqualTo("Capacity must be at least 1"));
     }
 
     @ParameterizedTest
@@ -132,7 +138,8 @@ class EventLifecycleIntegrationTests extends EventIntegrationTest {
                         )))))
                 .hasStatus(HttpStatus.BAD_REQUEST)
                 .bodyJson()
-                .hasPathSatisfying("$.fields.endsAt", value -> assertThat(value).isEqualTo("End time must be after start time"));
+                .hasPathSatisfying("$.fields.endsAt",
+                        value -> assertThat(value).isEqualTo("End time must be after start time"));
     }
 
     @Test
@@ -243,7 +250,8 @@ class EventLifecycleIntegrationTests extends EventIntegrationTest {
                         .content(setupBody(resource, created.startsAt()))))
                 .hasStatus(HttpStatus.FORBIDDEN)
                 .bodyJson()
-                .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo("Organizer does not own this event"));
+                .hasPathSatisfying("$.detail",
+                        value -> assertThat(value).isEqualTo("Organizer does not own this event"));
 
         assertThat(mvc.perform(get("/api/organizer/events/{eventId}", eventId)
                         .headers(organizerHeaders())))
@@ -267,7 +275,8 @@ class EventLifecycleIntegrationTests extends EventIntegrationTest {
                         .content(eventRequest("Changed After " + action, 25))))
                 .hasStatus(HttpStatus.CONFLICT)
                 .bodyJson()
-                .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo("Only draft events can be updated"));
+                .hasPathSatisfying("$.detail",
+                        value -> assertThat(value).isEqualTo("Only draft events can be updated"));
 
         assertThat(mvc.perform(get("/api/organizer/events/{eventId}", eventId)
                         .headers(organizerHeaders())))
@@ -289,7 +298,8 @@ class EventLifecycleIntegrationTests extends EventIntegrationTest {
                         .headers(organizerHeaders())))
                 .hasStatus(HttpStatus.CONFLICT)
                 .bodyJson()
-                .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo("Only draft events can be published"));
+                .hasPathSatisfying("$.detail",
+                        value -> assertThat(value).isEqualTo("Only draft events can be published"));
 
         assertThat(eventRepository.findById(eventId).orElseThrow().getStatus()).isEqualTo(statusAfterAction);
         assertThat(outboxRepository.findAll()).filteredOn(row -> row.getAggregateId().equals(eventId)
@@ -297,14 +307,16 @@ class EventLifecycleIntegrationTests extends EventIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"", "/registration-questions", "/registration-types", "/speakers", "/sessions", "/surveys/active"})
+    @ValueSource(strings = {
+            "", "/registration-questions", "/registration-types", "/speakers", "/sessions", "/surveys/active"})
     void draftEventIsHiddenFromPublicReads(String subPath) throws Exception {
         UUID eventId = createDraftEvent("Hidden Draft " + UUID.randomUUID(), 20).id();
 
         assertThat(mvc.perform(get("/api/events/{eventId}" + subPath, eventId)))
                 .hasStatus(HttpStatus.NOT_FOUND)
                 .bodyJson()
-                .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo("Published event not found with id " + eventId));
+                .hasPathSatisfying("$.detail",
+                        value -> assertThat(value).isEqualTo("Published event not found with id " + eventId));
     }
 
     @Test
@@ -335,7 +347,8 @@ class EventLifecycleIntegrationTests extends EventIntegrationTest {
                         .headers(organizerHeaders())))
                 .hasStatus(HttpStatus.CONFLICT)
                 .bodyJson()
-                .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo("Events that have already started cannot be published"));
+                .hasPathSatisfying("$.detail",
+                        value -> assertThat(value).isEqualTo("Events that have already started cannot be published"));
 
         assertThat(eventRepository.findById(eventId).orElseThrow().getStatus()).isEqualTo(EventStatus.DRAFT);
         assertThat(outboxMessage(eventId, "EventPublished")).isEmpty();
@@ -376,7 +389,8 @@ class EventLifecycleIntegrationTests extends EventIntegrationTest {
         assertThat(updates.getFirst())
                 .hasStatus(HttpStatus.CONFLICT)
                 .bodyJson()
-                .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo("Only draft events can be updated"));
+                .hasPathSatisfying("$.detail",
+                        value -> assertThat(value).isEqualTo("Only draft events can be updated"));
     }
 
     @Test

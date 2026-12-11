@@ -33,8 +33,9 @@ import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.*;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 class RegistrationIntegrationTests extends RegistrationIntegrationTest {
     @Test
@@ -128,7 +129,8 @@ class RegistrationIntegrationTests extends RegistrationIntegrationTest {
                         .content(registrationRequest("cancelled-" + eventId))))
                 .hasStatus(HttpStatus.CONFLICT)
                 .bodyJson()
-                .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo("Event is not available for registration"));
+                .hasPathSatisfying("$.detail",
+                        value -> assertThat(value).isEqualTo("Event is not available for registration"));
     }
 
     @Test
@@ -149,7 +151,8 @@ class RegistrationIntegrationTests extends RegistrationIntegrationTest {
                         .content(registrationRequest("duplicate-two"))))
                 .hasStatus(HttpStatus.CONFLICT)
                 .bodyJson()
-                .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo("Attendee is already registered for this event"));
+                .hasPathSatisfying("$.detail",
+                        value -> assertThat(value).isEqualTo("Attendee is already registered for this event"));
     }
 
     @Test
@@ -182,8 +185,10 @@ class RegistrationIntegrationTests extends RegistrationIntegrationTest {
         inventoryRepository.saveAndFlush(inventory(eventId, UUID.randomUUID(), 1, 0, EventStatus.PUBLISHED));
 
         try (var executor = Executors.newFixedThreadPool(2)) {
-            var first = executor.submit(() -> tryRegister(eventId, UUID.randomUUID(), "concurrent-one@example.com", "concurrent-one", null));
-            var second = executor.submit(() -> tryRegister(eventId, UUID.randomUUID(), "concurrent-two@example.com", "concurrent-two", null));
+            var first = executor.submit(() -> tryRegister(eventId, UUID.randomUUID(), "concurrent-one@example.com",
+                    "concurrent-one", null));
+            var second = executor.submit(() -> tryRegister(eventId, UUID.randomUUID(), "concurrent-two@example.com",
+                    "concurrent-two", null));
 
             executor.shutdown();
             assertThat(executor.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
@@ -234,7 +239,8 @@ class RegistrationIntegrationTests extends RegistrationIntegrationTest {
                 .bodyJson()
                 .hasPathSatisfying("$.status", value -> assertThat(value).isEqualTo("CANCELLED"));
 
-        UUID secondRegistrationId = registerAndReadId(eventId, attendeeId, "repeat-cancel@example.com", "repeat-second");
+        UUID secondRegistrationId = registerAndReadId(eventId, attendeeId, "repeat-cancel@example.com",
+                "repeat-second");
 
         assertThat(mvc.perform(delete("/api/registrations/{registrationId}", secondRegistrationId)
                         .headers(attendeeHeaders(attendeeId, "repeat-cancel@example.com"))))
@@ -263,7 +269,8 @@ class RegistrationIntegrationTests extends RegistrationIntegrationTest {
                         .headers(attendeeHeaders(UUID.randomUUID(), "other@example.com"))))
                 .hasStatus(HttpStatus.FORBIDDEN)
                 .bodyJson()
-                .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo("Cannot cancel another attendee's registration"));
+                .hasPathSatisfying("$.detail",
+                        value -> assertThat(value).isEqualTo("Cannot cancel another attendee's registration"));
     }
 
     /** The registration types a type check can pick from. */
@@ -294,9 +301,11 @@ class RegistrationIntegrationTests extends RegistrationIntegrationTest {
         typeInventoryRepository.saveAndFlush(inactive);
         UUID otherEventId = UUID.randomUUID();
         inventoryRepository.saveAndFlush(inventory(otherEventId, UUID.randomUUID(), 5, 0, EventStatus.PUBLISHED));
-        RegistrationTypeInventory otherEvents = typeInventoryRepository.saveAndFlush(typeInventory(otherEventId, UUID.randomUUID(), "Elsewhere", 5));
+        RegistrationTypeInventory otherEvents = typeInventoryRepository.saveAndFlush(typeInventory(otherEventId,
+                UUID.randomUUID(), "Elsewhere", 5));
         Map<String, Object> body = new HashMap<>(Map.of("idempotencyKey", "type-" + eventId));
-        body.put("registrationTypeId", pick.apply(new TypeChoices(otherEvents.getRegistrationTypeId(), inactive.getRegistrationTypeId())));
+        body.put("registrationTypeId", pick.apply(new TypeChoices(otherEvents.getRegistrationTypeId(),
+                inactive.getRegistrationTypeId())));
 
         assertThat(mvc.perform(post("/api/events/{eventId}/registrations", eventId)
                         .headers(attendeeHeaders(UUID.randomUUID(), "typed@example.com"))
@@ -317,8 +326,10 @@ class RegistrationIntegrationTests extends RegistrationIntegrationTest {
         typeInventoryRepository.saveAndFlush(typeInventory(eventId, typeId, "Student", 1));
 
         try (var executor = Executors.newFixedThreadPool(2)) {
-            var first = executor.submit(() -> tryRegister(eventId, UUID.randomUUID(), "type-one@example.com", "type-one", typeId));
-            var second = executor.submit(() -> tryRegister(eventId, UUID.randomUUID(), "type-two@example.com", "type-two", typeId));
+            var first = executor.submit(() -> tryRegister(eventId, UUID.randomUUID(), "type-one@example.com",
+                    "type-one", typeId));
+            var second = executor.submit(() -> tryRegister(eventId, UUID.randomUUID(), "type-two@example.com",
+                    "type-two", typeId));
 
             executor.shutdown();
             assertThat(executor.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
@@ -362,7 +373,8 @@ class RegistrationIntegrationTests extends RegistrationIntegrationTest {
                         .content(registrationRequest("reused-key"))))
                 .hasStatus(HttpStatus.CONFLICT)
                 .bodyJson()
-                .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo("Idempotency key was already used for another event"));
+                .hasPathSatisfying("$.detail",
+                        value -> assertThat(value).isEqualTo("Idempotency key was already used for another event"));
     }
 
     @Test
@@ -376,10 +388,12 @@ class RegistrationIntegrationTests extends RegistrationIntegrationTest {
         assertThat(mvc.perform(post("/api/events/{eventId}/registrations", eventId)
                         .headers(attendeeHeaders(UUID.randomUUID(), "many-answers@example.com"))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of("idempotencyKey", "many-answers", "answers", fiftyOneAnswers)))))
+                        .content(objectMapper.writeValueAsString(Map.of("idempotencyKey", "many-answers", "answers",
+                                fiftyOneAnswers)))))
                 .hasStatus(HttpStatus.BAD_REQUEST)
                 .bodyJson()
-                .hasPathSatisfying("$.fields.answers", value -> assertThat(value).isEqualTo("At most 50 answers are allowed"));
+                .hasPathSatisfying("$.fields.answers",
+                        value -> assertThat(value).isEqualTo("At most 50 answers are allowed"));
 
         assertThat(mvc.perform(post("/api/events/{eventId}/surveys/{surveyId}/responses", eventId, UUID.randomUUID())
                         .headers(attendeeHeaders(UUID.randomUUID(), "many-survey-answers@example.com"))
@@ -387,15 +401,18 @@ class RegistrationIntegrationTests extends RegistrationIntegrationTest {
                         .content(objectMapper.writeValueAsString(Map.of("answers", fiftyOneAnswers)))))
                 .hasStatus(HttpStatus.BAD_REQUEST)
                 .bodyJson()
-                .hasPathSatisfying("$.fields.answers", value -> assertThat(value).isEqualTo("At most 50 answers are allowed"));
+                .hasPathSatisfying("$.fields.answers",
+                        value -> assertThat(value).isEqualTo("At most 50 answers are allowed"));
 
         assertThat(mvc.perform(post("/api/events/{eventId}/surveys/{surveyId}/responses", eventId, UUID.randomUUID())
                         .headers(attendeeHeaders(UUID.randomUUID(), "rating@example.com"))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of("answers", List.of(Map.of("questionId", UUID.randomUUID(), "ratingValue", 6)))))))
+                        .content(objectMapper.writeValueAsString(Map.of("answers", List.of(Map.of("questionId",
+                                UUID.randomUUID(), "ratingValue", 6)))))))
                 .hasStatus(HttpStatus.BAD_REQUEST)
                 .bodyJson()
-                .hasPathSatisfying("$.fields['answers[0].ratingValue']", value -> assertThat(value).isEqualTo("Rating must be between 1 and 5"));
+                .hasPathSatisfying("$.fields['answers[0].ratingValue']",
+                        value -> assertThat(value).isEqualTo("Rating must be between 1 and 5"));
 
         assertThat(mvc.perform(post("/api/events/{eventId}/surveys/{surveyId}/responses", eventId, UUID.randomUUID())
                         .headers(attendeeHeaders(UUID.randomUUID(), "no-answers@example.com"))
@@ -415,10 +432,12 @@ class RegistrationIntegrationTests extends RegistrationIntegrationTest {
         assertThat(mvc.perform(post("/api/events/{eventId}/registrations", eventId)
                         .headers(attendeeHeaders(UUID.randomUUID(), "answers@example.com"))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of("idempotencyKey", UUID.randomUUID().toString(), "answers", nullAnswer)))))
+                        .content(objectMapper.writeValueAsString(Map.of("idempotencyKey", UUID.randomUUID().toString(),
+                                "answers", nullAnswer)))))
                 .hasStatus(HttpStatus.BAD_REQUEST)
                 .bodyJson()
-                .hasPathSatisfying("$.fields['answers[0]']", value -> assertThat(value).isEqualTo("Answer cannot be null"));
+                .hasPathSatisfying("$.fields['answers[0]']",
+                        value -> assertThat(value).isEqualTo("Answer cannot be null"));
 
         assertThat(mvc.perform(post("/api/events/{eventId}/surveys/{surveyId}/responses", eventId, surveyId)
                         .headers(attendeeHeaders(UUID.randomUUID(), "survey-answers@example.com"))
@@ -426,7 +445,8 @@ class RegistrationIntegrationTests extends RegistrationIntegrationTest {
                         .content(objectMapper.writeValueAsString(Map.of("answers", nullAnswer)))))
                 .hasStatus(HttpStatus.BAD_REQUEST)
                 .bodyJson()
-                .hasPathSatisfying("$.fields['answers[0]']", value -> assertThat(value).isEqualTo("Answer cannot be null"));
+                .hasPathSatisfying("$.fields['answers[0]']",
+                        value -> assertThat(value).isEqualTo("Answer cannot be null"));
     }
 
     @ParameterizedTest
@@ -437,7 +457,8 @@ class RegistrationIntegrationTests extends RegistrationIntegrationTest {
         UUID organizerId = UUID.randomUUID();
         UUID attendeeId = UUID.randomUUID();
         UUID questionId = UUID.randomUUID();
-        eventInventoryConsumer.consumeEventMessage(eventMessage("EventPublished", eventId, "Blank Answer Lab", 10, Map.of(
+        eventInventoryConsumer.consumeEventMessage(eventMessage("EventPublished", eventId, "Blank Answer Lab", 10,
+                Map.of(
                 "organizerId", organizerId,
                 "registrationQuestions", List.of(Map.of("questionId", questionId, "required", false)))), null);
         Map<String, Object> answer = new HashMap<>();
@@ -457,7 +478,8 @@ class RegistrationIntegrationTests extends RegistrationIntegrationTest {
                 .matches(MATCHES_CONTRACT)
                 .bodyJson()
                 .hasPathSatisfying("$[0].answers[0].answerText", value -> assertThat(value).isNull());
-        assertThat(jdbcTemplate.queryForList("select answer_text from registration_answers where question_id = ?", String.class, questionId))
+        assertThat(jdbcTemplate.queryForList("select answer_text from registration_answers where question_id = ?",
+                String.class, questionId))
                 .containsExactly((String) null);
         String csv = assertThat(mvc.perform(get("/api/organizer/events/{eventId}/registrations/export.csv", eventId)
                         .headers(organizerHeaders(organizerId))))
@@ -473,9 +495,12 @@ class RegistrationIntegrationTests extends RegistrationIntegrationTest {
         UUID optionalId = UUID.randomUUID();
         UUID otherEventQuestionId = UUID.randomUUID();
         eventInventoryConsumer.consumeEventMessage(eventMessage("EventPublished", eventId, "Questions Lab", 10, Map.of(
-                "registrationQuestions", List.of(Map.of("questionId", requiredId, "required", true), Map.of("questionId", optionalId, "required", false)))), null);
-        eventInventoryConsumer.consumeEventMessage(eventMessage("EventPublished", UUID.randomUUID(), "Other Lab", 10, Map.of(
-                "registrationQuestions", List.of(Map.of("questionId", otherEventQuestionId, "required", false)))), null);
+                "registrationQuestions", List.of(Map.of("questionId", requiredId, "required", true),
+                        Map.of("questionId", optionalId, "required", false)))), null);
+        eventInventoryConsumer.consumeEventMessage(eventMessage("EventPublished", UUID.randomUUID(), "Other Lab", 10,
+                Map.of(
+                "registrationQuestions", List.of(Map.of("questionId", otherEventQuestionId, "required", false)))),
+                        null);
 
         assertBadRequest(registerWithAnswers(eventId, List.of(Map.of("questionId", optionalId, "answerText", "Tea"))),
                 "Every required question needs an answer");
@@ -483,8 +508,10 @@ class RegistrationIntegrationTests extends RegistrationIntegrationTest {
                 "Every required question needs an answer");
         assertBadRequest(registerWithAnswers(eventId, List.of(
                 Map.of("questionId", requiredId, "answerText", "Vegan"),
-                Map.of("questionId", otherEventQuestionId, "answerText", "x"))), "Question does not belong to this event");
-        assertThat(registerWithAnswers(eventId, List.of(Map.of("questionId", requiredId, "answerText", "Vegan")))).hasStatus(HttpStatus.CREATED);
+                Map.of("questionId", otherEventQuestionId, "answerText", "x"))),
+                        "Question does not belong to this event");
+        assertThat(registerWithAnswers(eventId, List.of(Map.of("questionId", requiredId, "answerText", "Vegan"))))
+                .hasStatus(HttpStatus.CREATED);
         assertThat(inventoryRepository.findById(eventId).orElseThrow().getConfirmedCount()).isEqualTo(1);
     }
 

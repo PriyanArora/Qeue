@@ -26,7 +26,8 @@ final class TestKeys {
     }
 
     static String publicPem() {
-        return "-----BEGIN PUBLIC KEY-----\n" + PEM_BODY.encodeToString(PAIR.getPublic().getEncoded()) + "\n-----END PUBLIC KEY-----\n";
+        String body = PEM_BODY.encodeToString(PAIR.getPublic().getEncoded());
+        return "-----BEGIN PUBLIC KEY-----\n" + body + "\n-----END PUBLIC KEY-----\n";
     }
 
     /** The public key as IDENTITY_JWT_PUBLIC_KEY carries it: base64 of the PEM. */

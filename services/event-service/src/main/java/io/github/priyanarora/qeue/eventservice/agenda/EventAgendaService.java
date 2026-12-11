@@ -19,7 +19,7 @@ import java.util.stream.Collectors;
 import static org.springframework.http.HttpStatus.BAD_REQUEST;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
 
-/** Speakers and sessions (the agenda); editable until the event is cancelled. */
+/** Speakers and sessions (the agenda), editable until the event is cancelled. */
 @Service
 class EventAgendaService {
     private final SpeakerRepository speakerRepository;
@@ -83,7 +83,9 @@ class EventAgendaService {
     @Transactional(readOnly = true)
     public List<SessionResponseDTO> listPublicSessions(UUID eventId) {
         access.requirePublishedEvent(eventId);
-        return toSessionResponses(sessionRepository.findByEventIdAndStatusOrderByStartsAtAsc(eventId, SessionStatus.PUBLISHED));
+        List<EventSession> published =
+                sessionRepository.findByEventIdAndStatusOrderByStartsAtAsc(eventId, SessionStatus.PUBLISHED);
+        return toSessionResponses(published);
     }
 
     @Transactional
@@ -152,18 +154,22 @@ class EventAgendaService {
 
     private void replaceSessionSpeakers(UUID eventId, UUID sessionId, List<UUID> speakerIds) {
         sessionSpeakerRepository.deleteBySessionId(sessionId);
+
         if (speakerIds == null || speakerIds.isEmpty()) {
             return;
         }
+
         Set<UUID> distinctIds = new LinkedHashSet<>(speakerIds);
         List<Speaker> speakers = speakerRepository.findAllById(distinctIds);
         Set<UUID> found = speakers.stream()
                 .filter(speaker -> speaker.getEventId().equals(eventId))
                 .map(Speaker::getId)
                 .collect(Collectors.toSet());
+
         if (!found.containsAll(distinctIds)) {
             throw new ResponseStatusException(BAD_REQUEST, "Every session speaker must belong to the event");
         }
+
         for (UUID speakerId : distinctIds) {
             SessionSpeaker link = new SessionSpeaker();
             link.setSessionId(sessionId);
@@ -176,18 +182,27 @@ class EventAgendaService {
         return toSessionResponses(List.of(session)).getFirst();
     }
 
-    // Two queries for the whole list: every session's speaker links, then every linked speaker.
+    // Two queries for the whole list, every session's speaker links and then every linked speaker
     private List<SessionResponseDTO> toSessionResponses(List<EventSession> sessions) {
-        List<SessionSpeaker> links = sessionSpeakerRepository.findBySessionIdIn(sessions.stream().map(EventSession::getId).toList());
-        Map<UUID, Speaker> speakers = speakerRepository.findAllById(links.stream().map(SessionSpeaker::getSpeakerId).toList())
+        List<UUID> sessionIds = sessions.stream().map(EventSession::getId).toList();
+        List<SessionSpeaker> links = sessionSpeakerRepository.findBySessionIdIn(sessionIds);
+        List<UUID> speakerIds = links.stream().map(SessionSpeaker::getSpeakerId).toList();
+        Map<UUID, Speaker> speakers = speakerRepository.findAllById(speakerIds)
                 .stream()
                 .collect(Collectors.toMap(Speaker::getId, Function.identity()));
         Map<UUID, List<SpeakerResponseDTO>> speakersBySession = links.stream()
                 .filter(link -> speakers.containsKey(link.getSpeakerId()))
-                .collect(Collectors.groupingBy(SessionSpeaker::getSessionId,
-                        Collectors.mapping(link -> AgendaMapper.toSpeaker(speakers.get(link.getSpeakerId())), Collectors.toList())));
+                .collect(Collectors.groupingBy(
+                        SessionSpeaker::getSessionId,
+                        Collectors.mapping(link -> AgendaMapper.toSpeaker(speakers.get(link.getSpeakerId())),
+                                Collectors.toList())));
+
         return sessions.stream()
-                .map(session -> AgendaMapper.toSession(session, speakersBySession.getOrDefault(session.getId(), List.of())))
+                .map(session -> {
+                    List<SpeakerResponseDTO> sessionSpeakers =
+                            speakersBySession.getOrDefault(session.getId(), List.of());
+                    return AgendaMapper.toSession(session, sessionSpeakers);
+                })
                 .toList();
     }
 }

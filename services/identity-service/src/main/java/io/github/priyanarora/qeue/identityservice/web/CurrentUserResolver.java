@@ -17,9 +17,14 @@ import java.util.UUID;
 
 import static org.springframework.http.HttpStatus.UNAUTHORIZED;
 
-/** Builds a {@link CurrentUser} from the headers the gateway sets; any missing or malformed header gives 401. */
+/** Builds a {@link CurrentUser} from the headers the gateway sets, and any missing or malformed header gives 401. */
 @Component
 class CurrentUserResolver implements HandlerMethodArgumentResolver, WebMvcConfigurer {
+    private static final String USER_ID_HEADER = "X-User-Id";
+    private static final String USER_EMAIL_HEADER = "X-User-Email";
+    private static final String USER_NAME_HEADER = "X-User-Name";
+    private static final String USER_ROLE_HEADER = "X-User-Role";
+    private static final String SIGN_IN_REQUIRED = "Sign-in is required";
 
     @Override
     public void addArgumentResolvers(List<HandlerMethodArgumentResolver> resolvers) {
@@ -32,22 +37,30 @@ class CurrentUserResolver implements HandlerMethodArgumentResolver, WebMvcConfig
     }
 
     @Override
-    public CurrentUser resolveArgument(MethodParameter parameter,
-                                       ModelAndViewContainer mavContainer,
-                                       NativeWebRequest request,
-                                       WebDataBinderFactory binderFactory) {
-        String id = request.getHeader("X-User-Id");
-        String email = request.getHeader("X-User-Email");
-        String name = request.getHeader("X-User-Name");
-        String role = request.getHeader("X-User-Role");
-        if (!StringUtils.hasText(id) || !StringUtils.hasText(email) || !StringUtils.hasText(name) || !StringUtils.hasText(role)) {
-            throw new ResponseStatusException(UNAUTHORIZED, "Sign-in is required");
+    public CurrentUser resolveArgument(
+            MethodParameter parameter,
+            ModelAndViewContainer mavContainer,
+            NativeWebRequest request,
+            WebDataBinderFactory binderFactory) {
+        String id = request.getHeader(USER_ID_HEADER);
+        String email = request.getHeader(USER_EMAIL_HEADER);
+        String name = request.getHeader(USER_NAME_HEADER);
+        String role = request.getHeader(USER_ROLE_HEADER);
+        boolean anyHeaderMissing = !StringUtils.hasText(id)
+                || !StringUtils.hasText(email)
+                || !StringUtils.hasText(name)
+                || !StringUtils.hasText(role);
+
+        if (anyHeaderMissing) {
+            throw new ResponseStatusException(UNAUTHORIZED, SIGN_IN_REQUIRED);
         }
+
         try {
             // The gateway URL-encodes the name, and an unknown role fails like a bad id
-            return new CurrentUser(UUID.fromString(id), email, URLDecoder.decode(name, StandardCharsets.UTF_8), CurrentUser.Role.valueOf(role));
+            String decodedName = URLDecoder.decode(name, StandardCharsets.UTF_8);
+            return new CurrentUser(UUID.fromString(id), email, decodedName, CurrentUser.Role.valueOf(role));
         } catch (IllegalArgumentException ex) {
-            throw new ResponseStatusException(UNAUTHORIZED, "Sign-in is required");
+            throw new ResponseStatusException(UNAUTHORIZED, SIGN_IN_REQUIRED);
         }
     }
 }

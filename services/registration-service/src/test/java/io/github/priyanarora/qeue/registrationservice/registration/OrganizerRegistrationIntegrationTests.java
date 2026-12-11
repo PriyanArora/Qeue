@@ -15,8 +15,8 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.*;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 
 class OrganizerRegistrationIntegrationTests extends RegistrationIntegrationTest {
     @Test
@@ -25,7 +25,8 @@ class OrganizerRegistrationIntegrationTests extends RegistrationIntegrationTest 
         UUID organizerId = UUID.randomUUID();
         UUID questionId = UUID.randomUUID();
         inventoryRepository.saveAndFlush(inventory(eventId, organizerId, 5, 0, EventStatus.PUBLISHED));
-        transactionTemplate.executeWithoutResult(status -> questionInventoryRepository.insertIfAbsent(questionId, eventId, false));
+        transactionTemplate.executeWithoutResult(status -> questionInventoryRepository.insertIfAbsent(questionId,
+                eventId, false));
 
         assertThat(register(eventId, UUID.randomUUID(), "zulu@example.com", "zulu-key", List.of()))
                 .hasStatus(HttpStatus.CREATED)
@@ -53,7 +54,9 @@ class OrganizerRegistrationIntegrationTests extends RegistrationIntegrationTest 
                 .hasStatusOk()
                 .matches(MATCHES_CONTRACT)
                 .bodyJson()
-                .hasPathSatisfying("$[*].attendeeEmail", value -> assertThat(value).asArray().containsExactly("alpha@example.com", "mike@example.com", "zulu@example.com"))
+                .hasPathSatisfying("$[*].attendeeEmail",
+                        value -> assertThat(value).asArray().containsExactly("alpha@example.com", "mike@example.com",
+                                "zulu@example.com"))
                 .hasPathSatisfying("$[0].answers[0].answerText", value -> assertThat(value).isEqualTo("Vegetarian"));
 
         assertThat(mvc.perform(get("/api/organizer/events/{eventId}/registrations", eventId)
@@ -62,13 +65,15 @@ class OrganizerRegistrationIntegrationTests extends RegistrationIntegrationTest 
                 .hasStatusOk()
                 .matches(MATCHES_CONTRACT)
                 .bodyJson()
-                .hasPathSatisfying("$[*].attendeeEmail", value -> assertThat(value).asArray().containsExactly("mike@example.com"));
+                .hasPathSatisfying("$[*].attendeeEmail",
+                        value -> assertThat(value).asArray().containsExactly("mike@example.com"));
 
         assertThat(mvc.perform(get("/api/organizer/events/{eventId}/registrations/export.csv", eventId)
                         .headers(organizerHeaders(organizerId))))
                 .hasStatusOk()
                 .matches(MATCHES_CONTRACT)
-                .satisfies(content -> assertThat(content.getResponse().getContentAsString()).contains(questionId + "=Vegetarian"));
+                .satisfies(content -> assertThat(content.getResponse().getContentAsString()).contains(questionId
+                        + "=Vegetarian"));
     }
 
     @ParameterizedTest(name = "{0} {1}")
@@ -90,7 +95,8 @@ class OrganizerRegistrationIntegrationTests extends RegistrationIntegrationTest 
                         .content("{\"ticketCode\":\"ANY-CODE\"}")))
                 .hasStatus(HttpStatus.FORBIDDEN)
                 .bodyJson()
-                .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo("Organizer does not own this event"));
+                .hasPathSatisfying("$.detail",
+                        value -> assertThat(value).isEqualTo("Organizer does not own this event"));
     }
 
     @Test

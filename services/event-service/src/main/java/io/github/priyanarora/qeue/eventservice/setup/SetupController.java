@@ -3,12 +3,19 @@ package io.github.priyanarora.qeue.eventservice.setup;
 import io.github.priyanarora.qeue.eventservice.web.CurrentUser;
 
 import jakarta.validation.Valid;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 import java.util.UUID;
+
+import static org.springframework.http.HttpStatus.CREATED;
 
 @RestController
 @RequestMapping("/api")
@@ -36,10 +43,12 @@ class SetupController {
     }
 
     @PostMapping("/organizer/events/{eventId}/registration-questions")
-    public ResponseEntity<RegistrationQuestionResponseDTO> createQuestion(CurrentUser user,
-                                                                          @PathVariable UUID eventId,
-                                                                          @Valid @RequestBody RegistrationQuestionRequestDTO request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(setup.createQuestion(user.requireOrganizerId(), eventId, request));
+    @ResponseStatus(CREATED)
+    public RegistrationQuestionResponseDTO createQuestion(
+            CurrentUser user,
+            @PathVariable UUID eventId,
+            @Valid @RequestBody RegistrationQuestionRequestDTO request) {
+        return setup.createQuestion(user.requireOrganizerId(), eventId, request);
     }
 
     @PutMapping("/organizer/events/{eventId}/registration-questions/{questionId}")
@@ -57,10 +66,12 @@ class SetupController {
     }
 
     @PostMapping("/organizer/events/{eventId}/registration-types")
-    public ResponseEntity<RegistrationTypeResponseDTO> createType(CurrentUser user,
-                                                                  @PathVariable UUID eventId,
-                                                                  @Valid @RequestBody RegistrationTypeRequestDTO request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(setup.createType(user.requireOrganizerId(), eventId, request));
+    @ResponseStatus(CREATED)
+    public RegistrationTypeResponseDTO createType(
+            CurrentUser user,
+            @PathVariable UUID eventId,
+            @Valid @RequestBody RegistrationTypeRequestDTO request) {
+        return setup.createType(user.requireOrganizerId(), eventId, request);
     }
 
     @PutMapping("/organizer/events/{eventId}/registration-types/{typeId}")

@@ -16,8 +16,9 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.ArgumentMatchers.*;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 class TicketIntegrationTests extends RegistrationIntegrationTest {
     @Test
@@ -30,7 +31,8 @@ class TicketIntegrationTests extends RegistrationIntegrationTest {
                         .headers(attendeeHeaders(UUID.randomUUID(), "ticket-reader@example.com"))))
                 .hasStatus(HttpStatus.FORBIDDEN)
                 .bodyJson()
-                .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo("Cannot view another attendee's ticket"));
+                .hasPathSatisfying("$.detail",
+                        value -> assertThat(value).isEqualTo("Cannot view another attendee's ticket"));
     }
 
     @Test
@@ -47,7 +49,8 @@ class TicketIntegrationTests extends RegistrationIntegrationTest {
                         .headers(attendeeHeaders(ownerId, "ticket-owner@example.com"))))
                 .hasStatus(HttpStatus.CONFLICT)
                 .bodyJson()
-                .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo("Only confirmed registrations have tickets"));
+                .hasPathSatisfying("$.detail",
+                        value -> assertThat(value).isEqualTo("Only confirmed registrations have tickets"));
     }
 
     @Test
@@ -58,7 +61,8 @@ class TicketIntegrationTests extends RegistrationIntegrationTest {
         inventoryRepository.saveAndFlush(inventory(eventId, organizerId, 5, 0, EventStatus.PUBLISHED));
 
         UUID registrationId = registerAndReadId(eventId, attendeeId, "ticket@example.com", "ticket-key");
-        String ticketResponse = assertThat(mvc.perform(get("/api/me/registrations/{registrationId}/ticket", registrationId)
+        String ticketResponse = assertThat(mvc.perform(get("/api/me/registrations/{registrationId}/ticket",
+                registrationId)
                         .headers(attendeeHeaders(attendeeId, "ticket@example.com"))))
                 .hasStatusOk()
                 .matches(MATCHES_CONTRACT)
@@ -88,8 +92,10 @@ class TicketIntegrationTests extends RegistrationIntegrationTest {
                 .hasPathSatisfying("$.firstCheckIn", value -> assertThat(value).isEqualTo(false));
 
         UUID cancelledAttendeeId = UUID.randomUUID();
-        UUID cancelledRegistrationId = registerAndReadId(eventId, cancelledAttendeeId, "cancelled-ticket@example.com", "cancelled-ticket-key");
-        String cancelledTicketResponse = assertThat(mvc.perform(get("/api/me/registrations/{registrationId}/ticket", cancelledRegistrationId)
+        UUID cancelledRegistrationId = registerAndReadId(eventId, cancelledAttendeeId, "cancelled-ticket@example.com",
+                "cancelled-ticket-key");
+        String cancelledTicketResponse = assertThat(mvc.perform(get("/api/me/registrations/{registrationId}/ticket",
+                cancelledRegistrationId)
                         .headers(attendeeHeaders(cancelledAttendeeId, "cancelled-ticket@example.com"))))
                 .hasStatusOk()
                 .matches(MATCHES_CONTRACT)
@@ -110,7 +116,8 @@ class TicketIntegrationTests extends RegistrationIntegrationTest {
                 .hasStatus(HttpStatus.CONFLICT)
                 .matches(MATCHES_CONTRACT)
                 .bodyJson()
-                .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo("Cancelled registrations cannot be checked in"));
+                .hasPathSatisfying("$.detail",
+                        value -> assertThat(value).isEqualTo("Cancelled registrations cannot be checked in"));
     }
 
     @Test
@@ -189,10 +196,12 @@ class TicketIntegrationTests extends RegistrationIntegrationTest {
         Registration second = registration(eventId, UUID.randomUUID(), "hash-two");
         second.setTicketCodeHash("same-hash");
 
-        assertThatThrownBy(() -> registrationRepository.saveAndFlush(second)).isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> registrationRepository.saveAndFlush(second))
+                .isInstanceOf(DataIntegrityViolationException.class);
     }
 
     private void cancelRow(UUID registrationId) {
-        jdbcTemplate.update("update registrations set status = 'CANCELLED', version = version + 1 where id = ?", registrationId);
+        jdbcTemplate.update("update registrations set status = 'CANCELLED', version = version + 1 where id = ?",
+                registrationId);
     }
 }

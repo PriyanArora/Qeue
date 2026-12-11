@@ -22,10 +22,10 @@ import static org.springframework.http.HttpStatus.CONFLICT;
 import static org.springframework.http.HttpStatus.INTERNAL_SERVER_ERROR;
 import static org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE;
 
-/** Every error is a ProblemDetail (ERR-1); Spring maps its own exceptions and ResponseStatusException. */
+/** Every error is a ProblemDetail, and Spring maps its own exceptions and ResponseStatusException. */
 @RestControllerAdvice
 class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
-    private static final Logger LOGGER = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     @Override
     protected ResponseEntity<Object> handleMethodArgumentNotValid(MethodArgumentNotValidException ex,
@@ -51,7 +51,7 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return ProblemDetail.forStatusAndDetail(CONFLICT, "Registration was changed by another request, try again");
     }
 
-    /** A row lock wait passed Postgres lock_timeout (connection-init-sql, CAP-7); the transaction rolled back. */
+    /** A row lock wait passed the lock_timeout set in connection-init-sql, so the transaction rolled back. */
     @ExceptionHandler(PessimisticLockingFailureException.class)
     ProblemDetail handleLockTimeout() {
         return ProblemDetail.forStatusAndDetail(SERVICE_UNAVAILABLE, "Event is busy, try again");
@@ -59,7 +59,7 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(Exception.class)
     ProblemDetail handleUnexpected(Exception ex) {
-        LOGGER.error("Unexpected registration-service error", ex);
+        log.error("Unexpected registration-service error", ex);
         return ProblemDetail.forStatusAndDetail(INTERNAL_SERVER_ERROR, "Unexpected server error");
     }
 }
