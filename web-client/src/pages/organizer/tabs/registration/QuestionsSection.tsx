@@ -10,8 +10,9 @@ import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle }
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
-import { organizerApi, errorMessage } from '@/lib/api';
-import { useApi } from '@/hooks/useApi';
+import { useQuery } from '@tanstack/react-query';
+import { client } from '@/lib/api';
+import { eventQueries } from '@/pages/organizer/eventQueries';
 import { useSave } from '@/pages/organizer/tabs/useSave';
 import type { RegistrationQuestion, RegistrationQuestionRequest } from '@/lib/types';
 import { QUESTION_TYPES, isKeyOf, questionTypeLabel } from '@/lib/labels';
@@ -22,7 +23,7 @@ import { ResourceSection } from '@/pages/organizer/tabs/ResourceSection';
 
 export function QuestionsSection() {
   const { event } = useEventContext();
-  const { data, initialLoading, error, reload } = useApi((s) => organizerApi.questions(event.id, s), [event.id]);
+  const { data, isPending, error, refetch } = useQuery(eventQueries(event.id).questions);
   // Setup locks once the event is published, the API then answers 409.
   const editable = event.status === 'DRAFT';
   const [editing, setEditing] = useState<RegistrationQuestion | null>(null);
@@ -31,18 +32,20 @@ export function QuestionsSection() {
 
   const list = (data ?? []).slice().sort((a, b) => a.sortOrder - b.sortOrder);
 
-  const remove = async () => {
-    if (!removing) {
-      return;
-    }
+  const removal = useSave(
+    ({ id: questionId, questionText, questionType, required, sortOrder }: RegistrationQuestion) =>
+      client.PUT('/api/organizer/events/{eventId}/registration-questions/{questionId}', {
+        params: { path: { eventId: event.id, questionId } },
+        body: { questionText, questionType, required, sortOrder, active: false },
+      }),
+    [eventQueries(event.id).questions.queryKey],
+    'Question removed.',
+    'Could not remove question.',
+  );
 
-    try {
-      const { questionText, questionType, required, sortOrder } = removing;
-      await organizerApi.updateQuestion(event.id, removing.id, { questionText, questionType, required, sortOrder, active: false });
-      toast.success('Question removed.');
-      reload();
-    } catch (err) {
-      toast.error(errorMessage(err, 'Could not remove question.'));
+  const remove = async () => {
+    if (removing) {
+      await removal.run(removing);
     }
   };
 
@@ -58,9 +61,9 @@ export function QuestionsSection() {
           </Button>
         ) : null
       }
-      loading={initialLoading}
+      loading={isPending}
       error={error}
-      onRetry={reload}
+      onRetry={() => void refetch()}
       isEmpty={list.length === 0}
       emptyTitle="No questions yet"
       emptyDescription="Add questions to gather dietary needs, t-shirt sizes, or anything else."
@@ -106,7 +109,6 @@ export function QuestionsSection() {
             setCreating(false);
             setEditing(null);
           }}
-          onSaved={reload}
         />
       ) : null}
       <ConfirmDialog
@@ -127,13 +129,11 @@ function QuestionDialog({
   existing,
   nextSort,
   onClose,
-  onSaved,
 }: {
   eventId: string;
   existing: RegistrationQuestion | null;
   nextSort: number;
   onClose: () => void;
-  onSaved: () => void;
 }) {
   const [form, setForm] = useState({
     questionText: existing?.questionText ?? '',
@@ -146,9 +146,13 @@ function QuestionDialog({
     () => {
       const body: RegistrationQuestionRequest = { ...form, sortOrder: Number(form.sortOrder) };
       return existing
-        ? organizerApi.updateQuestion(eventId, existing.id, body)
-        : organizerApi.createQuestion(eventId, body);
+        ? client.PUT('/api/organizer/events/{eventId}/registration-questions/{questionId}', {
+          params: { path: { eventId, questionId: existing.id } },
+          body,
+        })
+        : client.POST('/api/organizer/events/{eventId}/registration-questions', { params: { path: { eventId } }, body });
     },
+    [eventQueries(eventId).questions.queryKey],
     existing ? 'Question updated.' : 'Question added.',
     'Could not save question.',
   );
@@ -163,7 +167,6 @@ function QuestionDialog({
     }
 
     if (await run()) {
-      onSaved();
       onClose();
     }
   };

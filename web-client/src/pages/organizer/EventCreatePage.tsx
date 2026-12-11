@@ -1,7 +1,9 @@
 import { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { generatePath, useNavigate } from 'react-router';
 import { toast } from 'sonner';
-import { organizerApi, ApiError } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
+import { organizerEvents } from '@/pages/organizer/eventQueries';
 import type { EventRequest } from '@/lib/types';
 import { Container, PageHeader } from '@/components/layout/Page';
 import { EventForm } from '@/pages/organizer/EventForm';
@@ -9,13 +11,17 @@ import { PATHS } from '@/paths';
 
 export function EventCreatePage() {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const [serverErrors, setServerErrors] = useState<Record<string, string>>({});
+  const createEvent = api.useMutation('post', '/api/organizer/events', {
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: organizerEvents.queryKey }),
+  });
 
   const create = async (body: EventRequest) => {
     setServerErrors({});
 
     try {
-      const created = await organizerApi.createEvent(body);
+      const created = await createEvent.mutateAsync({ body });
       toast.success('Event created as a draft.');
       void navigate(generatePath(PATHS.organizerEvent, { eventId: created.id }));
     } catch (err) {

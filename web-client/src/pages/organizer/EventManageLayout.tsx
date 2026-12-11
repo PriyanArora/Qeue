@@ -6,8 +6,10 @@ import { Alert, AlertAction, AlertDescription, AlertTitle } from '@/components/u
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { organizerApi, errorMessage } from '@/lib/api';
-import { useApi } from '@/hooks/useApi';
+import { useQuery } from '@tanstack/react-query';
+import { client, errorMessage } from '@/lib/api';
+import { eventQueries, organizerEvents } from '@/pages/organizer/eventQueries';
+import { useSave } from '@/pages/organizer/tabs/useSave';
 import { eventFormatLabel, eventStatusMeta } from '@/lib/labels';
 import { formatDate, formatTime } from '@/lib/datetime';
 import { Container, Breadcrumbs, PageLoading } from '@/components/layout/Page';
@@ -20,22 +22,34 @@ const TAB_PATTERN = `${PATHS.organizerEvent}/:tab`;
 export function EventManageLayout() {
   const { eventId = '' } = useParams();
   const activeTab = useMatch(TAB_PATTERN)?.params.tab ?? '.';
-  const { data: event, initialLoading, error, reload } = useApi(
-    (s) => organizerApi.getEvent(eventId, s),
-    [eventId],
+  const eventQuery = eventQueries(eventId).event;
+  const { data: event, isPending, error, refetch } = useQuery(eventQuery);
+  const byEvent = { params: { path: { eventId } } };
+  const changes = [eventQuery.queryKey, organizerEvents.queryKey];
+  const publish = useSave(
+    () => client.POST('/api/organizer/events/{eventId}/publish', byEvent),
+    changes,
+    'Event published. It’s now public.',
+    'Could not publish.',
+  );
+  const cancel = useSave(
+    () => client.POST('/api/organizer/events/{eventId}/cancel', byEvent),
+    changes,
+    'Event cancelled.',
+    'Could not cancel.',
   );
   const [publishOpen, setPublishOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
 
   // A failed background refetch keeps the page on screen and only warns.
-  const loaded = event !== null;
+  const loaded = event !== undefined;
   useEffect(() => {
     if (error && loaded) {
-      toast.error(error);
+      toast.error(errorMessage(error, 'Could not refresh this event.'));
     }
   }, [error, loaded]);
 
-  if (initialLoading) {
+  if (isPending) {
     return <PageLoading label="Loading event…" />;
   }
 
@@ -45,9 +59,9 @@ export function EventManageLayout() {
         <Alert variant="destructive">
           <AlertCircle />
           <AlertTitle>Could not load this event</AlertTitle>
-          <AlertDescription>{error ?? 'Event not found.'}</AlertDescription>
+          <AlertDescription>{errorMessage(error, 'Event not found.')}</AlertDescription>
           <AlertAction>
-            <Button variant="outline" size="xs" onClick={reload}>
+            <Button variant="outline" size="xs" onClick={() => void refetch()}>
               Retry
             </Button>
           </AlertAction>
@@ -55,26 +69,6 @@ export function EventManageLayout() {
       </Container>
     );
   }
-
-  const publish = async () => {
-    try {
-      await organizerApi.publish(eventId);
-      toast.success('Event published. It’s now public.');
-      reload();
-    } catch (err) {
-      toast.error(errorMessage(err, 'Could not publish.'));
-    }
-  };
-
-  const cancelEvent = async () => {
-    try {
-      await organizerApi.cancel(eventId);
-      toast.success('Event cancelled.');
-      reload();
-    } catch (err) {
-      toast.error(errorMessage(err, 'Could not cancel.'));
-    }
-  };
 
   const status = eventStatusMeta[event.status];
 
@@ -139,13 +133,15 @@ export function EventManageLayout() {
       </div>
 
       <Container>
-        <Outlet context={{ event, reload }} />
+        <Outlet context={{ event }} />
       </Container>
 
       <ConfirmDialog
         open={publishOpen}
         onClose={() => setPublishOpen(false)}
-        onConfirm={publish}
+        onConfirm={async () => {
+          await publish.run();
+        }}
         title="Publish this event?"
         message="Publishing makes the event public and opens registration. You can still edit details afterward."
         confirmLabel="Publish event"
@@ -153,7 +149,9 @@ export function EventManageLayout() {
       <ConfirmDialog
         open={cancelOpen}
         onClose={() => setCancelOpen(false)}
-        onConfirm={cancelEvent}
+        onConfirm={async () => {
+          await cancel.run();
+        }}
         title="Cancel this event?"
         message="Cancelling closes registration and marks the event as cancelled for everyone. This cannot be undone."
         confirmLabel="Cancel event"

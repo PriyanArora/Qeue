@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { Plus, Trash2, MessageSquareText, BarChart3, Star } from 'lucide-react';
 import { toast } from 'sonner';
-import { organizerApi } from '@/lib/api';
-import { useApi } from '@/hooks/useApi';
+import { useQuery } from '@tanstack/react-query';
+import { api, client, errorMessage } from '@/lib/api';
+import { eventQueries } from '@/pages/organizer/eventQueries';
 import { useSave } from '@/pages/organizer/tabs/useSave';
 import type { Survey, SurveyQuestionRequest } from '@/lib/types';
 import { QUESTION_TYPES, isKeyOf, questionTypeLabel, countLabel } from '@/lib/labels';
@@ -32,7 +33,7 @@ const RATING_MAX = 5;
 
 export function SurveysTab() {
   const { event } = useEventContext();
-  const { data, initialLoading, error, reload } = useApi((s) => organizerApi.surveys(event.id, s), [event.id]);
+  const { data, isPending, error, refetch } = useQuery(eventQueries(event.id).surveys);
   const [creating, setCreating] = useState(false);
   const [submissionsFor, setSubmissionsFor] = useState<Survey | null>(null);
 
@@ -53,13 +54,13 @@ export function SurveysTab() {
         </Button>
       </div>
 
-      {initialLoading ? (
+      {isPending ? (
         <PageLoading />
       ) : error ? (
         <Alert variant="destructive">
-          <AlertTitle>{error}</AlertTitle>
+          <AlertTitle>{errorMessage(error, 'Something went wrong.')}</AlertTitle>
           <AlertAction>
-            <Button size="xs" variant="outline" onClick={reload}>Retry</Button>
+            <Button size="xs" variant="outline" onClick={() => void refetch()}>Retry</Button>
           </AlertAction>
         </Alert>
       ) : surveys.length === 0 ? (
@@ -93,7 +94,7 @@ export function SurveysTab() {
       )}
 
       {creating ? (
-        <CreateSurveyDialog eventId={event.id} onClose={() => setCreating(false)} onSaved={reload} />
+        <CreateSurveyDialog eventId={event.id} onClose={() => setCreating(false)} />
       ) : null}
       {submissionsFor ? (
         <SubmissionsDialog eventId={event.id} survey={submissionsFor} onClose={() => setSubmissionsFor(null)} />
@@ -105,11 +106,9 @@ export function SurveysTab() {
 function CreateSurveyDialog({
   eventId,
   onClose,
-  onSaved,
 }: {
   eventId: string;
   onClose: () => void;
-  onSaved: () => void;
 }) {
   const [title, setTitle] = useState('');
   const [questions, setQuestions] = useState<SurveyQuestionRequest[]>([
@@ -127,7 +126,12 @@ function CreateSurveyDialog({
     .filter((q) => q.questionText.trim())
     .map((q, i) => ({ ...q, questionText: q.questionText.trim(), sortOrder: i }));
   const { busy, run } = useSave(
-    () => organizerApi.createSurvey(eventId, { title: title.trim(), questions: cleaned }),
+    () =>
+      client.POST('/api/organizer/events/{eventId}/surveys', {
+        params: { path: { eventId } },
+        body: { title: title.trim(), questions: cleaned },
+      }),
+    [eventQueries(eventId).surveys.queryKey],
     'Survey created.',
     'Could not create survey.',
   );
@@ -142,7 +146,6 @@ function CreateSurveyDialog({
     }
 
     if (await run()) {
-      onSaved();
       onClose();
     }
   };
@@ -242,10 +245,9 @@ function SubmissionsDialog({
   survey: Survey;
   onClose: () => void;
 }) {
-  const { data, initialLoading, error, reload } = useApi(
-    (s) => organizerApi.surveySubmissions(eventId, survey.id, s),
-    [eventId, survey.id],
-  );
+  const { data, isPending, error, refetch } = api.useQuery('get', '/api/organizer/events/{eventId}/surveys/{surveyId}/responses', {
+    params: { path: { eventId, surveyId: survey.id } },
+  });
   const questionById = (id: string) => survey.questions.find((q) => q.id === id);
   const submissions = data ?? [];
 
@@ -260,13 +262,13 @@ function SubmissionsDialog({
           <DialogTitle>{survey.title}</DialogTitle>
           <DialogDescription>{countLabel(submissions.length, 'submission')}</DialogDescription>
         </DialogHeader>
-        {initialLoading ? (
+        {isPending ? (
           <PageLoading />
         ) : error ? (
           <Alert variant="destructive">
-            <AlertTitle>{error}</AlertTitle>
+            <AlertTitle>{errorMessage(error, 'Something went wrong.')}</AlertTitle>
             <AlertAction>
-              <Button size="xs" variant="outline" onClick={reload}>Retry</Button>
+              <Button size="xs" variant="outline" onClick={() => void refetch()}>Retry</Button>
             </AlertAction>
           </Alert>
         ) : submissions.length === 0 ? (

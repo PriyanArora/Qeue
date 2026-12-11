@@ -9,40 +9,40 @@ import { Input } from '@/components/ui/input';
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from '@/components/ui/item';
 import { Spinner } from '@/components/ui/spinner';
 import { Textarea } from '@/components/ui/textarea';
-import { organizerApi, errorMessage } from '@/lib/api';
-import { useApi } from '@/hooks/useApi';
+import { useQuery } from '@tanstack/react-query';
+import { client } from '@/lib/api';
+import { eventQueries } from '@/pages/organizer/eventQueries';
 import { useSave } from '@/pages/organizer/tabs/useSave';
 import type { Speaker, SpeakerRequest } from '@/lib/types';
 import { initials } from '@/lib/labels';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { ResourceSection } from '@/pages/organizer/tabs/ResourceSection';
 
-export function SpeakersSection({
-  eventId,
-  state,
-  onChange,
-}: {
-  eventId: string;
-  state: ReturnType<typeof useApi<Speaker[]>>;
-  onChange: () => void;
-}) {
-  const { data, initialLoading, error, reload } = state;
+/** Speaker changes also refresh the sessions, which list their speakers. */
+function speakerChanges(eventId: string) {
+  const queries = eventQueries(eventId);
+  return [queries.speakers.queryKey, queries.sessions.queryKey];
+}
+
+export function SpeakersSection({ eventId }: { eventId: string }) {
+  const { data, isPending, error, refetch } = useQuery(eventQueries(eventId).speakers);
   const [editing, setEditing] = useState<Speaker | null>(null);
   const [creating, setCreating] = useState(false);
   const [removing, setRemoving] = useState<Speaker | null>(null);
 
-  const remove = async () => {
-    if (!removing) {
-      return;
-    }
+  const removal = useSave(
+    (speaker: Speaker) =>
+      client.DELETE('/api/organizer/events/{eventId}/speakers/{speakerId}', {
+        params: { path: { eventId, speakerId: speaker.id } },
+      }),
+    speakerChanges(eventId),
+    'Speaker removed.',
+    'Could not remove speaker.',
+  );
 
-    try {
-      await organizerApi.deleteSpeaker(eventId, removing.id);
-      toast.success('Speaker removed.');
-      reload();
-      onChange();
-    } catch (err) {
-      toast.error(errorMessage(err, 'Could not remove speaker.'));
+  const remove = async () => {
+    if (removing) {
+      await removal.run(removing);
     }
   };
 
@@ -56,9 +56,9 @@ export function SpeakersSection({
           Add speaker
         </Button>
       }
-      loading={initialLoading}
+      loading={isPending}
       error={error}
-      onRetry={reload}
+      onRetry={() => void refetch()}
       isEmpty={(data ?? []).length === 0}
       emptyTitle="No speakers yet"
       emptyDescription="Add speakers to feature them on the public event page."
@@ -102,10 +102,6 @@ export function SpeakersSection({
             setCreating(false);
             setEditing(null);
           }}
-          onSaved={() => {
-            reload();
-            onChange();
-          }}
         />
       ) : null}
       <ConfirmDialog
@@ -125,12 +121,10 @@ function SpeakerDialog({
   eventId,
   existing,
   onClose,
-  onSaved,
 }: {
   eventId: string;
   existing: Speaker | null;
   onClose: () => void;
-  onSaved: () => void;
 }) {
   const [form, setForm] = useState<SpeakerRequest>({
     name: existing?.name ?? '',
@@ -143,9 +137,13 @@ function SpeakerDialog({
     () => {
       const payload = { ...form, photoUrl: form.photoUrl?.trim() || undefined };
       return existing
-        ? organizerApi.updateSpeaker(eventId, existing.id, payload)
-        : organizerApi.createSpeaker(eventId, payload);
+        ? client.PUT('/api/organizer/events/{eventId}/speakers/{speakerId}', {
+          params: { path: { eventId, speakerId: existing.id } },
+          body: payload,
+        })
+        : client.POST('/api/organizer/events/{eventId}/speakers', { params: { path: { eventId } }, body: payload });
     },
+    speakerChanges(eventId),
     existing ? 'Speaker updated.' : 'Speaker added.',
     'Could not save speaker.',
   );
@@ -156,7 +154,6 @@ function SpeakerDialog({
     }
 
     if (await run()) {
-      onSaved();
       onClose();
     }
   };

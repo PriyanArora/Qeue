@@ -4,6 +4,7 @@ import { Alert, AlertAction, AlertDescription, AlertTitle } from '@/components/u
 import { Button } from '@/components/ui/button';
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { PageLoading } from '@/components/layout/Page';
+import { errorMessage } from '@/lib/api';
 
 /** Titled list section with loading, error and empty states for an organizer resource. */
 export function ResourceSection({
@@ -23,7 +24,7 @@ export function ResourceSection({
   description: string;
   action?: ReactNode;
   loading: boolean;
-  error: string | null;
+  error: unknown;
   onRetry: () => void;
   isEmpty: boolean;
   emptyTitle: string;
@@ -46,7 +47,7 @@ export function ResourceSection({
         <Alert variant="destructive">
           <AlertCircle />
           <AlertTitle>Could not load {title.toLowerCase()}</AlertTitle>
-          <AlertDescription>{error}</AlertDescription>
+          <AlertDescription>{errorMessage(error, 'Something went wrong.')}</AlertDescription>
           <AlertAction>
             <Button variant="outline" size="xs" onClick={onRetry}>
               Retry

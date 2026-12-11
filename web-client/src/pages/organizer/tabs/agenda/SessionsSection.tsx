@@ -11,8 +11,9 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Spinner } from '@/components/ui/spinner';
 import { Textarea } from '@/components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import { organizerApi, errorMessage } from '@/lib/api';
-import { useApi } from '@/hooks/useApi';
+import { useQuery } from '@tanstack/react-query';
+import { client } from '@/lib/api';
+import { eventQueries } from '@/pages/organizer/eventQueries';
 import { useSave } from '@/pages/organizer/tabs/useSave';
 import type { Session, SessionRequest, SessionStatus, Speaker } from '@/lib/types';
 import { eventStatusMeta, isKeyOf } from '@/lib/labels';
@@ -23,35 +24,29 @@ import { ResourceSection } from '@/pages/organizer/tabs/ResourceSection';
 
 const SESSION_STATUSES: SessionStatus[] = ['DRAFT', 'PUBLISHED', 'CANCELLED'];
 
-export function SessionsSection({
-  eventId,
-  timezone,
-  state,
-  speakers,
-}: {
-  eventId: string;
-  timezone: string;
-  state: ReturnType<typeof useApi<Session[]>>;
-  speakers: Speaker[];
-}) {
-  const { data, initialLoading, error, reload } = state;
+export function SessionsSection({ eventId, timezone }: { eventId: string; timezone: string }) {
+  const queries = eventQueries(eventId);
+  const { data, isPending, error, refetch } = useQuery(queries.sessions);
+  const { data: speakers = [] } = useQuery(queries.speakers);
   const [editing, setEditing] = useState<Session | null>(null);
   const [creating, setCreating] = useState(false);
   const [removing, setRemoving] = useState<Session | null>(null);
 
   const list = (data ?? []).slice().sort((a, b) => +new Date(a.startsAt) - +new Date(b.startsAt));
 
-  const remove = async () => {
-    if (!removing) {
-      return;
-    }
+  const removal = useSave(
+    (session: Session) =>
+      client.DELETE('/api/organizer/events/{eventId}/sessions/{sessionId}', {
+        params: { path: { eventId, sessionId: session.id } },
+      }),
+    [queries.sessions.queryKey],
+    'Session removed.',
+    'Could not remove session.',
+  );
 
-    try {
-      await organizerApi.deleteSession(eventId, removing.id);
-      toast.success('Session removed.');
-      reload();
-    } catch (err) {
-      toast.error(errorMessage(err, 'Could not remove session.'));
+  const remove = async () => {
+    if (removing) {
+      await removal.run(removing);
     }
   };
 
@@ -65,9 +60,9 @@ export function SessionsSection({
           Add session
         </Button>
       }
-      loading={initialLoading}
+      loading={isPending}
       error={error}
-      onRetry={reload}
+      onRetry={() => void refetch()}
       isEmpty={list.length === 0}
       emptyTitle="No sessions yet"
       emptyDescription="Add talks, workshops, and breaks to build your agenda."
@@ -127,7 +122,6 @@ export function SessionsSection({
             setCreating(false);
             setEditing(null);
           }}
-          onSaved={reload}
         />
       ) : null}
       <ConfirmDialog
@@ -149,14 +143,12 @@ function SessionDialog({
   existing,
   speakers,
   onClose,
-  onSaved,
 }: {
   eventId: string;
   timezone: string;
   existing: Session | null;
   speakers: Speaker[];
   onClose: () => void;
-  onSaved: () => void;
 }) {
   const [form, setForm] = useState({
     title: existing?.title ?? '',
@@ -181,9 +173,13 @@ function SessionDialog({
         speakerIds: form.speakerIds,
       };
       return existing
-        ? organizerApi.updateSession(eventId, existing.id, payload)
-        : organizerApi.createSession(eventId, payload);
+        ? client.PUT('/api/organizer/events/{eventId}/sessions/{sessionId}', {
+          params: { path: { eventId, sessionId: existing.id } },
+          body: payload,
+        })
+        : client.POST('/api/organizer/events/{eventId}/sessions', { params: { path: { eventId } }, body: payload });
     },
+    [eventQueries(eventId).sessions.queryKey],
     existing ? 'Session updated.' : 'Session added.',
     'Could not save session.',
   );
@@ -206,7 +202,6 @@ function SessionDialog({
     }
 
     if (await run()) {
-      onSaved();
       onClose();
     }
   };

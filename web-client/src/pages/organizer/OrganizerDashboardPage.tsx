@@ -5,8 +5,9 @@ import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
-import { organizerApi } from '@/lib/api';
-import { useApi } from '@/hooks/useApi';
+import { useQuery } from '@tanstack/react-query';
+import { errorMessage } from '@/lib/api';
+import { organizerEvents } from '@/pages/organizer/eventQueries';
 import { useAuth } from '@/lib/auth';
 import { eventFormatLabel, eventStatusMeta } from '@/lib/labels';
 import { formatDate, formatTime } from '@/lib/datetime';
@@ -15,7 +16,7 @@ import { PATHS } from '@/paths';
 
 export function OrganizerDashboardPage() {
   const { user } = useAuth();
-  const { data, initialLoading, error, reload } = useApi((s) => organizerApi.listEvents(s), []);
+  const { data, isPending, error, refetch } = useQuery(organizerEvents);
 
   const list = data ?? [];
   const stats = [
@@ -53,15 +54,15 @@ export function OrganizerDashboardPage() {
 
       <h2 className="mb-4 text-base font-semibold">Your events</h2>
 
-      {initialLoading ? (
+      {isPending ? (
         <PageLoading />
       ) : error ? (
         <Alert variant="destructive">
           <AlertCircle />
           <AlertTitle>Could not load your events</AlertTitle>
-          <AlertDescription>{error}</AlertDescription>
+          <AlertDescription>{errorMessage(error, 'Something went wrong.')}</AlertDescription>
           <AlertAction>
-            <Button variant="outline" size="xs" onClick={reload}>
+            <Button variant="outline" size="xs" onClick={() => void refetch()}>
               Retry
             </Button>
           </AlertAction>

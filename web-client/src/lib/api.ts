@@ -1,29 +1,7 @@
 import createClient, { type Middleware } from 'openapi-fetch';
 import createQueryHooks from 'openapi-react-query';
 import type { Event as EventApi, Identity, Registration as RegistrationApi } from '@/lib/api-types';
-import type {
-  Analytics,
-  AuthResponse,
-  CheckInResponse,
-  EventDetail,
-  EventRequest,
-  EventSummary,
-  Registration,
-  RegistrationListParams,
-  RegistrationQuestion,
-  RegistrationQuestionRequest,
-  RegistrationType,
-  RegistrationTypeRequest,
-  Role,
-  Session,
-  SessionRequest,
-  Speaker,
-  SpeakerRequest,
-  Survey,
-  SurveyRequest,
-  SurveySubmission,
-  User,
-} from '@/lib/types';
+import type { AuthResponse, Role, User } from '@/lib/types';
 
 export const TOKEN_KEY = 'qeue.token';
 
@@ -239,21 +217,6 @@ function defaultMessage(status: number): string {
   }
 }
 
-/** Tagged template for URL paths: percent-encodes every interpolated route param. */
-function path(strings: TemplateStringsArray, ...params: string[]): string {
-  return String.raw({ raw: strings }, ...params.map(encodeURIComponent));
-}
-
-function qs(params: Record<string, string | undefined>): string {
-  const entries = Object.entries(params).filter(([, v]) => v != null && v !== '');
-
-  if (entries.length === 0) {
-    return '';
-  }
-
-  return '?' + new URLSearchParams(entries as [string, string][]).toString();
-}
-
 // ---------------------------------------------------------------- auth
 export const authApi = {
   register: (body: {
@@ -267,117 +230,4 @@ export const authApi = {
     request<AuthResponse>('/api/auth/login', { method: 'POST', body, auth: false }),
 
   me: (signal?: AbortSignal) => request<User>('/api/auth/me', { signal }),
-};
-
-// -------------------------------------------------------------- organizer
-export const organizerApi = {
-  listEvents: (signal?: AbortSignal) =>
-    request<EventSummary[]>('/api/organizer/events', { signal }),
-
-  getEvent: (eventId: string, signal?: AbortSignal) =>
-    request<EventDetail>(path`/api/organizer/events/${eventId}`, { signal }),
-
-  createEvent: (body: EventRequest) =>
-    request<EventDetail>('/api/organizer/events', { method: 'POST', body }),
-
-  updateEvent: (eventId: string, body: EventRequest) =>
-    request<EventDetail>(path`/api/organizer/events/${eventId}`, { method: 'PUT', body }),
-
-  publish: (eventId: string) =>
-    request<EventDetail>(path`/api/organizer/events/${eventId}/publish`, { method: 'POST' }),
-
-  cancel: (eventId: string) =>
-    request<EventDetail>(path`/api/organizer/events/${eventId}/cancel`, { method: 'POST' }),
-
-  // questions
-  questions: (eventId: string, signal?: AbortSignal) =>
-    request<RegistrationQuestion[]>(path`/api/organizer/events/${eventId}/registration-questions`, {
-      signal,
-    }),
-  createQuestion: (eventId: string, body: RegistrationQuestionRequest) =>
-    request<RegistrationQuestion>(path`/api/organizer/events/${eventId}/registration-questions`, {
-      method: 'POST',
-      body,
-    }),
-  updateQuestion: (eventId: string, questionId: string, body: RegistrationQuestionRequest) =>
-    request<RegistrationQuestion>(
-      path`/api/organizer/events/${eventId}/registration-questions/${questionId}`,
-      { method: 'PUT', body },
-    ),
-
-  // types
-  types: (eventId: string, signal?: AbortSignal) =>
-    request<RegistrationType[]>(path`/api/organizer/events/${eventId}/registration-types`, { signal }),
-  createType: (eventId: string, body: RegistrationTypeRequest) =>
-    request<RegistrationType>(path`/api/organizer/events/${eventId}/registration-types`, {
-      method: 'POST',
-      body,
-    }),
-  updateType: (eventId: string, typeId: string, body: RegistrationTypeRequest) =>
-    request<RegistrationType>(path`/api/organizer/events/${eventId}/registration-types/${typeId}`, {
-      method: 'PUT',
-      body,
-    }),
-
-  // speakers
-  speakers: (eventId: string, signal?: AbortSignal) =>
-    request<Speaker[]>(path`/api/organizer/events/${eventId}/speakers`, { signal }),
-  createSpeaker: (eventId: string, body: SpeakerRequest) =>
-    request<Speaker>(path`/api/organizer/events/${eventId}/speakers`, { method: 'POST', body }),
-  updateSpeaker: (eventId: string, speakerId: string, body: SpeakerRequest) =>
-    request<Speaker>(path`/api/organizer/events/${eventId}/speakers/${speakerId}`, {
-      method: 'PUT',
-      body,
-    }),
-  deleteSpeaker: (eventId: string, speakerId: string) =>
-    request<void>(path`/api/organizer/events/${eventId}/speakers/${speakerId}`, { method: 'DELETE' }),
-
-  // sessions
-  sessions: (eventId: string, signal?: AbortSignal) =>
-    request<Session[]>(path`/api/organizer/events/${eventId}/sessions`, { signal }),
-  createSession: (eventId: string, body: SessionRequest) =>
-    request<Session>(path`/api/organizer/events/${eventId}/sessions`, { method: 'POST', body }),
-  updateSession: (eventId: string, sessionId: string, body: SessionRequest) =>
-    request<Session>(path`/api/organizer/events/${eventId}/sessions/${sessionId}`, {
-      method: 'PUT',
-      body,
-    }),
-  deleteSession: (eventId: string, sessionId: string) =>
-    request<void>(path`/api/organizer/events/${eventId}/sessions/${sessionId}`, { method: 'DELETE' }),
-
-  // surveys
-  surveys: (eventId: string, signal?: AbortSignal) =>
-    request<Survey[]>(path`/api/organizer/events/${eventId}/surveys`, { signal }),
-  createSurvey: (eventId: string, body: SurveyRequest) =>
-    request<Survey>(path`/api/organizer/events/${eventId}/surveys`, { method: 'POST', body }),
-  surveySubmissions: (eventId: string, surveyId: string, signal?: AbortSignal) =>
-    request<SurveySubmission[]>(
-      path`/api/organizer/events/${eventId}/surveys/${surveyId}/responses`,
-      { signal },
-    ),
-
-  // attendees / check-in / analytics
-  registrations: (eventId: string, params: RegistrationListParams = {}, signal?: AbortSignal) =>
-    request<Registration[]>(
-      path`/api/organizer/events/${eventId}/registrations` +
-        qs({
-          status: params.status,
-          registrationTypeId: params.registrationTypeId,
-          query: params.query,
-          sort: params.sort,
-        }),
-      { signal },
-    ),
-  checkIn: (eventId: string, ticketCode: string) =>
-    request<CheckInResponse>(path`/api/organizer/events/${eventId}/check-in`, {
-      method: 'POST',
-      body: { ticketCode },
-    }),
-  analytics: (eventId: string, signal?: AbortSignal) =>
-    request<Analytics>(path`/api/organizer/events/${eventId}/analytics`, { signal }),
-
-  exportRegistrationsCsv: (eventId: string) =>
-    request<Blob>(path`/api/organizer/events/${eventId}/registrations/export.csv`, {
-      responseType: 'blob',
-    }),
 };

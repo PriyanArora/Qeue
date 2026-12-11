@@ -27,7 +27,6 @@ export type SessionRequest = EventSchemas['SessionRequest'];
 export type Session = EventSchemas['Session'];
 export type SessionStatus = EventSchemas['SessionStatus'];
 
-export type SurveyRequest = EventSchemas['SurveyRequest'];
 export type SurveyQuestionRequest = EventSchemas['SurveyQuestionRequest'];
 export type Survey = EventSchemas['Survey'];
 
@@ -39,7 +38,6 @@ export type Ticket = RegSchemas['Ticket'];
 export type CheckInResponse = RegSchemas['CheckInResponse'];
 export type Analytics = RegSchemas['Analytics'];
 export type SurveyAnswerRequest = RegSchemas['SurveyAnswerRequest'];
-export type SurveySubmission = RegSchemas['SurveySubmission'];
 
 // Query params for the organizer attendee list.
 export type RegistrationListParams = NonNullable<Reg.operations['listOrganizerRegistrations']['parameters']['query']>;

@@ -10,8 +10,9 @@ import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle }
 import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
-import { organizerApi, errorMessage } from '@/lib/api';
-import { useApi } from '@/hooks/useApi';
+import { useQuery } from '@tanstack/react-query';
+import { client } from '@/lib/api';
+import { eventQueries } from '@/pages/organizer/eventQueries';
 import { useSave } from '@/pages/organizer/tabs/useSave';
 import type { RegistrationType, RegistrationTypeRequest } from '@/lib/types';
 import { DEFAULT_CAPACITY, parseWholeNumber } from '@/pages/organizer/tabs/numberField';
@@ -21,7 +22,7 @@ import { ResourceSection } from '@/pages/organizer/tabs/ResourceSection';
 
 export function TypesSection() {
   const { event } = useEventContext();
-  const { data, initialLoading, error, reload } = useApi((s) => organizerApi.types(event.id, s), [event.id]);
+  const { data, isPending, error, refetch } = useQuery(eventQueries(event.id).types);
   // Setup locks once the event is published, the API then answers 409.
   const editable = event.status === 'DRAFT';
   const [editing, setEditing] = useState<RegistrationType | null>(null);
@@ -30,19 +31,21 @@ export function TypesSection() {
 
   const list = (data ?? []).slice().sort((a, b) => a.sortOrder - b.sortOrder);
 
-  const remove = async () => {
-    if (!removing) {
-      return;
-    }
+  // There is no delete: an inactive type is hidden from new registrations.
+  const removal = useSave(
+    ({ id: typeId, name, description, capacity, sortOrder }: RegistrationType) =>
+      client.PUT('/api/organizer/events/{eventId}/registration-types/{typeId}', {
+        params: { path: { eventId: event.id, typeId } },
+        body: { name, description, capacity, sortOrder, active: false },
+      }),
+    [eventQueries(event.id).types.queryKey],
+    'Registration type removed.',
+    'Could not remove type.',
+  );
 
-    try {
-      // There is no delete: an inactive type is hidden from new registrations.
-      const { name, description, capacity, sortOrder } = removing;
-      await organizerApi.updateType(event.id, removing.id, { name, description, capacity, sortOrder, active: false });
-      toast.success('Registration type removed.');
-      reload();
-    } catch (err) {
-      toast.error(errorMessage(err, 'Could not remove type.'));
+  const remove = async () => {
+    if (removing) {
+      await removal.run(removing);
     }
   };
 
@@ -58,9 +61,9 @@ export function TypesSection() {
           </Button>
         ) : null
       }
-      loading={initialLoading}
+      loading={isPending}
       error={error}
-      onRetry={reload}
+      onRetry={() => void refetch()}
       isEmpty={list.length === 0}
       emptyTitle="No registration types"
       emptyDescription="Add at least one type if you want attendees to choose one. Otherwise attendees register without choosing a type."
@@ -108,7 +111,6 @@ export function TypesSection() {
             setCreating(false);
             setEditing(null);
           }}
-          onSaved={reload}
         />
       ) : null}
       <ConfirmDialog
@@ -129,13 +131,11 @@ function TypeDialog({
   existing,
   nextSort,
   onClose,
-  onSaved,
 }: {
   eventId: string;
   existing: RegistrationType | null;
   nextSort: number;
   onClose: () => void;
-  onSaved: () => void;
 }) {
   // Number fields stay text so they can be cleared while typing.
   const [form, setForm] = useState({
@@ -153,9 +153,13 @@ function TypeDialog({
         sortOrder: Number(form.sortOrder),
       };
       return existing
-        ? organizerApi.updateType(eventId, existing.id, body)
-        : organizerApi.createType(eventId, body);
+        ? client.PUT('/api/organizer/events/{eventId}/registration-types/{typeId}', {
+          params: { path: { eventId, typeId: existing.id } },
+          body,
+        })
+        : client.POST('/api/organizer/events/{eventId}/registration-types', { params: { path: { eventId } }, body });
     },
+    [eventQueries(eventId).types.queryKey],
     existing ? 'Type updated.' : 'Type added.',
     'Could not save type.',
   );
@@ -174,7 +178,6 @@ function TypeDialog({
     }
 
     if (await run()) {
-      onSaved();
       onClose();
     }
   };
