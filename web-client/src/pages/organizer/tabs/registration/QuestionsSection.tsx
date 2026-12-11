@@ -54,6 +54,34 @@ export function QuestionsSection() {
           </Button>
         ) : null
       }
+      dialogs={
+        <>
+          {editing ? (
+            <QuestionDialog
+              eventId={event.id}
+              existing={editing === 'new' ? null : editing}
+              nextSort={list.length}
+              onClose={() => setEditing(null)}
+            />
+          ) : null}
+          <ConfirmDialog
+            target={removing}
+            onClose={() => setRemoving(null)}
+            action={({ id: questionId, questionText, questionType, required, sortOrder }) =>
+              client.PUT('/api/organizer/events/{eventId}/registration-questions/{questionId}', {
+                params: { path: { eventId: event.id, questionId } },
+                body: { questionText, questionType, required, sortOrder, active: false },
+              })}
+            changes={[eventQueries(event.id).questions.queryKey]}
+            success="Question removed."
+            fallback="Could not remove question."
+            title="Remove question?"
+            message={() => 'This question will be deactivated and hidden from new registrations.'}
+            confirmLabel="Remove question"
+            destructive
+          />
+        </>
+      }
     >
       <ItemGroup className="gap-2">
         {list.map((q) => (
@@ -79,31 +107,6 @@ export function QuestionsSection() {
           </Item>
         ))}
       </ItemGroup>
-
-      {editing ? (
-        <QuestionDialog
-          eventId={event.id}
-          existing={editing === 'new' ? null : editing}
-          nextSort={list.length}
-          onClose={() => setEditing(null)}
-        />
-      ) : null}
-      <ConfirmDialog
-        target={removing}
-        onClose={() => setRemoving(null)}
-        action={({ id: questionId, questionText, questionType, required, sortOrder }) =>
-          client.PUT('/api/organizer/events/{eventId}/registration-questions/{questionId}', {
-            params: { path: { eventId: event.id, questionId } },
-            body: { questionText, questionType, required, sortOrder, active: false },
-          })}
-        changes={[eventQueries(event.id).questions.queryKey]}
-        success="Question removed."
-        fallback="Could not remove question."
-        title="Remove question?"
-        message={() => 'This question will be deactivated and hidden from new registrations.'}
-        confirmLabel="Remove question"
-        destructive
-      />
     </ResourceSection>
   );
 }

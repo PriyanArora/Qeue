@@ -51,6 +51,32 @@ export function SpeakersSection({ eventId, editable }: { eventId: string; editab
           </Button>
         ) : null
       }
+      dialogs={
+        <>
+          {editing ? (
+            <SpeakerDialog
+              eventId={eventId}
+              existing={editing === 'new' ? null : editing}
+              onClose={() => setEditing(null)}
+            />
+          ) : null}
+          <ConfirmDialog
+            target={removing}
+            onClose={() => setRemoving(null)}
+            action={(speaker) =>
+              client.DELETE('/api/organizer/events/{eventId}/speakers/{speakerId}', {
+                params: { path: { eventId, speakerId: speaker.id } },
+              })}
+            changes={speakerChanges(eventId)}
+            success="Speaker removed."
+            fallback="Could not remove speaker."
+            title="Remove speaker?"
+            message={(speaker) => `${speaker.name} will be removed and unassigned from any sessions.`}
+            confirmLabel="Remove speaker"
+            destructive
+          />
+        </>
+      }
     >
       <ItemGroup className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {(data ?? []).map((sp) => (
@@ -76,29 +102,6 @@ export function SpeakersSection({ eventId, editable }: { eventId: string; editab
           </Item>
         ))}
       </ItemGroup>
-
-      {editing ? (
-        <SpeakerDialog
-          eventId={eventId}
-          existing={editing === 'new' ? null : editing}
-          onClose={() => setEditing(null)}
-        />
-      ) : null}
-      <ConfirmDialog
-        target={removing}
-        onClose={() => setRemoving(null)}
-        action={(speaker) =>
-          client.DELETE('/api/organizer/events/{eventId}/speakers/{speakerId}', {
-            params: { path: { eventId, speakerId: speaker.id } },
-          })}
-        changes={speakerChanges(eventId)}
-        success="Speaker removed."
-        fallback="Could not remove speaker."
-        title="Remove speaker?"
-        message={(speaker) => `${speaker.name} will be removed and unassigned from any sessions.`}
-        confirmLabel="Remove speaker"
-        destructive
-      />
     </ResourceSection>
   );
 }

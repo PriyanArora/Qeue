@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { event, pageOf, renderApp } from '@/test/app';
@@ -19,7 +19,7 @@ describe('routes', () => {
     const user = userEvent.setup();
     renderApp('/events');
 
-    await user.click((await screen.findAllByRole('link', { name: 'Sign in' }))[0]);
+    await user.click(await within(screen.getByRole('banner')).findByRole('link', { name: 'Sign in' }));
 
     const loginMain = await screen.findByRole('main');
     await waitFor(() => expect(loginMain).toHaveFocus());

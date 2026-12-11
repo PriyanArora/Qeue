@@ -56,6 +56,34 @@ export function SessionsSection({ eventId, timezone, editable }: { eventId: stri
           </Button>
         ) : null
       }
+      dialogs={
+        <>
+          {editing ? (
+            <SessionDialog
+              eventId={eventId}
+              timezone={timezone}
+              existing={editing === 'new' ? null : editing}
+              speakers={speakers}
+              onClose={() => setEditing(null)}
+            />
+          ) : null}
+          <ConfirmDialog
+            target={removing}
+            onClose={() => setRemoving(null)}
+            action={(session) =>
+              client.DELETE('/api/organizer/events/{eventId}/sessions/{sessionId}', {
+                params: { path: { eventId, sessionId: session.id } },
+              })}
+            changes={[queries.sessions.queryKey]}
+            success="Session removed."
+            fallback="Could not remove session."
+            title="Remove session?"
+            message={(session) => `"${session.title}" will be permanently removed from the agenda.`}
+            confirmLabel="Remove session"
+            destructive
+          />
+        </>
+      }
     >
       <ItemGroup className="gap-2">
         {list.map((s) => {
@@ -98,31 +126,6 @@ export function SessionsSection({ eventId, timezone, editable }: { eventId: stri
           );
         })}
       </ItemGroup>
-
-      {editing ? (
-        <SessionDialog
-          eventId={eventId}
-          timezone={timezone}
-          existing={editing === 'new' ? null : editing}
-          speakers={speakers}
-          onClose={() => setEditing(null)}
-        />
-      ) : null}
-      <ConfirmDialog
-        target={removing}
-        onClose={() => setRemoving(null)}
-        action={(session) =>
-          client.DELETE('/api/organizer/events/{eventId}/sessions/{sessionId}', {
-            params: { path: { eventId, sessionId: session.id } },
-          })}
-        changes={[queries.sessions.queryKey]}
-        success="Session removed."
-        fallback="Could not remove session."
-        title="Remove session?"
-        message={(session) => `"${session.title}" will be permanently removed from the agenda.`}
-        confirmLabel="Remove session"
-        destructive
-      />
     </ResourceSection>
   );
 }
