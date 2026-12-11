@@ -27,7 +27,7 @@ export function OrganizerDashboardPage() {
     ['All events', data?.pages[0]?.page.totalElements ?? 0],
     ['Published', list.filter((e) => e.status === 'PUBLISHED').length],
     ['Drafts', list.filter((e) => e.status === 'DRAFT').length],
-    ['Total capacity', list.reduce((sum, e) => sum + (e.capacity || 0), 0)],
+    ['Total capacity', list.reduce((sum, e) => sum + e.capacity, 0)],
   ] as const;
   const sorted = list.slice().sort((a, b) => +new Date(b.startsAt) - +new Date(a.startsAt));
 

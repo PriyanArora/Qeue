@@ -1,8 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { CalendarX2, Search } from 'lucide-react';
 import { PAGED_LIST, publicApi } from '@/lib/api';
+import { useSearchFilters } from '@/hooks/useSearchFilters';
 import { QueryState } from '@/components/QueryState';
-import type { EventFormat } from '@/lib/types';
 import { EVENT_FORMATS, eventFormatLabel, isKeyOf, countLabel } from '@/lib/labels';
 import { Container, PageHeader } from '@/components/layout/Page';
 import { LoadMoreButton } from '@/components/LoadMoreButton';
@@ -12,32 +12,31 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/in
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 
 const LOADING_CARDS = 6;
+const ALL = 'ALL';
 
 export function BrowseEventsPage() {
   const eventsQuery = publicApi.useInfiniteQuery('get', '/api/events', {}, PAGED_LIST);
   const data = useMemo(() => eventsQuery.data?.pages.flatMap((page) => page.content), [eventsQuery.data]);
-  const [query, setQuery] = useState('');
-  const [format, setFormat] = useState<EventFormat | 'ALL'>('ALL');
-  const [category, setCategory] = useState('ALL');
+  const [filters, setFilter] = useSearchFilters();
+  const query = filters.get('q') ?? '';
+  const formatParam = filters.get('format') ?? '';
+  const format = isKeyOf(eventFormatLabel, formatParam) ? formatParam : ALL;
+  const category = filters.get('category') ?? ALL;
 
-  const categories = useMemo(
-    () => Array.from(new Set((data ?? []).map((e) => e.category).filter(Boolean))).sort(),
-    [data],
-  );
+  const categories = useMemo(() => Array.from(new Set((data ?? []).map((e) => e.category))).sort(), [data]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return (data ?? [])
-      .filter((e) => format === 'ALL' || e.eventFormat === format)
-      .filter((e) => category === 'ALL' || e.category === category)
+      .filter((e) => format === ALL || e.eventFormat === format)
+      .filter((e) => category === ALL || e.category === category)
       .filter(
         (e) =>
           !q ||
           e.title.toLowerCase().includes(q) ||
           e.venueCity.toLowerCase().includes(q) ||
           e.category.toLowerCase().includes(q),
-      )
-      .sort((a, b) => +new Date(a.startsAt) - +new Date(b.startsAt));
+      );
   }, [data, query, format, category]);
 
   return (
@@ -55,18 +54,18 @@ export function BrowseEventsPage() {
           </InputGroupAddon>
           <InputGroupInput
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => setFilter('q', e.target.value)}
             placeholder="Search by title, city, or category"
             aria-label="Search events"
           />
         </InputGroup>
         <NativeSelect
           value={format}
-          onChange={(e) => setFormat(isKeyOf(eventFormatLabel, e.target.value) ? e.target.value : 'ALL')}
+          onChange={(e) => setFilter('format', isKeyOf(eventFormatLabel, e.target.value) ? e.target.value : null)}
           aria-label="Filter by format"
           className="sm:w-44"
         >
-          <NativeSelectOption value="ALL">All formats</NativeSelectOption>
+          <NativeSelectOption value={ALL}>All formats</NativeSelectOption>
           {EVENT_FORMATS.map((f) => (
             <NativeSelectOption key={f} value={f}>
               {eventFormatLabel[f]}
@@ -75,11 +74,11 @@ export function BrowseEventsPage() {
         </NativeSelect>
         <NativeSelect
           value={category}
-          onChange={(e) => setCategory(e.target.value)}
+          onChange={(e) => setFilter('category', e.target.value === ALL ? null : e.target.value)}
           aria-label="Filter by category"
           className="sm:w-48"
         >
-          <NativeSelectOption value="ALL">All categories</NativeSelectOption>
+          <NativeSelectOption value={ALL}>All categories</NativeSelectOption>
           {categories.map((c) => (
             <NativeSelectOption key={c} value={c}>
               {c}

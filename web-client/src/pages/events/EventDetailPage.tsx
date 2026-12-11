@@ -54,7 +54,7 @@ export function EventDetailPage() {
   // Seats come from the server, and an unread figure never shows sold out
   const soldOut = availability?.availableSeats === 0;
   const seatsByType = new Map(availability?.registrationTypes.map((t) => [t.registrationTypeId, t.availableSeats]));
-  const activeTypes = (types ?? []).filter((t) => t.active).sort((a, b) => a.sortOrder - b.sortOrder);
+  const activeTypes = types ?? [];
   const publishedSpeakers = speakers ?? [];
   const publishedSessions = sessions ?? [];
 

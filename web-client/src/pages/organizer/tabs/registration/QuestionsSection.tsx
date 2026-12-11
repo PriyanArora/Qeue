@@ -29,7 +29,7 @@ export function QuestionsSection() {
   const [editing, setEditing] = useState<RegistrationQuestion | 'new' | null>(null);
   const [removing, setRemoving] = useState<RegistrationQuestion | null>(null);
 
-  const list = (data ?? []).slice().sort((a, b) => a.sortOrder - b.sortOrder);
+  const list = data ?? [];
 
   return (
     <ResourceSection

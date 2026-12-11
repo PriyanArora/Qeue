@@ -31,7 +31,7 @@ export function SessionsSection({ eventId, timezone, editable }: { eventId: stri
   const [editing, setEditing] = useState<Session | 'new' | null>(null);
   const [removing, setRemoving] = useState<Session | null>(null);
 
-  const list = (data ?? []).slice().sort((a, b) => +new Date(a.startsAt) - +new Date(b.startsAt));
+  const list = data ?? [];
 
   return (
     <ResourceSection

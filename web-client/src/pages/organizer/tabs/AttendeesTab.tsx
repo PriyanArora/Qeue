@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useEffectEvent, useMemo, useState } from 'react';
 import { Search, Download, Users, Eye } from 'lucide-react';
 import { toast } from 'sonner';
 import { useQuery } from '@tanstack/react-query';
@@ -9,7 +9,8 @@ import type {
   RegistrationListParams,
   RegistrationStatus,
 } from '@/lib/types';
-import { checkInMeta, registrationStatusMeta, countLabel } from '@/lib/labels';
+import { checkInMeta, isKeyOf, registrationStatusMeta, countLabel } from '@/lib/labels';
+import { useSearchFilters } from '@/hooks/useSearchFilters';
 import { formatDateTime } from '@/lib/datetime';
 import { useEventContext } from '@/pages/organizer/eventContext';
 import { LoadMoreButton } from '@/components/LoadMoreButton';
@@ -38,20 +39,30 @@ const STATUSES: { value: RegistrationStatus | null; label: string }[] = [
   ...REGISTRATION_STATUSES.map((value) => ({ value, label: registrationStatusMeta[value].label })),
 ];
 
+const ALL_VALUE = 'all';
 const SEARCH_DEBOUNCE_MS = 300;
 
 export function AttendeesTab() {
   const { event } = useEventContext();
 
-  const [status, setStatus] = useState<RegistrationStatus | null>(null);
-  const [typeId, setTypeId] = useState<string | null>(null);
-  const [query, setQuery] = useState('');
-  const [debouncedQuery, setDebouncedQuery] = useState('');
+  const [filters, setFilter] = useSearchFilters();
+  const statusParam = filters.get('status') ?? '';
+  const status = isKeyOf(registrationStatusMeta, statusParam) ? statusParam : null;
+  const typeId = filters.get('type');
+  const urlQuery = filters.get('q') ?? '';
+  // The search box keeps its own text and writes the URL once typing pauses.
+  const [query, setQuery] = useState(urlQuery);
   const [detail, setDetail] = useState<Registration | null>(null);
   const [exporting, setExporting] = useState(false);
 
+  const writeQuery = useEffectEvent((text: string) => {
+    if (text.trim() !== urlQuery) {
+      setFilter('q', text.trim() || null);
+    }
+  });
+
   useEffect(() => {
-    const timer = setTimeout(() => setDebouncedQuery(query.trim()), SEARCH_DEBOUNCE_MS);
+    const timer = setTimeout(() => writeQuery(query), SEARCH_DEBOUNCE_MS);
     return () => clearTimeout(timer);
   }, [query]);
 
@@ -59,7 +70,7 @@ export function AttendeesTab() {
   const params: RegistrationListParams = {
     status: status ?? undefined,
     registrationTypeId: typeId ?? undefined,
-    query: debouncedQuery || undefined,
+    query: urlQuery || undefined,
   };
 
   const queries = eventQueries(event.id);
@@ -137,23 +148,23 @@ export function AttendeesTab() {
           />
         </InputGroup>
         <div className="flex flex-wrap items-center gap-2">
-          <Select items={STATUSES} value={status} onValueChange={setStatus}>
+          <Select items={STATUSES} value={status} onValueChange={(v) => setFilter('status', v)}>
             <SelectTrigger aria-label="Filter by status">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               {STATUSES.map((s) => (
-                <SelectItem key={s.label} value={s.value}>{s.label}</SelectItem>
+                <SelectItem key={s.value ?? ALL_VALUE} value={s.value}>{s.label}</SelectItem>
               ))}
             </SelectContent>
           </Select>
-          <Select items={typeItems} value={typeId} onValueChange={setTypeId}>
+          <Select items={typeItems} value={typeId} onValueChange={(v) => setFilter('type', v)}>
             <SelectTrigger aria-label="Filter by registration type">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               {typeItems.map((t) => (
-                <SelectItem key={t.label} value={t.value}>{t.label}</SelectItem>
+                <SelectItem key={t.value ?? ALL_VALUE} value={t.value}>{t.label}</SelectItem>
               ))}
             </SelectContent>
           </Select>

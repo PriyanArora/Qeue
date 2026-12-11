@@ -87,7 +87,7 @@ export function EventSurveyPage() {
     );
   }
 
-  const questions = survey.questions.slice().sort((a, b) => a.sortOrder - b.sortOrder);
+  const { questions } = survey;
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();

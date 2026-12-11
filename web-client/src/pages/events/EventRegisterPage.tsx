@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { generatePath, Link, useParams } from 'react-router';
 import { AlertCircle, CheckCircle2, Ticket } from 'lucide-react';
@@ -64,14 +64,8 @@ export function EventRegisterPage() {
     }
   };
 
-  const activeTypes = useMemo(
-    () => (types ?? []).filter((t) => t.active).sort((a, b) => a.sortOrder - b.sortOrder),
-    [types],
-  );
-  const activeQuestions = useMemo(
-    () => (questions ?? []).filter((q) => q.active).sort((a, b) => a.sortOrder - b.sortOrder),
-    [questions],
-  );
+  const activeTypes = types ?? [];
+  const activeQuestions = questions ?? [];
 
   const [typeId, setTypeId] = useState('');
   const [answers, setAnswers] = useState<Record<string, string>>({});

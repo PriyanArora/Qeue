@@ -28,7 +28,7 @@ export function TypesSection() {
   const [editing, setEditing] = useState<RegistrationType | 'new' | null>(null);
   const [removing, setRemoving] = useState<RegistrationType | null>(null);
 
-  const list = (data ?? []).slice().sort((a, b) => a.sortOrder - b.sortOrder);
+  const list = data ?? [];
 
   return (
     <ResourceSection

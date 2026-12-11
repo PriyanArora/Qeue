@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { cleanup, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import type { Registration, RegistrationQuestion } from '@/lib/types';
@@ -46,5 +46,32 @@ describe('attendees tab', () => {
 
     expect(await screen.findByText('Dietary needs')).toBeInTheDocument();
     expect(screen.getByText('Vegan')).toBeInTheDocument();
+  });
+
+  it('attendeeFiltersSurviveReload (WEB8)', async () => {
+    const base = `/api/organizer/events/${event.id}`;
+    mockApi({
+      [`GET ${base}`]: () => ({ body: event }),
+      [`GET ${base}/registration-types`]: () => ({ body: [] }),
+      [`GET ${base}/registration-questions`]: () => ({ body: [question] }),
+      [`GET ${base}/registrations?page=0`]: () => ({ body: pageOf([registration]) }),
+      [`GET ${base}/registrations?status=CANCELLED&page=0`]: () => ({ body: pageOf([]) }),
+      [`GET ${base}/registrations?status=CANCELLED&query=ada&page=0`]: () => ({ body: pageOf([{ ...registration, status: 'CANCELLED' }]) }),
+    });
+    const user = userEvent.setup();
+    const router = renderApp(`/organizer/events/${event.id}/attendees`, organizer);
+
+    await user.click(await screen.findByRole('combobox', { name: 'Filter by status' }));
+    await user.click(await screen.findByRole('option', { name: 'Cancelled' }));
+
+    expect(await screen.findByText('No attendees found')).toBeInTheDocument();
+    expect(router.state.location.search).toBe('?status=CANCELLED');
+
+    cleanup();
+    renderApp(`/organizer/events/${event.id}/attendees?status=CANCELLED&q=ada`, organizer);
+
+    expect(await screen.findByRole('button', { name: 'View details for ada@qeue.local' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Search attendees')).toHaveValue('ada');
+    expect(screen.getByRole('combobox', { name: 'Filter by status' })).toHaveTextContent('Cancelled');
   });
 });

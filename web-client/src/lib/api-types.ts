@@ -309,6 +309,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description Active registration questions only. */
         get: operations["listPublicRegistrationQuestions"];
         put?: never;
         post?: never;
@@ -325,6 +326,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description Active registration types only. */
         get: operations["listPublicRegistrationTypes"];
         put?: never;
         post?: never;
@@ -358,6 +360,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description Published sessions only. */
         get: operations["listPublicSessions"];
         put?: never;
         post?: never;
@@ -769,6 +772,7 @@ export interface components {
             /** Format: uuid */
             eventId: string;
             title: string;
+            /** @description By sortOrder. */
             questions: components["schemas"]["SurveyQuestion"][];
         };
         SurveyQuestion: {
@@ -829,7 +833,7 @@ export interface components {
                 "application/json": components["schemas"]["RegistrationQuestion"];
             };
         };
-        /** @description Registration questions. */
+        /** @description Registration questions, by sortOrder. */
         RegistrationQuestions: {
             headers: {
                 [name: string]: unknown;
@@ -847,7 +851,7 @@ export interface components {
                 "application/json": components["schemas"]["RegistrationType"];
             };
         };
-        /** @description Registration types. */
+        /** @description Registration types, by sortOrder. */
         RegistrationTypes: {
             headers: {
                 [name: string]: unknown;
@@ -883,7 +887,7 @@ export interface components {
                 "application/json": components["schemas"]["Session"];
             };
         };
-        /** @description Sessions. */
+        /** @description Sessions, by startsAt. */
         Sessions: {
             headers: {
                 [name: string]: unknown;
