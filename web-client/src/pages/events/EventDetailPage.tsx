@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { generatePath, Link, useNavigate, useParams } from 'react-router';
-import { AlertCircle, ArrowRight, Building2, ClipboardList, Ticket } from 'lucide-react';
-import { errorMessage, publicApi } from '@/lib/api';
+import { AlertCircle, ArrowRight, Building2, CheckCircle2, ClipboardList, Ticket } from 'lucide-react';
+import { api, errorMessage, publicApi } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { eventFormatLabel, eventStatusMeta } from '@/lib/labels';
 import { formatDate, formatDateTime, formatTime, hasStarted } from '@/lib/datetime';
@@ -21,14 +21,12 @@ import { PATHS } from '@/paths';
 
 export function EventDetailPage() {
   const { eventId = '' } = useParams();
-  const { isAuthenticated, isAttendee } = useAuth();
-  const navigate = useNavigate();
-
   const byEvent = { params: { path: { eventId } } };
   const { data: event, isPending, error, refetch } = publicApi.useQuery('get', '/api/events/{eventId}', byEvent);
   const { data: speakers } = publicApi.useQuery('get', '/api/events/{eventId}/speakers', byEvent);
   const { data: sessions } = publicApi.useQuery('get', '/api/events/{eventId}/sessions', byEvent);
   const { data: types } = publicApi.useQuery('get', '/api/events/{eventId}/registration-types', byEvent);
+  const { data: availability } = publicApi.useQuery('get', '/api/events/{eventId}/availability', byEvent);
 
   if (isPending) {
     return <PageLoading label="Loading event…" />;
@@ -52,18 +50,12 @@ export function EventDetailPage() {
 
   const cancelled = event.status === 'CANCELLED';
   const registrationClosed = cancelled || hasStarted(event.startsAt);
+  // Seats come from the server, and an unread figure never shows sold out
+  const soldOut = availability?.availableSeats === 0;
+  const seatsByType = new Map(availability?.registrationTypes.map((t) => [t.registrationTypeId, t.availableSeats]));
   const activeTypes = (types ?? []).filter((t) => t.active).sort((a, b) => a.sortOrder - b.sortOrder);
   const publishedSpeakers = speakers ?? [];
   const publishedSessions = sessions ?? [];
-  const registerPath = generatePath(PATHS.eventRegister, { eventId });
-
-  const onRegister = () => {
-    if (isAuthenticated) {
-      void navigate(registerPath);
-    } else {
-      void navigate(PATHS.login, { state: { from: registerPath } });
-    }
-  };
 
   return (
     <Container>
@@ -162,7 +154,11 @@ export function EventDetailPage() {
                           <ItemTitle>{t.name}</ItemTitle>
                           {t.description ? <ItemDescription>{t.description}</ItemDescription> : null}
                         </ItemContent>
-                        <Badge variant="outline">{t.capacity} seats</Badge>
+                        {seatsByType.get(t.id) === 0 ? (
+                          <Badge variant="secondary">Sold out</Badge>
+                        ) : (
+                          <Badge variant="outline">{t.capacity} seats</Badge>
+                        )}
                       </Item>
                     ))}
                   </ItemGroup>
@@ -170,34 +166,7 @@ export function EventDetailPage() {
               </>
             ) : null}
             <CardFooter className="flex-col items-stretch gap-2">
-              {registrationClosed ? (
-                <Button disabled size="lg">
-                  Registration closed
-                </Button>
-              ) : !isAuthenticated ? (
-                <>
-                  <Button size="lg" onClick={onRegister}>
-                    Sign in to register
-                    <ArrowRight data-icon="inline-end" />
-                  </Button>
-                  <p className="text-center text-xs text-muted-foreground">
-                    New here?{' '}
-                    <Link to={PATHS.signup} className="underline underline-offset-4 hover:text-foreground">
-                      Create an account
-                    </Link>
-                  </p>
-                </>
-              ) : isAttendee ? (
-                <Button size="lg" onClick={onRegister}>
-                  <Ticket data-icon="inline-start" />
-                  Register for this event
-                </Button>
-              ) : (
-                <Alert>
-                  <Building2 />
-                  <AlertTitle>You're signed in as an organizer. Switch to an attendee account to register.</AlertTitle>
-                </Alert>
-              )}
+              <RegisterAction eventId={eventId} registrationClosed={registrationClosed} soldOut={soldOut} />
             </CardFooter>
           </Card>
 
@@ -210,6 +179,85 @@ export function EventDetailPage() {
         </div>
       </div>
     </Container>
+  );
+}
+
+interface RegisterActionProps {
+  eventId: string;
+  registrationClosed: boolean;
+  soldOut: boolean;
+}
+
+/** The footer action: the first of already registered, closed, sold out, then sign in, register or the organizer note. */
+function RegisterAction({ eventId, registrationClosed, soldOut }: RegisterActionProps) {
+  const { isAuthenticated, isAttendee } = useAuth();
+  const navigate = useNavigate();
+  const byEvent = { params: { path: { eventId } } };
+  const { data: mine } = api.useQuery('get', '/api/me/events/{eventId}/registration', byEvent, { enabled: isAttendee });
+  const alreadyRegistered = Boolean(mine?.registrationId);
+  const registerPath = generatePath(PATHS.eventRegister, { eventId });
+
+  const onRegister = () => {
+    if (isAuthenticated) {
+      void navigate(registerPath);
+    } else {
+      void navigate(PATHS.login, { state: { from: registerPath } });
+    }
+  };
+
+  if (alreadyRegistered) {
+    return (
+      <>
+        <Button disabled size="lg">
+          <CheckCircle2 data-icon="inline-start" />
+          Already registered
+        </Button>
+        <Link to={PATHS.myRegistrations} className={buttonVariants({ variant: 'outline' })}>
+          View your ticket
+        </Link>
+      </>
+    );
+  }
+
+  if (registrationClosed || soldOut) {
+    return (
+      <Button disabled size="lg">
+        {registrationClosed ? 'Registration closed' : 'Sold out'}
+      </Button>
+    );
+  }
+
+  if (!isAuthenticated) {
+    return (
+      <>
+        <Button size="lg" onClick={onRegister}>
+          Sign in to register
+          <ArrowRight data-icon="inline-end" />
+        </Button>
+        <p className="text-center text-xs text-muted-foreground">
+          New here?{' '}
+          <Link to={PATHS.signup} className="underline underline-offset-4 hover:text-foreground">
+            Create an account
+          </Link>
+        </p>
+      </>
+    );
+  }
+
+  if (!isAttendee) {
+    return (
+      <Alert>
+        <Building2 />
+        <AlertTitle>You're signed in as an organizer. Switch to an attendee account to register.</AlertTitle>
+      </Alert>
+    );
+  }
+
+  return (
+    <Button size="lg" onClick={onRegister}>
+      <Ticket data-icon="inline-start" />
+      Register for this event
+    </Button>
   );
 }
 
