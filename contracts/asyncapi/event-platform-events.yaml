@@ -38,6 +38,19 @@ x-queues:
       - notification.registration-events.retry.120000
       - notification.registration-events.retry.240000
       - notification.registration-events.retry.480000
+  notification.account-events:
+    consumes:
+      - account.verification-requested.v1
+    deadLetterExchange: notification.account-events.dlx
+    deadLetterQueue: notification.account-events.dlq
+    # Each delay queue dead-letters through deadLetterExchange, routing key notification.account-events, back to this queue only
+    retryQueues:
+      - notification.account-events.retry.15000
+      - notification.account-events.retry.30000
+      - notification.account-events.retry.60000
+      - notification.account-events.retry.120000
+      - notification.account-events.retry.240000
+      - notification.account-events.retry.480000
 channels:
   eventPublished:
     address: event.published.v1
@@ -69,7 +82,26 @@ channels:
     messages:
       CheckInCompleted:
         $ref: "#/components/messages/CheckInCompleted"
+  accountVerificationRequested:
+    address: account.verification-requested.v1
+    messages:
+      AccountVerificationRequested:
+        $ref: "#/components/messages/AccountVerificationRequested"
 operations:
+  sendAccountVerificationRequested:
+    action: send
+    summary: identity-service sends AccountVerificationRequested through its outbox.
+    channel:
+      $ref: "#/channels/accountVerificationRequested"
+    messages:
+      - $ref: "#/channels/accountVerificationRequested/messages/AccountVerificationRequested"
+  receiveAccountVerificationRequested:
+    action: receive
+    summary: notification-worker emails the verification link.
+    channel:
+      $ref: "#/channels/accountVerificationRequested"
+    messages:
+      - $ref: "#/channels/accountVerificationRequested/messages/AccountVerificationRequested"
   sendEventPublished:
     action: send
     summary: event-service sends EventPublished through its outbox.
@@ -156,6 +188,13 @@ operations:
       - $ref: "#/channels/checkInCompleted/messages/CheckInCompleted"
 components:
   messages:
+    AccountVerificationRequested:
+      name: AccountVerificationRequested
+      headers:
+        $ref: "#/components/schemas/MessageHeaders"
+      summary: Carries the raw single-use token, so it is never logged or stored after the email.
+      payload:
+        $ref: "#/components/schemas/AccountNotificationMessage"
     EventPublished:
       name: EventPublished
       headers:
@@ -307,6 +346,27 @@ components:
           type: string
         capacity:
           type: integer
+    AccountNotificationMessage:
+      type: object
+      additionalProperties: false
+      required: [eventType, tokenId, email, token]
+      properties:
+        eventType:
+          type: string
+          enum: [AccountVerificationRequested]
+        tokenId:
+          type: string
+          format: uuid
+          description: The token's id, which the worker dedupes by.
+        email:
+          type: string
+          format: email
+          minLength: 1
+        token:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: The raw base64url token the link carries.
     RegistrationNotificationMessage:
       type: object
       additionalProperties: false
