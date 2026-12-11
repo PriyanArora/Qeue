@@ -31,7 +31,7 @@ public class EventInventory {
     @Column(length = 160)
     private String venueName;
 
-    @Column(length = 80)
+    @Column(nullable = false, length = 80)
     private String timezone;
 
     @Column(nullable = false)

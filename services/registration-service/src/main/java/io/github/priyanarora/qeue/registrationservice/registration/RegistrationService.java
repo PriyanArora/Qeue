@@ -181,6 +181,13 @@ public class RegistrationService {
         AnswerRules.requireAnswersMatchQuestions(answers, RegistrationAnswerDTO::questionId,
                 answer -> answer.answerText() != null, questions, RegistrationQuestionInventory::isRequired,
                 "this event");
+        boolean wrongType = answers.stream()
+                .anyMatch(answer -> answer.answerText() != null
+                        && !questions.get(answer.questionId()).getQuestionType().accepts(answer.answerText()));
+
+        if (wrongType) {
+            throw new ResponseStatusException(BAD_REQUEST, "Answer does not fit its question type");
+        }
     }
 
     private void saveRegistrationAnswers(UUID registrationId, List<RegistrationAnswerDTO> answers, Instant createdAt) {

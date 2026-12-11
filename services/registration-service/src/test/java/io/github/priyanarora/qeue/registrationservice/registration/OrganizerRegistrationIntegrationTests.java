@@ -56,7 +56,7 @@ class OrganizerRegistrationIntegrationTests extends RegistrationIntegrationTest 
         UUID questionId = UUID.randomUUID();
         inventoryRepository.saveAndFlush(inventory(eventId, organizerId, 5, 0, EventStatus.PUBLISHED));
         transactionTemplate.executeWithoutResult(status -> questionInventoryRepository.insertIfAbsent(questionId,
-                eventId, false));
+                eventId, false, "TEXT"));
 
         assertThat(register(eventId, UUID.randomUUID(), "zulu@example.com", "zulu-key", List.of()))
                 .hasStatus(HttpStatus.CREATED);

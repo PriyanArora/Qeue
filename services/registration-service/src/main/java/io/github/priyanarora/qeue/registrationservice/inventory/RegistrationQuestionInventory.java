@@ -2,6 +2,8 @@ package io.github.priyanarora.qeue.registrationservice.inventory;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
@@ -20,6 +22,10 @@ public class RegistrationQuestionInventory {
     @Column(nullable = false)
     private boolean required;
 
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 30)
+    private QuestionType questionType;
+
     protected RegistrationQuestionInventory() {
     }
 
@@ -33,5 +39,9 @@ public class RegistrationQuestionInventory {
 
     public boolean isRequired() {
         return required;
+    }
+
+    public QuestionType getQuestionType() {
+        return questionType;
     }
 }

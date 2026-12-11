@@ -4,7 +4,7 @@ CREATE TABLE event_inventory (
     title varchar(255) NOT NULL,
     starts_at timestamptz NOT NULL,
     venue_name varchar(160) NOT NULL,
-    timezone varchar(80),
+    timezone varchar(80) NOT NULL,
     capacity integer NOT NULL,
     confirmed_count integer NOT NULL,
     event_status varchar(30) NOT NULL,
@@ -32,6 +32,9 @@ CREATE TABLE registration_question_inventory (
     question_id uuid PRIMARY KEY,
     event_id uuid NOT NULL,
     required boolean NOT NULL,
+    question_type varchar(30) NOT NULL,
+    CONSTRAINT ck_registration_question_inventory_type
+        CHECK (question_type IN ('TEXT', 'LONG_TEXT', 'YES_NO', 'RATING_1_TO_5')),
     CONSTRAINT fk_registration_question_inventory_event FOREIGN KEY (event_id) REFERENCES event_inventory (event_id)
 );
 

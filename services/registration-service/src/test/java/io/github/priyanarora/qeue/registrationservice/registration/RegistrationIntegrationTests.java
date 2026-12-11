@@ -49,6 +49,8 @@ class RegistrationIntegrationTests extends RegistrationIntegrationTest {
             "event_inventory | capacity = 0",
             "event_inventory | organizer_id = null",
             "event_inventory | venue_name = null",
+            "event_inventory | timezone = null",
+            "registration_question_inventory | question_type = 'ESSAY'",
             "registration_type_inventory | capacity = 0",
             "survey_answers | rating_value = 6",
             "survey_answers | answer_text = 'Both'",
@@ -64,7 +66,8 @@ class RegistrationIntegrationTests extends RegistrationIntegrationTest {
         UUID questionId = UUID.randomUUID();
         eventInventoryConsumer.consumeEventMessage(eventMessage("EventPublished", eventId, "Constraint Rows", 5,
                 Map.of("registrationTypes", List.of(Map.of("registrationTypeId", typeId, "name", "General",
-                        "capacity", 5)))), null);
+                        "capacity", 5)),
+                        "registrationQuestions", List.of(textQuestion(UUID.randomUUID(), false)))), null);
         eventInventoryConsumer.consumeEventMessage(surveyMessage(eventId, surveyId,
                 List.of(surveyQuestion(questionId, true, "RATING_1_TO_5"))), null);
         assertThat(mvc.perform(post("/api/events/{eventId}/registrations", eventId)
@@ -532,7 +535,7 @@ class RegistrationIntegrationTests extends RegistrationIntegrationTest {
         eventInventoryConsumer.consumeEventMessage(eventMessage("EventPublished", eventId, "Blank Answer Lab", 10,
                 Map.of(
                 "organizerId", organizerId,
-                "registrationQuestions", List.of(Map.of("questionId", questionId, "required", false)))), null);
+                "registrationQuestions", List.of(textQuestion(questionId, false)))), null);
         Map<String, Object> answer = new HashMap<>();
         answer.put("questionId", questionId);
         answer.put("answerText", answerText);
@@ -566,11 +569,11 @@ class RegistrationIntegrationTests extends RegistrationIntegrationTest {
         UUID optionalId = UUID.randomUUID();
         UUID otherEventQuestionId = UUID.randomUUID();
         eventInventoryConsumer.consumeEventMessage(eventMessage("EventPublished", eventId, "Questions Lab", 10, Map.of(
-                "registrationQuestions", List.of(Map.of("questionId", requiredId, "required", true),
-                        Map.of("questionId", optionalId, "required", false)))), null);
+                "registrationQuestions", List.of(textQuestion(requiredId, true),
+                        textQuestion(optionalId, false)))), null);
         eventInventoryConsumer.consumeEventMessage(eventMessage("EventPublished", UUID.randomUUID(), "Other Lab", 10,
                 Map.of(
-                "registrationQuestions", List.of(Map.of("questionId", otherEventQuestionId, "required", false)))),
+                "registrationQuestions", List.of(textQuestion(otherEventQuestionId, false)))),
                         null);
 
         assertBadRequest(registerWithAnswers(eventId, List.of(Map.of("questionId", optionalId, "answerText", "Tea"))),
@@ -584,6 +587,28 @@ class RegistrationIntegrationTests extends RegistrationIntegrationTest {
         assertThat(registerWithAnswers(eventId, List.of(Map.of("questionId", requiredId, "answerText", "Vegan"))))
                 .hasStatus(HttpStatus.CREATED);
         assertThat(inventoryRepository.findById(eventId).orElseThrow().getConfirmedCount()).isEqualTo(1);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"YES_NO, banana", "YES_NO, yes", "RATING_1_TO_5, 6", "RATING_1_TO_5, banana"})
+    void registrationAnswerOfWrongTypeIsRejected_CAP11(String questionType, String answer) throws Exception {
+        UUID eventId = UUID.randomUUID();
+        UUID questionId = publishWithOneQuestion(eventId, questionType);
+
+        assertBadRequest(registerWithAnswers(eventId, List.of(Map.of("questionId", questionId, "answerText", answer))),
+                "Answer does not fit its question type");
+        assertThat(inventoryRepository.findById(eventId).orElseThrow().getConfirmedCount()).isZero();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"YES_NO, YES", "YES_NO, NO", "RATING_1_TO_5, 1", "RATING_1_TO_5, 3", "TEXT, banana",
+            "LONG_TEXT, banana"})
+    void registrationAnswerOfMatchingTypeIsAccepted_CAP11(String questionType, String answer) throws Exception {
+        UUID eventId = UUID.randomUUID();
+        UUID questionId = publishWithOneQuestion(eventId, questionType);
+
+        assertThat(registerWithAnswers(eventId, List.of(Map.of("questionId", questionId, "answerText", answer))))
+                .hasStatus(HttpStatus.CREATED);
     }
 
     @Test
@@ -601,6 +626,14 @@ class RegistrationIntegrationTests extends RegistrationIntegrationTest {
                 .bodyJson()
                 .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo("Registration is closed"));
         assertThat(inventoryRepository.findById(eventId).orElseThrow().getConfirmedCount()).isZero();
+    }
+
+    private UUID publishWithOneQuestion(UUID eventId, String questionType) throws Exception {
+        UUID questionId = UUID.randomUUID();
+        eventInventoryConsumer.consumeEventMessage(eventMessage("EventPublished", eventId, "Typed Lab", 10, Map.of(
+                "registrationQuestions", List.of(Map.of("questionId", questionId, "required", true,
+                        "questionType", questionType)))), null);
+        return questionId;
     }
 
     private MvcTestResult registerWithAnswers(UUID eventId, List<Map<String, Object>> answers) {

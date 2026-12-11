@@ -61,7 +61,7 @@ class AvailabilityIntegrationTests extends RegistrationIntegrationTest {
     void cancelledOrUnknownEventHasNoAvailability_CAP32() throws Exception {
         UUID cancelledEventId = UUID.randomUUID();
         publish(cancelledEventId, 2, List.of());
-        eventInventoryConsumer.consumeEventMessage(eventMessage("EventCancelled", cancelledEventId, "Gone Lab", 2),
+        eventInventoryConsumer.consumeEventMessage(cancelledMessage(cancelledEventId),
                 null);
 
         assertThat(availability(UUID.randomUUID())).hasStatus(HttpStatus.NOT_FOUND).bodyJson()
