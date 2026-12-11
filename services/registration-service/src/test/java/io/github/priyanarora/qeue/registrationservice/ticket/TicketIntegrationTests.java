@@ -166,6 +166,35 @@ class TicketIntegrationTests extends RegistrationIntegrationTest {
     }
 
     @Test
+    void cancelQueuedBehindCheckInIsRejected_CAP30() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        UUID attendeeId = UUID.randomUUID();
+        inventoryRepository.saveAndFlush(inventory(eventId, UUID.randomUUID(), 5, 0, EventStatus.PUBLISHED));
+        UUID registrationId = registerAndReadId(eventId, attendeeId, "cancel-scan@example.com", "cancel-scan");
+
+        // The test transaction plays a check-in that holds the event lock while the cancel arrives.
+        List<String> results = lockRaces().runWhileLocked(
+                () -> {
+                    lockEvent(eventId);
+                    checkInRow(registrationId);
+                },
+                1,
+                () -> {
+                    try {
+                        registrationService.cancel(registrationId, attendeeId);
+                        return "cancelled";
+                    } catch (ResponseStatusException ex) {
+                        return ex.getStatusCode().value() + " " + ex.getReason();
+                    }
+                }
+        );
+
+        assertThat(results).containsExactly("409 Checked-in registrations cannot be cancelled");
+        assertThat(outboxRows(registrationId, "RegistrationCancelled")).isZero();
+        assertThat(inventoryRepository.findById(eventId).orElseThrow().getConfirmedCount()).isEqualTo(1);
+    }
+
+    @Test
     void ticketHashIsWrittenWithTheRegistrationInsert_TIX2() throws Exception {
         UUID eventId = UUID.randomUUID();
         UUID attendeeId = UUID.randomUUID();
@@ -189,6 +218,11 @@ class TicketIntegrationTests extends RegistrationIntegrationTest {
         assertThatThrownBy(() -> jdbcTemplate.update("update registrations set ticket_code_hash = ? where id = ?",
                 first.getTicketCodeHash(), second.getId()))
                 .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    private void checkInRow(UUID registrationId) {
+        jdbcTemplate.update("update registrations set check_in_status = 'CHECKED_IN', checked_in_at = now() "
+                + "where id = ?", registrationId);
     }
 
     private void cancelRow(UUID registrationId) {

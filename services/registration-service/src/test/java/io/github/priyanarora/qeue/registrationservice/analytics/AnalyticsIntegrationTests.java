@@ -2,10 +2,12 @@ package io.github.priyanarora.qeue.registrationservice.analytics;
 
 import io.github.priyanarora.qeue.registrationservice.RegistrationIntegrationTest;
 import io.github.priyanarora.qeue.registrationservice.inventory.EventStatus;
+import io.github.priyanarora.qeue.registrationservice.registration.Registration;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 
+import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
 
@@ -69,9 +71,10 @@ class AnalyticsIntegrationTests extends RegistrationIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("ticketCode", ticketCode)))))
                 .hasStatusOk();
-        assertThat(mvc.perform(post("/api/registrations/{registrationId}/cancel", leaverRegistrationId)
-                        .headers(attendeeHeaders(leaverId, "leaver@example.com"))))
-                .hasStatusOk();
+        // Only an event cancellation leaves a checked-in registration cancelled
+        Registration leaver = registrationRepository.findById(leaverRegistrationId).orElseThrow();
+        leaver.cancelWithEvent(Instant.now());
+        registrationRepository.saveAndFlush(leaver);
 
         assertThat(mvc.perform(get("/api/organizer/events/{eventId}/analytics", eventId)
                         .headers(organizerHeaders(organizerId))))

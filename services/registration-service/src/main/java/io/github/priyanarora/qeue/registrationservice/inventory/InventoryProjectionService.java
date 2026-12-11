@@ -104,7 +104,7 @@ class InventoryProjectionService {
         Instant now = Instant.now();
 
         for (Registration registration : confirmed) {
-            registration.cancel(now);
+            registration.cancelWithEvent(now);
             inventory.releaseSeat();
 
             if (registration.getRegistrationTypeId() != null) {

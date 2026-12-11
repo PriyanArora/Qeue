@@ -3,6 +3,7 @@ package io.github.priyanarora.qeue.registrationservice.inventory;
 import io.github.priyanarora.qeue.registrationservice.RegistrationIntegrationTest;
 import io.github.priyanarora.qeue.registrationservice.analytics.TypeCount;
 import io.github.priyanarora.qeue.registrationservice.registration.Attendee;
+import io.github.priyanarora.qeue.registrationservice.registration.CheckInStatus;
 import io.github.priyanarora.qeue.registrationservice.registration.Registration;
 import io.github.priyanarora.qeue.registrationservice.registration.RegistrationRequestDTO;
 import io.github.priyanarora.qeue.registrationservice.registration.RegistrationStatus;
@@ -293,5 +294,44 @@ class InventoryProjectionIntegrationTests extends RegistrationIntegrationTest {
 
         String leaverPayload = outboxMessage(leaver, "RegistrationCancelled").orElseThrow().getPayloadJson();
         assertThat(objectMapper.readTree(leaverPayload).get("reason").asText()).isEqualTo("ATTENDEE");
+    }
+
+    @Test
+    void eventCancelCancelsCheckedInRegistrations_CXL13() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        UUID organizerId = UUID.randomUUID();
+        UUID typeId = UUID.randomUUID();
+        UUID attendeeId = UUID.randomUUID();
+        String email = "cascade-in@example.com";
+        inventoryRepository.saveAndFlush(inventory(eventId, organizerId, 5, 0, EventStatus.PUBLISHED));
+        typeInventoryRepository.saveAndFlush(typeInventory(eventId, typeId, "General", 5));
+        UUID checkedIn = registrationService.register(eventId, new Attendee(attendeeId, email, email),
+                new RegistrationRequestDTO("cascade-in", typeId, List.of())).registrationId();
+        UUID notCheckedIn = registrationService.register(eventId,
+                new Attendee(UUID.randomUUID(), "cascade-out@example.com", "Cascade Out"),
+                new RegistrationRequestDTO("cascade-out", typeId, List.of())).registrationId();
+        assertThat(checkIn(organizerId, eventId, readTicketCode(checkedIn, attendeeId, email))).hasStatusOk();
+
+        eventInventoryConsumer.consumeEventMessage(cancelledMessage(eventId));
+
+        assertThat(inventoryRepository.findById(eventId).orElseThrow().getConfirmedCount()).isZero();
+        assertThat(typeInventoryRepository.findById(typeId).orElseThrow().getConfirmedCount()).isZero();
+        assertThat(registrationRepository.findAllById(List.of(checkedIn, notCheckedIn)))
+                .extracting(Registration::getStatus, Registration::getCheckInStatus)
+                .containsExactlyInAnyOrder(tuple(RegistrationStatus.CANCELLED, CheckInStatus.CHECKED_IN),
+                        tuple(RegistrationStatus.CANCELLED, CheckInStatus.NOT_CHECKED_IN));
+
+        for (UUID registrationId : List.of(checkedIn, notCheckedIn)) {
+            assertThat(outboxRows(registrationId, "RegistrationCancelled")).isEqualTo(1);
+            String payload = outboxMessage(registrationId, "RegistrationCancelled").orElseThrow().getPayloadJson();
+            assertThat(objectMapper.readTree(payload).get("reason").asText()).isEqualTo("EVENT_CANCELLED");
+        }
+
+        // An already cancelled registration answers 200 before the check-in rule is asked
+        assertThat(cancelAsAttendee(checkedIn, attendeeId, email))
+                .hasStatusOk()
+                .bodyJson()
+                .hasPathSatisfying("$.status", value -> assertThat(value).isEqualTo("CANCELLED"));
+        assertThat(outboxRows(checkedIn, "RegistrationCancelled")).isEqualTo(1);
     }
 }

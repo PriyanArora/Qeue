@@ -87,8 +87,21 @@ public class Registration {
         return registration;
     }
 
-    /** Cancels a CONFIRMED registration and returns whether it changed, so its seat is released once. */
+    /** The attendee cancels a CONFIRMED registration and gets whether it changed, so its seat is released once. */
     public boolean cancel(Instant now) {
+        if (status == RegistrationStatus.CANCELLED) {
+            return false;
+        }
+
+        if (checkInStatus == CheckInStatus.CHECKED_IN) {
+            throw new ResponseStatusException(CONFLICT, "Checked-in registrations cannot be cancelled");
+        }
+
+        return cancelWithEvent(now);
+    }
+
+    /** The event's cancellation cancels a CONFIRMED registration, checked in or not. */
+    public boolean cancelWithEvent(Instant now) {
         if (status == RegistrationStatus.CANCELLED) {
             return false;
         }

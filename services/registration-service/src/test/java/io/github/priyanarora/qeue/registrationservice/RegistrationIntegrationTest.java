@@ -175,6 +175,18 @@ public abstract class RegistrationIntegrationTest {
         return objectMapper.readTree(response).get("ticketCode").asText();
     }
 
+    protected MvcTestResult cancelAsAttendee(UUID registrationId, UUID attendeeId, String email) {
+        return mvc.perform(post("/api/registrations/{registrationId}/cancel", registrationId)
+                .headers(attendeeHeaders(attendeeId, email)));
+    }
+
+    protected MvcTestResult checkIn(UUID organizerId, UUID eventId, String ticketCode) {
+        return mvc.perform(post("/api/organizer/events/{eventId}/check-in", eventId)
+                .headers(organizerHeaders(organizerId))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("ticketCode", ticketCode))));
+    }
+
     protected void lockEvent(UUID eventId) {
         jdbcTemplate.queryForList("select event_id from event_inventory where event_id = ? for update", eventId);
     }
