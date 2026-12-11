@@ -6,16 +6,12 @@ import { Field, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { errorMessage, publicClient } from '@/lib/api';
+import { tokenFrom } from '@/pages/auth/linkToken';
 import { PATHS } from '@/paths';
 
 const INVALID_LINK = 'This link is invalid or has expired.';
 
 type Step = 'ready' | 'sending' | 'confirmed' | 'failed';
-
-/** The token from the link's `#token=` fragment, which never reaches a server log. */
-function tokenFrom(hash: string): string | null {
-  return new URLSearchParams(hash.slice(1)).get('token') || null;
-}
 
 export function VerifyEmailPage() {
   const { hash } = useLocation();
