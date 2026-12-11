@@ -22,6 +22,9 @@ import static org.springframework.http.HttpStatus.NOT_FOUND;
 /** Speakers and sessions (the agenda), editable until the event is cancelled. */
 @Service
 class EventAgendaService {
+    private static final int MAX_SPEAKERS = 100;
+    private static final int MAX_SESSIONS = 100;
+
     private final SpeakerRepository speakerRepository;
     private final EventSessionRepository sessionRepository;
     private final SessionSpeakerRepository sessionSpeakerRepository;
@@ -52,6 +55,7 @@ class EventAgendaService {
     @Transactional
     public SpeakerResponseDTO createSpeaker(UUID organizerId, UUID eventId, SpeakerRequestDTO request) {
         access.lockOwnedEvent(organizerId, eventId).requireNotCancelled();
+        Event.requireRoomForOneMore(speakerRepository.countByEventId(eventId), MAX_SPEAKERS, "speakers");
         Speaker speaker = new Speaker();
         speaker.setEventId(eventId);
         applySpeakerRequest(speaker, request);
@@ -91,6 +95,7 @@ class EventAgendaService {
     public SessionResponseDTO createSession(UUID organizerId, UUID eventId, SessionRequestDTO request) {
         Event event = access.lockOwnedEvent(organizerId, eventId);
         event.requireNotCancelled();
+        Event.requireRoomForOneMore(sessionRepository.countByEventId(eventId), MAX_SESSIONS, "sessions");
         validateSessionRequest(event, request);
         EventSession session = new EventSession();
         session.setEventId(eventId);

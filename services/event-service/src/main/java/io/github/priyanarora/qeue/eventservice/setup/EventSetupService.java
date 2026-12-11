@@ -1,5 +1,6 @@
 package io.github.priyanarora.qeue.eventservice.setup;
 
+import io.github.priyanarora.qeue.eventservice.event.Event;
 import io.github.priyanarora.qeue.eventservice.event.EventAccess;
 
 import org.springframework.stereotype.Service;
@@ -14,6 +15,10 @@ import static org.springframework.http.HttpStatus.NOT_FOUND;
 /** Registration questions and types, editable only while the event is a draft. */
 @Service
 public class EventSetupService {
+    private static final int MAX_REGISTRATION_TYPES = 100;
+    // Every active question fits the 50 answers a registration may carry
+    private static final int MAX_REGISTRATION_QUESTIONS = 50;
+
     private final RegistrationQuestionRepository questionRepository;
     private final RegistrationTypeRepository typeRepository;
     private final EventAccess access;
@@ -50,6 +55,8 @@ public class EventSetupService {
             UUID eventId,
             RegistrationQuestionRequestDTO request) {
         access.lockOwnedEvent(organizerId, eventId).requireDraft();
+        Event.requireRoomForOneMore(questionRepository.countByEventId(eventId), MAX_REGISTRATION_QUESTIONS,
+                "registration questions");
         RegistrationQuestion question = new RegistrationQuestion();
         question.setEventId(eventId);
         applyQuestionRequest(question, request);
@@ -89,6 +96,8 @@ public class EventSetupService {
     @Transactional
     public RegistrationTypeResponseDTO createType(UUID organizerId, UUID eventId, RegistrationTypeRequestDTO request) {
         access.lockOwnedEvent(organizerId, eventId).requireDraft();
+        Event.requireRoomForOneMore(typeRepository.countByEventId(eventId), MAX_REGISTRATION_TYPES,
+                "registration types");
         RegistrationType type = new RegistrationType();
         type.setEventId(eventId);
         applyTypeRequest(type, request);

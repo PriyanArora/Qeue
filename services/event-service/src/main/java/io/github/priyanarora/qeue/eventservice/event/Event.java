@@ -15,11 +15,14 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.Instant;
 import java.util.UUID;
 
+import static org.springframework.http.HttpStatus.BAD_REQUEST;
 import static org.springframework.http.HttpStatus.CONFLICT;
 
 @Entity
 @Table(name = "events")
 public class Event {
+    /** The most seats an event, a registration type or a session may hold. */
+    public static final int MAX_CAPACITY = 100_000;
     private static final String DRAFT_ONLY = "Only draft events can be changed";
     private static final String CANCELLED = "Cancelled events cannot be changed";
     private static final String ALREADY_STARTED = "Events that have already started cannot be published";
@@ -199,6 +202,13 @@ public class Event {
     public void requireDraft() {
         if (status != EventStatus.DRAFT) {
             throw new ResponseStatusException(CONFLICT, DRAFT_ONLY);
+        }
+    }
+
+    /** Rejects one more child once the event already holds `cap` of them. */
+    public static void requireRoomForOneMore(long count, int cap, String children) {
+        if (count >= cap) {
+            throw new ResponseStatusException(BAD_REQUEST, "An event holds at most " + cap + " " + children);
         }
     }
 

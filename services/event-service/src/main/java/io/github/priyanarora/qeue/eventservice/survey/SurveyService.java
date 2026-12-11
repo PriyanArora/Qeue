@@ -18,6 +18,8 @@ import static org.springframework.http.HttpStatus.NOT_FOUND;
 /** Post-event surveys: organizers create them, attendees read the active one. */
 @Service
 class SurveyService {
+    private static final int MAX_SURVEYS = 100;
+
     private final SurveyRepository surveyRepository;
     private final SurveyQuestionRepository surveyQuestionRepository;
     private final EventAccess access;
@@ -51,6 +53,7 @@ class SurveyService {
     public SurveyResponseDTO createSurvey(UUID organizerId, UUID eventId, SurveyRequestDTO request) {
         Event event = access.lockOwnedEvent(organizerId, eventId);
         event.requireNotCancelled();
+        Event.requireRoomForOneMore(surveyRepository.countByEventId(eventId), MAX_SURVEYS, "surveys");
         Survey survey = new Survey();
         survey.setEventId(eventId);
         survey.setTitle(request.title());
