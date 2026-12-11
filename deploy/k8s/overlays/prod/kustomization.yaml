@@ -1,0 +1,105 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: qeue-prod
+resources:
+  - ../../base
+  - namespace.yaml
+  - ingress.yaml
+  - pdb.yaml
+  - network-policy.yaml
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: qeue
+    includeSelectors: false
+# The deploy sets the real tag, the placeholder cannot pull so a forgotten tag fails closed
+images:
+  - name: qeue/identity-service
+    newName: ghcr.io/priyanarora/qeue/identity-service
+    newTag: set-by-deploy
+  - name: qeue/event-service
+    newName: ghcr.io/priyanarora/qeue/event-service
+    newTag: set-by-deploy
+  - name: qeue/registration-service
+    newName: ghcr.io/priyanarora/qeue/registration-service
+    newTag: set-by-deploy
+  - name: qeue/notification-worker
+    newName: ghcr.io/priyanarora/qeue/notification-worker
+    newTag: set-by-deploy
+  - name: qeue/gateway-service
+    newName: ghcr.io/priyanarora/qeue/gateway-service
+    newTag: set-by-deploy
+  - name: qeue/web-client
+    newName: ghcr.io/priyanarora/qeue/web-client
+    newTag: set-by-deploy
+replicas:
+  - name: gateway-service
+    count: 2
+# Managed endpoints over TLS, the example.com hosts are placeholders to replace
+configMapGenerator:
+  - name: identity-config
+    behavior: merge
+    literals:
+      - IDENTITY_DB_URL=jdbc:postgresql://db.example.com:5432/qeue_identity?sslmode=verify-full&sslrootcert=/etc/qeue/postgres-ca/root.crt
+  - name: event-config
+    behavior: merge
+    literals:
+      - EVENT_DB_URL=jdbc:postgresql://db.example.com:5432/qeue_event?sslmode=verify-full&sslrootcert=/etc/qeue/postgres-ca/root.crt
+      - RABBITMQ_HOST=broker.example.com
+      - SPRING_RABBITMQ_SSL_ENABLED=true
+  - name: registration-config
+    behavior: merge
+    literals:
+      - REGISTRATION_DB_URL=jdbc:postgresql://db.example.com:5432/qeue_registration?sslmode=verify-full&sslrootcert=/etc/qeue/postgres-ca/root.crt
+      - RABBITMQ_HOST=broker.example.com
+      - SPRING_RABBITMQ_SSL_ENABLED=true
+  - name: notification-config
+    behavior: merge
+    literals:
+      - NOTIFICATION_DB_URL=jdbc:postgresql://db.example.com:5432/qeue_notification?sslmode=verify-full&sslrootcert=/etc/qeue/postgres-ca/root.crt
+      - RABBITMQ_HOST=broker.example.com
+      - SPRING_RABBITMQ_SSL_ENABLED=true
+      - SMTP_HOST=smtp.example.com
+      - SMTP_FROM=noreply@example.com
+      - SPRING_MAIL_PORT=587
+      - SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH=true
+      - SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE=true
+      - SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_REQUIRED=true
+patches:
+  # The four backends read the provider's Postgres CA from a Secret made by hand, pods wait until it exists
+  - target:
+      kind: Deployment
+      name: ^(identity-service|event-service|registration-service|notification-worker)$
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/volumeMounts/-
+        value:
+          name: postgres-ca
+          mountPath: /etc/qeue/postgres-ca
+          readOnly: true
+      - op: add
+        path: /spec/template/spec/volumes/-
+        value:
+          name: postgres-ca
+          secret:
+            secretName: postgres-ca
+  # notification-worker signs in to the SMTP relay
+  - target:
+      kind: Deployment
+      name: notification-worker
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value:
+          name: SPRING_MAIL_USERNAME
+          valueFrom:
+            secretKeyRef:
+              name: qeue-secret
+              key: SMTP_USERNAME
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value:
+          name: SPRING_MAIL_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: qeue-secret
+              key: SMTP_PASSWORD
