@@ -135,7 +135,7 @@ export function SiteHeader() {
                     </div>
                   </div>
                   <Button variant="outline" onClick={handleLogout}>
-                    <LogOut />
+                    <LogOut data-icon="inline-start" />
                     Sign out
                   </Button>
                 </>

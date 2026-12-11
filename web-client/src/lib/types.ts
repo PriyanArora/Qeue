@@ -5,13 +5,9 @@ type IdentitySchemas = Identity.components['schemas'];
 type EventSchemas = Event.components['schemas'];
 type RegSchemas = Reg.components['schemas'];
 
-// ----- Identity -----
-
 export type User = IdentitySchemas['User'];
 export type AuthResponse = IdentitySchemas['AuthResponse'];
 export type Role = User['role'];
-
-// ----- Events -----
 
 export type EventSummary = EventSchemas['EventSummary'];
 export type EventDetail = EventSchemas['EventDetail'];
@@ -33,8 +29,6 @@ export type Session = EventSchemas['Session'];
 export type SurveyRequest = EventSchemas['SurveyRequest'];
 export type SurveyQuestionRequest = EventSchemas['SurveyQuestionRequest'];
 export type Survey = EventSchemas['Survey'];
-
-// ----- Registrations / tickets / check-in / analytics / survey answers -----
 
 export type RegistrationRequest = RegSchemas['RegistrationRequest'];
 export type RegistrationAnswer = RegSchemas['RegistrationAnswer'];

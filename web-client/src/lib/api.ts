@@ -25,7 +25,10 @@ import type {
   User,
 } from '@/lib/types';
 
-const TOKEN_KEY = 'qeue.token';
+export const TOKEN_KEY = 'qeue.token';
+
+/** Window event fired after a 401 clears the stored token. */
+export const UNAUTHORIZED_EVENT = 'qeue:unauthorized';
 
 export function getToken(): string | null {
   return localStorage.getItem(TOKEN_KEY);
@@ -113,7 +116,7 @@ async function request<T>(url: string, options: RequestOptions = {}): Promise<T>
     // flips to logged-out instead of every call failing 401 until a reload.
     if (response.status === 401 && auth && token) {
       setToken(null);
-      window.dispatchEvent(new Event('qeue:unauthorized'));
+      window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
     }
 
     const problem: ProblemDetail = data && typeof data === 'object' ? data : {};

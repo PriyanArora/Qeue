@@ -4,19 +4,17 @@ import { cn } from 'cn';
 export function EventBanner({
   event,
   className,
-  rounded = 'rounded-lg',
 }: {
   event: { title: string; bannerImageUrl?: string | null };
   className?: string;
-  rounded?: string;
 }) {
   if (event.bannerImageUrl) {
     return (
       <img
         src={event.bannerImageUrl}
-        alt={event.title}
+        alt=""
         loading="lazy"
-        className={cn('h-full w-full object-cover', rounded, className)}
+        className={cn('size-full object-cover', className)}
       />
     );
   }
@@ -24,8 +22,7 @@ export function EventBanner({
   return (
     <div
       className={cn(
-        'flex h-full w-full items-center justify-center bg-muted px-6 text-center text-lg font-semibold tracking-tight text-muted-foreground',
-        rounded,
+        'flex size-full items-center justify-center bg-muted px-6 text-center text-lg font-semibold tracking-tight text-muted-foreground',
         className,
       )}
     >

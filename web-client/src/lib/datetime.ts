@@ -1,6 +1,8 @@
 import { formatInTimeZone, fromZonedTime } from 'date-fns-tz';
 
-/** True once `startsAt` has passed. Registration closes then; registration-service enforces it, this only shows it. */
+const LOCALE = 'en-US';
+
+/** True once `startsAt` has passed, when registration closes on the server. */
 export function hasStarted(startsAt: string): boolean {
   return new Date(startsAt).getTime() <= Date.now();
 }
@@ -13,7 +15,7 @@ export function formatDateTime(iso: string, timezone?: string): string {
     return iso;
   }
 
-  return new Intl.DateTimeFormat('en-US', {
+  return new Intl.DateTimeFormat(LOCALE, {
     weekday: 'short',
     month: 'short',
     day: 'numeric',
@@ -32,7 +34,7 @@ export function formatDate(iso: string, timezone?: string): string {
     return iso;
   }
 
-  return new Intl.DateTimeFormat('en-US', {
+  return new Intl.DateTimeFormat(LOCALE, {
     weekday: 'short',
     month: 'short',
     day: 'numeric',
@@ -48,7 +50,7 @@ export function formatTime(iso: string, timezone?: string): string {
     return iso;
   }
 
-  return new Intl.DateTimeFormat('en-US', {
+  return new Intl.DateTimeFormat(LOCALE, {
     hour: 'numeric',
     minute: '2-digit',
     timeZone: timezone || undefined,

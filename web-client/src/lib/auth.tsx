@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { authApi, getToken, setToken } from '@/lib/api';
+import { authApi, getToken, setToken, UNAUTHORIZED_EVENT } from '@/lib/api';
 import type { AuthResponse, Role, User } from '@/lib/types';
 
 function toUser({ userId, email, displayName, role }: AuthResponse): User {
@@ -37,7 +37,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Only a stored token needs the /me round trip before the UI knows who is signed in.
   const [loading, setLoading] = useState(() => getToken() !== null);
 
-  // On mount, if a token is present, hydrate the user from /api/auth/me.
   useEffect(() => {
     const controller = new AbortController();
 
@@ -49,7 +48,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .me(controller.signal)
       .then(setUser)
       .catch((err: unknown) => {
-        // Ignore aborts (StrictMode double-mount / unmount). A 401 already cleared the token in api.ts.
+        // Aborts come from unmounting, and a 401 already cleared the token in api.ts.
         if (controller.signal.aborted || (err as Error)?.name === 'AbortError') {
           return;
         }
@@ -67,8 +66,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // api.ts fires this after clearing an expired/rejected token on a 401.
   useEffect(() => {
     const onUnauthorized = () => setUser(null);
-    window.addEventListener('qeue:unauthorized', onUnauthorized);
-    return () => window.removeEventListener('qeue:unauthorized', onUnauthorized);
+    window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
+    return () => window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
   }, []);
 
   const login = useCallback(async (email: string, password: string) => {

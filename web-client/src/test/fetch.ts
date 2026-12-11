@@ -5,7 +5,7 @@ interface Reply {
   body?: unknown;
 }
 
-/** Handlers keyed by "METHOD /path"; each gets the parsed JSON request body. */
+/** Handlers keyed by "METHOD /path", each given the parsed JSON request body. */
 export type Routes = Record<string, (body: unknown) => Reply>;
 
 let routes: Routes = {};

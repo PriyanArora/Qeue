@@ -11,7 +11,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Spinner } from '@/components/ui/spinner';
 
-/** Yes/no confirmation for publish, cancel and remove actions; stays open until the request settles. */
+/** Yes/no confirmation for publish, cancel and remove actions that stays open until the request settles. */
 export function ConfirmDialog({
   open,
   onClose,
@@ -62,7 +62,7 @@ export function ConfirmDialog({
         <AlertDialogFooter>
           <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
           <AlertDialogAction variant={destructive ? 'destructive' : 'default'} disabled={busy} onClick={() => void confirm()}>
-            {busy ? <Spinner aria-hidden /> : null}
+            {busy ? <Spinner data-icon="inline-start" aria-hidden /> : null}
             {confirmLabel}
           </AlertDialogAction>
         </AlertDialogFooter>

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { organizerApi, setToken } from '@/lib/api';
+import { organizerApi, setToken, TOKEN_KEY, UNAUTHORIZED_EVENT } from '@/lib/api';
 
 afterEach(() => setToken(null));
 
@@ -22,7 +22,7 @@ describe('CSV export', () => {
   it('surfaces the server message and signs out on 401', async () => {
     setToken('expired');
     const onUnauthorized = vi.fn();
-    window.addEventListener('qeue:unauthorized', onUnauthorized);
+    window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
     vi.stubGlobal(
       'fetch',
       vi.fn<typeof fetch>(() =>
@@ -32,9 +32,9 @@ describe('CSV export', () => {
 
     await expect(organizerApi.exportRegistrationsCsv('e1')).rejects.toThrow('Token expired.');
 
-    expect(localStorage.getItem('qeue.token')).toBeNull();
+    expect(localStorage.getItem(TOKEN_KEY)).toBeNull();
     expect(onUnauthorized).toHaveBeenCalledOnce();
-    window.removeEventListener('qeue:unauthorized', onUnauthorized);
+    window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
   });
 });
 

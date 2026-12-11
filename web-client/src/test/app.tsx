@@ -1,6 +1,7 @@
 import { render } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { App } from '@/App';
+import { Toaster } from '@/components/ui/sonner';
 import { setToken } from '@/lib/api';
 import { AuthProvider } from '@/lib/auth';
 import type { EventDetail, User } from '@/lib/types';
@@ -18,6 +19,7 @@ export function renderApp(path: string, signedInAs?: User) {
     <MemoryRouter initialEntries={[path]}>
       <AuthProvider>
         <App />
+        <Toaster />
       </AuthProvider>
     </MemoryRouter>,
   );

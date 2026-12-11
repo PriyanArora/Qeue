@@ -16,7 +16,7 @@ export function EventCard({ event }: { event: EventSummary }) {
     <Link to={`/events/${event.id}`} className="block rounded-xl focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
       <Card className="h-full pt-0 transition-colors hover:bg-muted/40">
         <AspectRatio ratio={16 / 9}>
-          <EventBanner event={event} rounded="rounded-t-xl" />
+          <EventBanner event={event} className="rounded-t-xl" />
           <Badge variant="secondary" className="absolute top-3 right-3">
             {eventFormatLabel[event.eventFormat]}
           </Badge>
