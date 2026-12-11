@@ -56,6 +56,7 @@ class SurveyService {
         survey.setTitle(request.title());
         Survey saved = surveyRepository.save(survey);
         saveSurveyQuestions(saved.getId(), request.questions());
+
         // A draft's survey is announced on publish instead.
         if (event.getStatus() == EventStatus.PUBLISHED) {
             outbox.surveyPublished(saved);

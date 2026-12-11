@@ -193,8 +193,12 @@ public abstract class RegistrationIntegrationTest {
         return eventMessage(eventType, eventId, title, capacity, Map.of());
     }
 
-    protected String eventMessage(String eventType, UUID eventId, String title, int capacity, Map<String,
-            Object> extra) throws Exception {
+    protected String eventMessage(
+            String eventType,
+            UUID eventId,
+            String title,
+            int capacity,
+            Map<String, Object> extra) throws Exception {
         Map<String, Object> message = new HashMap<>(Map.of(
                 "eventType", eventType,
                 "eventId", eventId,

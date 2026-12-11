@@ -17,9 +17,12 @@ public final class AnswerRules {
     private AnswerRules() {
     }
 
-    public static <T> void requireAnswersMatchQuestions(List<T> answers, Function<T, UUID> questionId,
+    public static <T> void requireAnswersMatchQuestions(
+            List<T> answers,
+            Function<T, UUID> questionId,
             Predicate<T> isAnswered,
-                                                 Map<UUID, Boolean> requiredById, String owner) {
+            Map<UUID, Boolean> requiredById,
+            String owner) {
         Set<UUID> seen = new HashSet<>();
         Set<UUID> answered = new HashSet<>();
 
