@@ -117,6 +117,22 @@ class NotificationRetryIntegrationTests {
     }
 
     @Test
+    void exhaustedRetryLogHasNoPayload_OBS6(CapturedOutput output) {
+        UUID registrationId = UUID.randomUUID();
+        String email = "obs6-" + registrationId + "@example.com";
+        Map<String, Object> payload = new HashMap<>(confirmedFields(registrationId));
+        payload.put("attendeeEmail", email);
+        doThrow(new MailSendException("SMTP down")).when(mailSender).send(any(SimpleMailMessage.class));
+
+        publish(NotificationRabbitConfig.REGISTRATION_CONFIRMED_ROUTING_KEY, objectMapper.writeValueAsString(payload));
+
+        assertThat(rabbitTemplate.receive(NotificationRabbitConfig.DEAD_LETTER_QUEUE, PARK_TIMEOUT_MILLIS)).isNotNull();
+        assertThat(output.getAll()).contains("action=park_message")
+                .doesNotContainIgnoringCase(email)
+                .doesNotContain("eventTitle");
+    }
+
+    @Test
     void requestIdFromTheMessageHeaderTagsLogsAndIsClearedAfterwards(CapturedOutput output) {
         String requestId = "req-" + UUID.randomUUID();
         UUID taggedId = UUID.randomUUID();
