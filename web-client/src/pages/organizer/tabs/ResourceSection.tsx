@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
-import { QueryState } from '@/components/QueryState';
+import { QueryState, type LoadState } from '@/components/QueryState';
 
 /** Titled list section with loading, error and empty states for an organizer resource, plus its dialogs, which open in every state. */
 export function ResourceSection({
@@ -18,7 +18,7 @@ export function ResourceSection({
   title: string;
   description: string;
   action?: ReactNode;
-  query: Parameters<typeof QueryState>[0]['query'];
+  query: LoadState;
   isEmpty: boolean;
   emptyTitle: string;
   emptyDescription: string;

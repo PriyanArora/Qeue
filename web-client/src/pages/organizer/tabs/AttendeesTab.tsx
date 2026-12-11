@@ -14,7 +14,7 @@ import { useSearchFilters } from '@/hooks/useSearchFilters';
 import { formatDateTime } from '@/lib/datetime';
 import { useEventContext } from '@/pages/organizer/eventContext';
 import { LoadMoreButton } from '@/components/LoadMoreButton';
-import { QueryState } from '@/components/QueryState';
+import { allLoads, QueryState } from '@/components/QueryState';
 import { DetailRow } from '@/components/DetailRow';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -75,8 +75,10 @@ export function AttendeesTab() {
   };
 
   const queries = eventQueries(event.id);
-  const { data: types } = useQuery(queries.types);
-  const { data: questions } = useQuery(queries.questions);
+  const typesLoad = useQuery(queries.types);
+  const questionsLoad = useQuery(queries.questions);
+  const { data: types } = typesLoad;
+  const { data: questions } = questionsLoad;
   // A filter change is a new key, so the list starts again at page 0
   const attendeesQuery = api.useInfiniteQuery('get', '/api/organizer/events/{eventId}/registrations', {
     params: { path: { eventId: event.id }, query: params },
@@ -174,7 +176,7 @@ export function AttendeesTab() {
       </div>
 
       <QueryState
-        query={attendeesQuery}
+        query={allLoads([attendeesQuery, typesLoad, questionsLoad])}
         isEmpty={rows.length === 0}
         empty={
           <Empty>
@@ -277,7 +279,7 @@ function RegistrationDetail({
             <ul className="flex flex-col gap-2">
               {registration.answers.map((a) => (
                 <li key={a.questionId} className="rounded-lg bg-muted/50 px-3 py-2">
-                  <p className="text-xs text-muted-foreground">{questionText.get(a.questionId) ?? 'Question'}</p>
+                  <p className="text-xs text-muted-foreground">{questionText.get(a.questionId)}</p>
                   <p className="text-sm">{a.answerText}</p>
                 </li>
               ))}

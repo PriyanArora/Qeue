@@ -64,7 +64,7 @@ describe('organizer event details', () => {
 
     await vi.waitFor(() => expect(warn).toHaveBeenCalledWith('Event service is down.'));
     expect(screen.getByRole('link', { name: /Agenda/ })).toBeInTheDocument();
-    expect(screen.queryByText('Could not load this event')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
   });
 
   it('publishedEventDetailsAreReadOnly (WEB7)', async () => {

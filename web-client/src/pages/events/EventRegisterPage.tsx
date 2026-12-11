@@ -11,7 +11,8 @@ import type { Registration, RegistrationAnswerRequest } from '@/lib/types';
 import { Container, PageHeader, PageLoading } from '@/components/layout/Page';
 import { QuestionList, requiredAnswerErrors } from '@/pages/events/QuestionList';
 import { OutcomeScreen } from '@/pages/events/OutcomeScreen';
-import { Alert, AlertAction, AlertTitle } from '@/components/ui/alert';
+import { LoadError } from '@/components/LoadError';
+import { allLoads } from '@/components/QueryState';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
@@ -56,14 +57,6 @@ export function EventRegisterPage() {
       ),
   });
 
-  const reload = () => {
-    for (const l of loads) {
-      if (l.error) {
-        void l.refetch();
-      }
-    }
-  };
-
   const activeTypes = types ?? [];
   const activeQuestions = questions ?? [];
 
@@ -82,15 +75,7 @@ export function EventRegisterPage() {
   if (error || !event || !types || !questions) {
     return (
       <Container>
-        <Alert variant="destructive">
-          <AlertCircle />
-          <AlertTitle>{errorMessage(error, 'Event not found.')}</AlertTitle>
-          <AlertAction>
-            <Button variant="outline" size="xs" onClick={reload}>
-              Retry
-            </Button>
-          </AlertAction>
-        </Alert>
+        <LoadError message={errorMessage(error, 'Event not found.')} onRetry={allLoads(loads).refetch} />
       </Container>
     );
   }

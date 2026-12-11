@@ -20,6 +20,7 @@ import { formatDate, formatTime, fromZonedInputValue, toZonedInputValue } from '
 import { DEFAULT_CAPACITY, parseWholeNumber } from '@/pages/organizer/tabs/numberField';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { ResourceSection } from '@/pages/organizer/tabs/ResourceSection';
+import { allLoads } from '@/components/QueryState';
 
 const SESSION_STATUSES: SessionStatus[] = ['DRAFT', 'PUBLISHED', 'CANCELLED'];
 
@@ -27,7 +28,8 @@ export function SessionsSection({ eventId, timezone, editable }: { eventId: stri
   const queries = eventQueries(eventId);
   const listQuery = useQuery(queries.sessions);
   const { data } = listQuery;
-  const { data: speakers = [] } = useQuery(queries.speakers);
+  const speakersQuery = useQuery(queries.speakers);
+  const speakers = speakersQuery.data ?? [];
   const [editing, setEditing] = useState<Session | 'new' | null>(null);
   const [removing, setRemoving] = useState<Session | null>(null);
 
@@ -45,7 +47,7 @@ export function SessionsSection({ eventId, timezone, editable }: { eventId: stri
           </Button>
         ) : null
       }
-      query={listQuery}
+      query={allLoads([listQuery, speakersQuery])}
       isEmpty={list.length === 0}
       emptyTitle="No sessions yet"
       emptyDescription="Add talks, workshops, and breaks to build your agenda."

@@ -23,11 +23,12 @@ export function OrganizerDashboardPage() {
   const eventsQuery = api.useInfiniteQuery('get', '/api/organizer/events', DASHBOARD_PAGE, PAGED_LIST);
   const { data } = eventsQuery;
   const list = data?.pages.flatMap((page) => page.content) ?? [];
+  // Each stat shows a dash until the events load, never a zero it has not counted
   const stats = [
-    ['All events', data?.pages[0]?.page.totalElements ?? 0],
-    ['Published', list.filter((e) => e.status === 'PUBLISHED').length],
-    ['Drafts', list.filter((e) => e.status === 'DRAFT').length],
-    ['Total capacity', list.reduce((sum, e) => sum + e.capacity, 0)],
+    ['All events', data?.pages[0]?.page.totalElements],
+    ['Published', data && list.filter((e) => e.status === 'PUBLISHED').length],
+    ['Drafts', data && list.filter((e) => e.status === 'DRAFT').length],
+    ['Total capacity', data && list.reduce((sum, e) => sum + e.capacity, 0)],
   ] as const;
 
   return (
@@ -46,7 +47,7 @@ export function OrganizerDashboardPage() {
 
       <div className="mb-8 grid grid-cols-2 gap-4 lg:grid-cols-4">
         {stats.map(([label, value]) => (
-          <StatCard key={label} label={label} value={value} />
+          <StatCard key={label} label={label} value={value ?? '-'} />
         ))}
       </div>
 

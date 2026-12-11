@@ -10,18 +10,21 @@ import { eventFormatLabel } from '@/lib/labels';
 import { formatDateTime } from '@/lib/datetime';
 import { EVENT_TABS } from '@/paths';
 import { DetailRow } from '@/components/DetailRow';
+import { allLoads, QueryState } from '@/components/QueryState';
 import { EventBanner } from '@/components/events/EventBanner';
 import { StatCard } from '@/pages/organizer/StatCard';
 
 export function OverviewTab() {
   const { event } = useEventContext();
   const queries = eventQueries(event.id);
-  const { data: analytics } = useQuery(queries.analytics);
-  const { data: types } = useQuery(queries.types);
-  const { data: questions } = useQuery(queries.questions);
-  const { data: speakers } = useQuery(queries.speakers);
-  const { data: sessions } = useQuery(queries.sessions);
-  const { data: surveys } = useQuery(queries.surveys);
+  const analyticsLoad = useQuery(queries.analytics);
+  const typesLoad = useQuery(queries.types);
+  const questionsLoad = useQuery(queries.questions);
+  const speakersLoad = useQuery(queries.speakers);
+  const sessionsLoad = useQuery(queries.sessions);
+  const surveysLoad = useQuery(queries.surveys);
+  const loads = allLoads([analyticsLoad, typesLoad, questionsLoad, speakersLoad, sessionsLoad, surveysLoad]);
+  const analytics = analyticsLoad.data;
 
   const stats = [
     ['Confirmed', analytics?.confirmedRegistrations],
@@ -31,49 +34,51 @@ export function OverviewTab() {
   ] as const;
 
   const checklist = [
-    { label: 'Registration types', count: types?.length, to: EVENT_TABS.registration.to },
-    { label: 'Registration questions', count: questions?.length, to: EVENT_TABS.registration.to },
-    { label: 'Speakers', count: speakers?.length, to: EVENT_TABS.agenda.to },
-    { label: 'Agenda sessions', count: sessions?.length, to: EVENT_TABS.agenda.to },
-    { label: 'Surveys', count: surveys?.length, to: EVENT_TABS.surveys.to },
+    { label: 'Registration types', count: typesLoad.data?.length, to: EVENT_TABS.registration.to },
+    { label: 'Registration questions', count: questionsLoad.data?.length, to: EVENT_TABS.registration.to },
+    { label: 'Speakers', count: speakersLoad.data?.length, to: EVENT_TABS.agenda.to },
+    { label: 'Agenda sessions', count: sessionsLoad.data?.length, to: EVENT_TABS.agenda.to },
+    { label: 'Surveys', count: surveysLoad.data?.length, to: EVENT_TABS.surveys.to },
   ];
 
   return (
     <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
       <div className="flex flex-col gap-6 lg:col-span-2">
-        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-          {stats.map(([label, value]) => (
-            <StatCard key={label} label={label} value={value ?? '-'} />
-          ))}
-        </div>
+        <QueryState query={loads}>
+          <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+            {stats.map(([label, value]) => (
+              <StatCard key={label} label={label} value={value ?? '-'} />
+            ))}
+          </div>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Setup checklist</CardTitle>
-            <CardDescription>Build out your event before publishing.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <ItemGroup>
-              {checklist.map((c, i) => (
-                <div key={c.label} role="listitem">
-                  {i > 0 ? <ItemSeparator /> : null}
-                  <Item render={<Link to={c.to} />}>
-                    <ItemMedia className="font-mono text-xs text-muted-foreground">
-                      {String(i + 1).padStart(2, '0')}
-                    </ItemMedia>
-                    <ItemContent>
-                      <ItemTitle>{c.label}</ItemTitle>
-                    </ItemContent>
-                    <ItemActions>
-                      <Badge variant={c.count ? 'default' : 'outline'}>{c.count ?? '-'}</Badge>
-                      <ChevronRight className="size-4 text-muted-foreground" />
-                    </ItemActions>
-                  </Item>
-                </div>
-              ))}
-            </ItemGroup>
-          </CardContent>
-        </Card>
+          <Card>
+            <CardHeader>
+              <CardTitle>Setup checklist</CardTitle>
+              <CardDescription>Build out your event before publishing.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <ItemGroup>
+                {checklist.map((c, i) => (
+                  <div key={c.label} role="listitem">
+                    {i > 0 ? <ItemSeparator /> : null}
+                    <Item render={<Link to={c.to} />}>
+                      <ItemMedia className="font-mono text-xs text-muted-foreground">
+                        {String(i + 1).padStart(2, '0')}
+                      </ItemMedia>
+                      <ItemContent>
+                        <ItemTitle>{c.label}</ItemTitle>
+                      </ItemContent>
+                      <ItemActions>
+                        <Badge variant={c.count ? 'default' : 'outline'}>{c.count ?? '-'}</Badge>
+                        <ChevronRight className="size-4 text-muted-foreground" />
+                      </ItemActions>
+                    </Item>
+                  </div>
+                ))}
+              </ItemGroup>
+            </CardContent>
+          </Card>
+        </QueryState>
       </div>
 
       <Card className="h-fit">

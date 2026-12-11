@@ -1,13 +1,14 @@
 import { useState, type FormEvent } from 'react';
 import { generatePath, Link, useParams } from 'react-router';
-import { AlertCircle, CheckCircle2, MessageSquareText } from 'lucide-react';
+import { CheckCircle2, MessageSquareText } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, ApiError, errorMessage, publicApi } from '@/lib/api';
 import type { SurveyAnswerRequest } from '@/lib/types';
 import { Container, PageHeader, PageLoading } from '@/components/layout/Page';
 import { QuestionList, requiredAnswerErrors } from '@/pages/events/QuestionList';
 import { OutcomeScreen } from '@/pages/events/OutcomeScreen';
-import { Alert, AlertAction, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { LoadError } from '@/components/LoadError';
+import { allLoads } from '@/components/QueryState';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Spinner } from '@/components/ui/spinner';
@@ -27,14 +28,6 @@ export function EventSurveyPage() {
   // A 404 from either load means no open survey, so it shows the empty state.
   const failed = loads.find((l) => l.error && !(l.error instanceof ApiError && l.error.status === 404));
 
-  const reload = () => {
-    for (const l of loads) {
-      if (l.error) {
-        void l.refetch();
-      }
-    }
-  };
-
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
@@ -49,16 +42,7 @@ export function EventSurveyPage() {
   if (failed) {
     return (
       <Container size="md">
-        <Alert variant="destructive">
-          <AlertCircle />
-          <AlertTitle>Could not load the survey</AlertTitle>
-          <AlertDescription>{errorMessage(failed.error, 'Something went wrong.')}</AlertDescription>
-          <AlertAction>
-            <Button variant="outline" size="xs" onClick={reload}>
-              Retry
-            </Button>
-          </AlertAction>
-        </Alert>
+        <LoadError message={errorMessage(failed.error, 'Could not load the survey.')} onRetry={allLoads(loads).refetch} />
       </Container>
     );
   }

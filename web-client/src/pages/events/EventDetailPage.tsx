@@ -10,7 +10,9 @@ import { EventBanner } from '@/components/events/EventBanner';
 import { DetailRow } from '@/components/DetailRow';
 import { SpeakerCard } from '@/pages/events/SpeakerCard';
 import { AgendaList } from '@/pages/events/AgendaList';
-import { Alert, AlertAction, AlertTitle } from '@/components/ui/alert';
+import { LoadError } from '@/components/LoadError';
+import { allLoads, QueryState } from '@/components/QueryState';
+import { Alert, AlertTitle } from '@/components/ui/alert';
 import { AspectRatio } from '@/components/ui/aspect-ratio';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -19,14 +21,15 @@ import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@/components/ui/item';
 import { Separator } from '@/components/ui/separator';
 import { PATHS } from '@/paths';
+import type { RegistrationType } from '@/lib/types';
 
 export function EventDetailPage() {
   const { eventId = '' } = useParams();
   const byEvent = { params: { path: { eventId } } };
   const { data: event, isPending, error, refetch } = publicApi.useQuery('get', '/api/events/{eventId}', byEvent);
-  const { data: speakers } = publicApi.useQuery('get', '/api/events/{eventId}/speakers', byEvent);
-  const { data: sessions } = publicApi.useQuery('get', '/api/events/{eventId}/sessions', byEvent);
-  const { data: types } = publicApi.useQuery('get', '/api/events/{eventId}/registration-types', byEvent);
+  const speakersLoad = publicApi.useQuery('get', '/api/events/{eventId}/speakers', byEvent);
+  const sessionsLoad = publicApi.useQuery('get', '/api/events/{eventId}/sessions', byEvent);
+  const typesLoad = publicApi.useQuery('get', '/api/events/{eventId}/registration-types', byEvent);
   const { data: availability } = publicApi.useQuery('get', '/api/events/{eventId}/availability', byEvent);
 
   if (isPending) {
@@ -36,15 +39,7 @@ export function EventDetailPage() {
   if (error || !event) {
     return (
       <Container>
-        <Alert variant="destructive">
-          <AlertCircle />
-          <AlertTitle>{errorMessage(error, 'Event not found.')}</AlertTitle>
-          <AlertAction>
-            <Button variant="outline" size="xs" onClick={() => void refetch()}>
-              Retry
-            </Button>
-          </AlertAction>
-        </Alert>
+        <LoadError message={errorMessage(error, 'Event not found.')} onRetry={() => void refetch()} />
       </Container>
     );
   }
@@ -54,9 +49,8 @@ export function EventDetailPage() {
   // Seats come from the server, and an unread figure never shows sold out
   const soldOut = availability?.availableSeats === 0;
   const seatsByType = new Map(availability?.registrationTypes.map((t) => [t.registrationTypeId, t.availableSeats]));
-  const activeTypes = types ?? [];
-  const publishedSpeakers = speakers ?? [];
-  const publishedSessions = sessions ?? [];
+  const publishedSpeakers = speakersLoad.data ?? [];
+  const publishedSessions = sessionsLoad.data ?? [];
 
   return (
     <Container>
@@ -87,35 +81,40 @@ export function EventDetailPage() {
             <p className="mt-3 whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">{event.description}</p>
           </section>
 
-          {publishedSessions.length > 0 ? (
-            <section>
-              <h2 className="mb-4 text-lg font-semibold">Sessions</h2>
-              <AgendaList sessions={publishedSessions} timezone={event.timezone} />
-            </section>
-          ) : null}
+          <QueryState
+            query={allLoads([sessionsLoad, speakersLoad])}
+            loading={null}
+            isEmpty={publishedSessions.length === 0 && publishedSpeakers.length === 0}
+            empty={
+              <Empty className="border">
+                <EmptyHeader>
+                  <EmptyMedia variant="icon">
+                    <ClipboardList />
+                  </EmptyMedia>
+                  <EmptyTitle>Agenda coming soon</EmptyTitle>
+                  <EmptyDescription>The organizer hasn't published sessions or speakers for this event yet.</EmptyDescription>
+                </EmptyHeader>
+              </Empty>
+            }
+          >
+            {publishedSessions.length > 0 ? (
+              <section>
+                <h2 className="mb-4 text-lg font-semibold">Sessions</h2>
+                <AgendaList sessions={publishedSessions} timezone={event.timezone} />
+              </section>
+            ) : null}
 
-          {publishedSpeakers.length > 0 ? (
-            <section>
-              <h2 className="mb-4 text-lg font-semibold">Speakers</h2>
-              <div className="grid gap-4 sm:grid-cols-2">
-                {publishedSpeakers.map((sp) => (
-                  <SpeakerCard key={sp.id} speaker={sp} />
-                ))}
-              </div>
-            </section>
-          ) : null}
-
-          {publishedSessions.length === 0 && publishedSpeakers.length === 0 ? (
-            <Empty className="border">
-              <EmptyHeader>
-                <EmptyMedia variant="icon">
-                  <ClipboardList />
-                </EmptyMedia>
-                <EmptyTitle>Agenda coming soon</EmptyTitle>
-                <EmptyDescription>The organizer hasn't published sessions or speakers for this event yet.</EmptyDescription>
-              </EmptyHeader>
-            </Empty>
-          ) : null}
+            {publishedSpeakers.length > 0 ? (
+              <section>
+                <h2 className="mb-4 text-lg font-semibold">Speakers</h2>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  {publishedSpeakers.map((sp) => (
+                    <SpeakerCard key={sp.id} speaker={sp} />
+                  ))}
+                </div>
+              </section>
+            ) : null}
+          </QueryState>
         </div>
 
         <div className="lg:sticky lg:top-24 lg:self-start">
@@ -143,29 +142,12 @@ export function EventDetailPage() {
                 <DetailRow label="Capacity">{event.capacity} attendees</DetailRow>
               </dl>
             </CardContent>
-            {activeTypes.length > 0 ? (
-              <>
-                <Separator />
-                <CardContent>
-                  <h3 className="mb-2 text-sm font-medium">Registration types</h3>
-                  <ItemGroup className="gap-2">
-                    {activeTypes.map((t) => (
-                      <Item role="listitem" key={t.id} variant="outline" size="sm">
-                        <ItemContent>
-                          <ItemTitle>{t.name}</ItemTitle>
-                          {t.description ? <ItemDescription>{t.description}</ItemDescription> : null}
-                        </ItemContent>
-                        {seatsByType.get(t.id) === 0 ? (
-                          <Badge variant="secondary">Sold out</Badge>
-                        ) : (
-                          <Badge variant="outline">{t.capacity} seats</Badge>
-                        )}
-                      </Item>
-                    ))}
-                  </ItemGroup>
-                </CardContent>
-              </>
-            ) : null}
+            <RegistrationTypes
+              types={typesLoad.data}
+              error={typesLoad.error}
+              onRetry={() => void typesLoad.refetch()}
+              seatsByType={seatsByType}
+            />
             <CardFooter className="flex-col items-stretch gap-2">
               <RegisterAction eventId={eventId} registrationClosed={registrationClosed} soldOut={soldOut} />
             </CardFooter>
@@ -177,6 +159,55 @@ export function EventDetailPage() {
         </div>
       </div>
     </Container>
+  );
+}
+
+/** The event's registration types with their seats, or the error that stopped them loading. */
+function RegistrationTypes({
+  types,
+  error,
+  onRetry,
+  seatsByType,
+}: {
+  types: RegistrationType[] | undefined;
+  error: unknown;
+  onRetry: () => void;
+  seatsByType: Map<string, number>;
+}) {
+  if (types === undefined) {
+    return error ? (
+      <CardContent>
+        <LoadError message={errorMessage(error, 'Could not load the registration types.')} onRetry={onRetry} />
+      </CardContent>
+    ) : null;
+  }
+
+  if (types.length === 0) {
+    return null;
+  }
+
+  return (
+    <>
+      <Separator />
+      <CardContent>
+        <h3 className="mb-2 text-sm font-medium">Registration types</h3>
+        <ItemGroup className="gap-2">
+          {types.map((t) => (
+            <Item role="listitem" key={t.id} variant="outline" size="sm">
+              <ItemContent>
+                <ItemTitle>{t.name}</ItemTitle>
+                {t.description ? <ItemDescription>{t.description}</ItemDescription> : null}
+              </ItemContent>
+              {seatsByType.get(t.id) === 0 ? (
+                <Badge variant="secondary">Sold out</Badge>
+              ) : (
+                <Badge variant="outline">{t.capacity} seats</Badge>
+              )}
+            </Item>
+          ))}
+        </ItemGroup>
+      </CardContent>
+    </>
   );
 }
 

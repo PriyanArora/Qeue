@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { generatePath, Link, NavLink, Outlet, useParams } from 'react-router';
-import { AlertCircle, Ban, ExternalLink, Send } from 'lucide-react';
-import { Alert, AlertAction, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Ban, ExternalLink, Send } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { useQuery } from '@tanstack/react-query';
@@ -12,6 +11,7 @@ import { formatDate, formatTime } from '@/lib/datetime';
 import { eventPermissions } from '@/lib/eventPermissions';
 import { Container, Breadcrumbs, PageLoading } from '@/components/layout/Page';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { LoadError } from '@/components/LoadError';
 import { EVENT_TABS, PATHS } from '@/paths';
 import type { EventDetail } from '@/lib/types';
 import { cn } from 'cn';
@@ -34,16 +34,7 @@ export function EventManageLayout() {
   if (!event) {
     return (
       <Container>
-        <Alert variant="destructive">
-          <AlertCircle />
-          <AlertTitle>Could not load this event</AlertTitle>
-          <AlertDescription>{errorMessage(error, 'Event not found.')}</AlertDescription>
-          <AlertAction>
-            <Button variant="outline" size="xs" onClick={() => void refetch()}>
-              Retry
-            </Button>
-          </AlertAction>
-        </Alert>
+        <LoadError message={errorMessage(error, 'Event not found.')} onRetry={() => void refetch()} />
       </Container>
     );
   }
