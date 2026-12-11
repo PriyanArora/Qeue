@@ -63,15 +63,15 @@ class IdentityService {
         this.dummyPasswordHash = passwordEncoder.encode("dummy-password-for-unknown-emails");
     }
 
-    // BCrypt runs before the transaction, and a taken email answers like a new one
+    // BCrypt runs before the transaction, and a verified email answers like a new one and mints a token
     public void register(RegisterRequestDTO request) {
         String passwordHash = passwordEncoder.encode(request.password());
         transactionTemplate.executeWithoutResult(status -> userRepository
                 .saveUnlessVerified(request.email(), passwordHash, request.displayName().trim(), request.role().name())
-                .ifPresent(userId -> {
+                .ifPresentOrElse(userId -> {
                     accountTokens.voidAll(userId);
                     sendToken(userId, request.email(), TokenPurpose.VERIFY_EMAIL, VERIFY_MESSAGE);
-                }));
+                }, accountTokens::mint));
     }
 
     // Used, expired, unknown and malformed tokens all get the same answer, and BCrypt runs before the transaction
@@ -93,19 +93,21 @@ class IdentityService {
         }
     }
 
-    // Only an unverified account gets a new link, every email gets the same answer
+    // Only an unverified account gets a new link, and any other email still mints and drops a token
     public void resendVerification(ResendVerificationRequestDTO request) {
         transactionTemplate.executeWithoutResult(status -> userRepository.findByEmail(request.email())
                 .filter(user -> !user.isEmailVerified())
-                .ifPresent(user -> sendToken(
-                        user.getId(), user.getEmail(), TokenPurpose.VERIFY_EMAIL, VERIFY_MESSAGE)));
+                .ifPresentOrElse(user -> sendToken(
+                        user.getId(), user.getEmail(), TokenPurpose.VERIFY_EMAIL, VERIFY_MESSAGE),
+                        accountTokens::mint));
     }
 
-    // Any existing account gets a reset link, every email gets the same answer
+    // Any existing account gets a reset link, and an unknown email still mints and drops a token
     public void forgotPassword(ForgotPasswordRequestDTO request) {
         transactionTemplate.executeWithoutResult(status -> userRepository.findByEmail(request.email())
-                .ifPresent(user -> sendToken(
-                        user.getId(), user.getEmail(), TokenPurpose.RESET_PASSWORD, RESET_MESSAGE)));
+                .ifPresentOrElse(user -> sendToken(
+                        user.getId(), user.getEmail(), TokenPurpose.RESET_PASSWORD, RESET_MESSAGE),
+                        accountTokens::mint));
     }
 
     // BCrypt runs before the transaction, and the reset proves the inbox, so it verifies and unlocks too

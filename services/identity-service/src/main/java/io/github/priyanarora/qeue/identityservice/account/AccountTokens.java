@@ -76,17 +76,28 @@ public class AccountTokens {
     public record IssuedToken(UUID id, String token) {
     }
 
-    /** Replaces the user's earlier token of this purpose, or returns empty inside the cooldown or over the cap. */
-    public Optional<IssuedToken> issue(UUID userId, TokenPurpose purpose) {
+    /** A fresh raw token with its SHA-256 hash. */
+    public record MintedToken(String token, String tokenHash) {
+    }
+
+    /** Makes a token and its hash, the work every token request does even when it emails no one. */
+    public MintedToken mint() {
         byte[] bytes = new byte[TOKEN_BYTES];
         random.nextBytes(bytes);
-        IssuedToken issued = new IssuedToken(UUID.randomUUID(), TOKEN_TEXT.encodeToString(bytes));
+        String token = TOKEN_TEXT.encodeToString(bytes);
+        return new MintedToken(token, hash(token));
+    }
+
+    /** Replaces the user's earlier token of this purpose, or returns empty inside the cooldown or over the cap. */
+    public Optional<IssuedToken> issue(UUID userId, TokenPurpose purpose) {
+        MintedToken minted = mint();
+        IssuedToken issued = new IssuedToken(UUID.randomUUID(), minted.token());
         Instant now = clock.instant();
         return jdbc.sql(ISSUE)
                 .param("id", issued.id())
                 .param("userId", userId)
                 .param("purpose", purpose.name())
-                .param("tokenHash", hash(issued.token()))
+                .param("tokenHash", minted.tokenHash())
                 .param("now", utc(now))
                 .param("expiresAt", utc(now.plus(purpose.lifetime())))
                 .param("cooldownStart", utc(now.minus(COOLDOWN)))

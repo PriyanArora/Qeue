@@ -64,7 +64,7 @@ class EmailVerificationIntegrationTests extends IdentityIntegrationTest {
     void duplicateSignUpGetsSameNeutralAnswer_AUTH27() throws Exception {
         String taken = randomEmail("neutral-taken");
         UUID takenId = createVerifiedUser(taken, "First Owner", "ATTENDEE");
-        clearInvocations(passwordEncoder);
+        clearInvocations(passwordEncoder, accountTokens);
 
         MvcTestResult fresh = signUp(randomEmail("neutral-new"), "New Owner", "ATTENDEE");
         MvcTestResult duplicate = signUpWith(taken, OTHER_PASSWORD, "Someone Else", "ORGANIZER");
@@ -75,6 +75,7 @@ class EmailVerificationIntegrationTests extends IdentityIntegrationTest {
         assertThat(duplicate.getResponse().getContentAsString()).isEmpty();
         // Both sign-ups hash the password, so both take about as long
         verify(passwordEncoder, times(2)).encode(any());
+        verify(accountTokens, times(2)).mint();
         // A verified account is never changed by sign-up
         assertThat(displayNameOf(takenId)).isEqualTo("First Owner");
         assertThat(login(taken, OTHER_PASSWORD)).hasStatus(HttpStatus.UNAUTHORIZED);
@@ -270,6 +271,7 @@ class EmailVerificationIntegrationTests extends IdentityIntegrationTest {
         UUID verifiedId = createVerifiedUser(verified, "Verified User", "ATTENDEE");
         CLOCK.add(COOLDOWN);
         long rowsBefore = outboxRepository.count();
+        clearInvocations(accountTokens);
 
         MvcTestResult unknownAnswer = resend(randomEmail("resend-unknown"));
         MvcTestResult verifiedAnswer = resend(verified);
@@ -283,6 +285,8 @@ class EmailVerificationIntegrationTests extends IdentityIntegrationTest {
         assertThat(outboxRepository.count()).isEqualTo(rowsBefore + 1);
         assertThat(outboxRowsFor(unverifiedId)).hasSize(2);
         assertThat(outboxRowsFor(verifiedId)).isEmpty();
+        // Unknown and verified emails mint and hash a token too, so every answer does the same token work
+        verify(accountTokens, times(3)).mint();
     }
 
     @Test

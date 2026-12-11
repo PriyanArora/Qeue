@@ -20,6 +20,9 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 class PasswordResetIntegrationTests extends IdentityIntegrationTest {
@@ -42,9 +45,6 @@ class PasswordResetIntegrationTests extends IdentityIntegrationTest {
     @Autowired
     private TransactionTemplate transactionTemplate;
 
-    @Autowired
-    private AccountTokens accountTokens;
-
     @Test
     void forgotPasswordAnswersAlikeForAnyEmail_AUTH32() throws Exception {
         String verified = randomEmail("forgot-verified");
@@ -56,6 +56,7 @@ class PasswordResetIntegrationTests extends IdentityIntegrationTest {
         UUID lockedId = createVerifiedUser(locked, "Locked User", "ATTENDEE");
         lock(locked);
         long rowsBefore = outboxRepository.count();
+        clearInvocations(accountTokens);
 
         List<MvcTestResult> answers = List.of(forgot(randomEmail("forgot-unknown")), forgot(verified),
                 forgot(unverified), forgot(locked));
@@ -69,6 +70,8 @@ class PasswordResetIntegrationTests extends IdentityIntegrationTest {
         assertThat(resetRows(verifiedId)).hasSize(1);
         assertThat(resetRows(unverifiedId)).hasSize(1);
         assertThat(resetRows(lockedId)).hasSize(1);
+        // The unknown email mints and hashes a token too, so every answer does the same token work
+        verify(accountTokens, times(answers.size())).mint();
     }
 
     @Test
