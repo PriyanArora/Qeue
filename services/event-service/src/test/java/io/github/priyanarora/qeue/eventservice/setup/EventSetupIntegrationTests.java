@@ -281,7 +281,8 @@ class EventSetupIntegrationTests extends EventIntegrationTest {
 
         EventOutboxMessage eventPublished = outboxMessage(eventId, "EventPublished").orElseThrow();
         assertThat(objectMapper.readTree(eventPublished.getPayloadJson()).get("registrationQuestions"))
-                .isEqualTo(objectMapper.readTree("[{\"questionId\":\"" + questionId.get() + "\",\"required\":true}]"));
+                .isEqualTo(objectMapper.readTree("[{\"questionId\":\"" + questionId.get()
+                        + "\",\"required\":true,\"questionType\":\"TEXT\"}]"));
     }
 
     @ParameterizedTest(name = "{0} {3}")

@@ -8,10 +8,9 @@ import org.springframework.http.MediaType;
 import tools.jackson.databind.JsonNode;
 
 import java.time.Instant;
-import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
-import static io.github.priyanarora.qeue.eventservice.config.EventRabbitConfig.SURVEY_PUBLISHED_ROUTING_KEY;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
@@ -26,9 +25,10 @@ class EventOutboxIntegrationTests extends EventIntegrationTest {
 
         EventOutboxMessage eventPublished = outboxMessage(eventId, "EventPublished").orElseThrow();
         assertThat(objectMapper.readTree(eventPublished.getPayloadJson()).get("registrationQuestions"))
-                .isEqualTo(objectMapper.readTree("[{\"questionId\":\"" + questionId + "\",\"required\":true}]"));
+                .isEqualTo(objectMapper.readTree("[{\"questionId\":\"" + questionId
+                        + "\",\"required\":true,\"questionType\":\"TEXT\"}]"));
         EventOutboxMessage surveyPublished = outboxMessage(eventId, "SurveyPublished").orElseThrow();
-        assertThat(surveyPublished.getRoutingKey()).isEqualTo(SURVEY_PUBLISHED_ROUTING_KEY);
+        assertThat(surveyPublished.getRoutingKey()).isEqualTo(EventMessage.SURVEY_PUBLISHED.routingKey());
         JsonNode surveyPayload = objectMapper.readTree(surveyPublished.getPayloadJson());
         assertThat(surveyPayload.get("surveyId").asText()).isEqualTo(survey.get("id").asText());
         assertThat(surveyPayload.get("questions")).isEqualTo(objectMapper.readTree(
@@ -37,35 +37,67 @@ class EventOutboxIntegrationTests extends EventIntegrationTest {
         assertThat(surveyPublished.getSeq()).isGreaterThan(eventPublished.getSeq());
     }
 
-    // registration-service parses these exact fields, so a rename here must fail a test, not a deployment
     @Test
-    void eventMessagesCarryExactlyTheFieldsRegistrationServiceParses() throws Exception {
-        UUID eventId = createDraftEvent("Message Shape " + UUID.randomUUID(), 20).id();
+    void eventPublishedPayloadMatchesAsyncApi_OUT16() throws Exception {
+        UUID eventId = createDraftEvent("Contract Published " + UUID.randomUUID(), 20).id();
         assertThat(mvc.perform(post("/api/organizer/events/{eventId}/registration-types", eventId)
                         .headers(organizerHeaders())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(setupBody("registration-types", Instant.now()))))
                 .hasStatus(HttpStatus.CREATED);
-        createQuestion(eventId, true);
+        String text = createTypedQuestion(eventId, "TEXT", true);
+        String longText = createTypedQuestion(eventId, "LONG_TEXT", true);
+        String yesNo = createTypedQuestion(eventId, "YES_NO", true);
+        String rating = createTypedQuestion(eventId, "RATING_1_TO_5", true);
+        createTypedQuestion(eventId, "TEXT", false);
+
+        publish(eventId);
+
+        String payload = outboxMessage(eventId, "EventPublished").orElseThrow().getPayloadJson();
+        AsyncApiContract.assertPayloadMatches("EventPublished", payload);
+        assertThat(objectMapper.readTree(payload).get("registrationQuestions").valueStream()
+                .map(question -> question.get("questionId").asText() + " " + question.get("questionType").asText()))
+                .containsExactlyInAnyOrder(text + " TEXT", longText + " LONG_TEXT", yesNo + " YES_NO",
+                        rating + " RATING_1_TO_5");
+    }
+
+    @Test
+    void eventCancelledPayloadMatchesAsyncApi_OUT16() throws Exception {
+        UUID eventId = createDraftEvent("Contract Cancelled " + UUID.randomUUID(), 20).id();
         publish(eventId);
         assertThat(mvc.perform(post("/api/organizer/events/{eventId}/cancel", eventId).headers(organizerHeaders())))
                 .hasStatusOk();
 
-        for (String eventType : List.of("EventPublished", "EventCancelled")) {
-            JsonNode payload = objectMapper.readTree(outboxMessage(eventId, eventType).orElseThrow().getPayloadJson());
-            assertThat(payload.propertyNames()).containsExactlyInAnyOrder(
-                    "eventType", "eventId", "organizerId", "title", "startsAt", "capacity", "venueName", "timezone",
-                    "registrationTypes", "registrationQuestions");
-            assertThat(payload.get("eventType").asText()).isEqualTo(eventType);
-            assertThat(payload.get("capacity").isInt()).isTrue();
-            assertThat(Instant.parse(payload.get("startsAt").asText())).isNotNull();
-        }
+        String payload = outboxMessage(eventId, "EventCancelled").orElseThrow().getPayloadJson();
 
-        String publishedJson = outboxMessage(eventId, "EventPublished").orElseThrow().getPayloadJson();
-        JsonNode published = objectMapper.readTree(publishedJson);
-        assertThat(published.at("/registrationTypes/0").propertyNames())
-                .containsExactlyInAnyOrder("registrationTypeId", "name", "capacity");
-        assertThat(published.at("/registrationQuestions/0").propertyNames())
-                .containsExactlyInAnyOrder("questionId", "required");
+        AsyncApiContract.assertPayloadMatches("EventCancelled", payload);
+        assertThat(objectMapper.readTree(payload).get("eventId").asText()).isEqualTo(eventId.toString());
+    }
+
+    @Test
+    void surveyPublishedPayloadMatchesAsyncApi_OUT16() throws Exception {
+        UUID eventId = createDraftEvent("Contract Survey " + UUID.randomUUID(), 20).id();
+        createSurvey(eventId);
+
+        publish(eventId);
+
+        AsyncApiContract.assertPayloadMatches("SurveyPublished",
+                outboxMessage(eventId, "SurveyPublished").orElseThrow().getPayloadJson());
+    }
+
+    private String createTypedQuestion(UUID eventId, String questionType, boolean active) throws Exception {
+        String body = objectMapper.writeValueAsString(Map.of(
+                "questionText", "A " + questionType + " question?",
+                "questionType", questionType,
+                "required", false,
+                "sortOrder", 1,
+                "active", active));
+        String response = assertThat(mvc.perform(post("/api/organizer/events/{eventId}/registration-questions", eventId)
+                        .headers(organizerHeaders())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body)))
+                .hasStatus(HttpStatus.CREATED)
+                .actual().getResponse().getContentAsString();
+        return objectMapper.readTree(response).get("id").asText();
     }
 }

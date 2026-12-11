@@ -16,7 +16,6 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
 
-import static io.github.priyanarora.qeue.eventservice.config.EventRabbitConfig.EVENT_CANCELLED_ROUTING_KEY;
 import static org.springframework.http.HttpStatus.BAD_REQUEST;
 
 /** Event drafts, publish and cancel, plus the public and organizer event reads. */
@@ -91,7 +90,7 @@ public class EventLifecycleService {
 
         // A draft was never announced, so no other service has anything to cancel.
         if (event.cancel()) {
-            outbox.eventMessage(event, "EventCancelled", EVENT_CANCELLED_ROUTING_KEY);
+            outbox.eventCancelled(event);
         }
 
         return flushedDetail(event);

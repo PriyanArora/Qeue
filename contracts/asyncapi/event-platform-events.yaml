@@ -55,11 +55,12 @@ components:
     EventPublished:
       name: EventPublished
       payload:
-        $ref: "#/components/schemas/EventInventoryMessage"
+        $ref: "#/components/schemas/EventPublishedMessage"
     EventCancelled:
       name: EventCancelled
+      summary: Sent only for an event that was published, so its EventPublished is sent first.
       payload:
-        $ref: "#/components/schemas/EventInventoryMessage"
+        $ref: "#/components/schemas/EventCancelledMessage"
     SurveyPublished:
       name: SurveyPublished
       summary: The survey that now takes answers for the event. Sent after EventPublished; a later one replaces it.
@@ -78,13 +79,13 @@ components:
       payload:
         $ref: "#/components/schemas/RegistrationNotificationMessage"
   schemas:
-    EventInventoryMessage:
+    EventPublishedMessage:
       type: object
-      required: [eventType, eventId, organizerId, title, startsAt, capacity, venueName, registrationTypes, registrationQuestions]
+      additionalProperties: false
+      required: [eventType, eventId, organizerId, title, startsAt, capacity, venueName, timezone, registrationTypes, registrationQuestions]
       properties:
         eventType:
-          type: string
-          enum: [EventPublished, EventCancelled]
+          const: EventPublished
         eventId:
           type: string
           format: uuid
@@ -97,16 +98,18 @@ components:
         startsAt:
           type: string
           format: date-time
+        capacity:
+          type: integer
+          minimum: 1
         venueName:
           type: string
           minLength: 1
         timezone:
           type: string
+          minLength: 1
           description: IANA time zone id, for example Europe/London.
-        capacity:
-          type: integer
-          minimum: 1
         registrationTypes:
+          description: Active registration types.
           type: array
           items:
             $ref: "#/components/schemas/RegistrationTypeProjection"
@@ -115,22 +118,38 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/RegistrationQuestionProjection"
+    EventCancelledMessage:
+      type: object
+      additionalProperties: false
+      required: [eventType, eventId]
+      properties:
+        eventType:
+          const: EventCancelled
+        eventId:
+          type: string
+          format: uuid
     RegistrationQuestionProjection:
       type: object
-      required: [questionId, required]
+      additionalProperties: false
+      required: [questionId, required, questionType]
       properties:
         questionId:
           type: string
           format: uuid
         required:
           type: boolean
+        questionType:
+          $ref: "#/components/schemas/QuestionType"
+    QuestionType:
+      type: string
+      enum: [TEXT, LONG_TEXT, YES_NO, RATING_1_TO_5]
     SurveyPublishedMessage:
       type: object
+      additionalProperties: false
       required: [eventType, eventId, surveyId, questions]
       properties:
         eventType:
-          type: string
-          enum: [SurveyPublished]
+          const: SurveyPublished
         eventId:
           type: string
           format: uuid
@@ -144,6 +163,7 @@ components:
             $ref: "#/components/schemas/SurveyQuestionProjection"
     SurveyQuestionProjection:
       type: object
+      additionalProperties: false
       required: [questionId, required, questionType]
       properties:
         questionId:
@@ -152,10 +172,10 @@ components:
         required:
           type: boolean
         questionType:
-          type: string
-          enum: [TEXT, LONG_TEXT, YES_NO, RATING_1_TO_5]
+          $ref: "#/components/schemas/QuestionType"
     RegistrationTypeProjection:
       type: object
+      additionalProperties: false
       required: [registrationTypeId, name, capacity]
       properties:
         registrationTypeId:
