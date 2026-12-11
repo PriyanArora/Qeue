@@ -28,7 +28,7 @@ public class EventInventoryConsumer {
         this.validator = validator;
     }
 
-    @RabbitListener(queues = RegistrationRabbitConfig.INVENTORY_QUEUE)
+    @RabbitListener(queues = RegistrationRabbitConfig.INVENTORY_QUEUE, errorHandler = "inventoryRetry")
     public void consumeEventMessage(String payloadJson,
                                     @Header(name = RequestIdFilter.HEADER, required = false) String requestId) {
         // The request that caused the message tags every log line and any outbox row written here
