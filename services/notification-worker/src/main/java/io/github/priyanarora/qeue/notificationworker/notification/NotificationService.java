@@ -26,8 +26,7 @@ class NotificationService {
                 .findByRegistrationIdAndNotificationType(message.registrationId(), notificationType)
                 .orElseGet(NotificationLog::new);
 
-        if (notificationLog.getStatus() == NotificationStatus.SENT
-                || notificationLog.getStatus() == NotificationStatus.SKIPPED) {
+        if (notificationLog.getStatus() == NotificationStatus.SENT) {
             return;
         }
 

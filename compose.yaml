@@ -164,7 +164,7 @@ services:
       NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?}
       RABBITMQ_USERNAME: qeue_notification
       RABBITMQ_PASSWORD: ${RABBITMQ_NOTIFICATION_PASSWORD:?}
-      SMTP_ENABLED: "true"
+      SMTP_FROM: noreply@qeue.local
       SMTP_HOST: mailpit
     healthcheck:
       <<: *spring-healthcheck

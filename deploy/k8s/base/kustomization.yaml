@@ -36,7 +36,7 @@ configMapGenerator:
       - NOTIFICATION_DB_URL=jdbc:postgresql://postgres:5432/qeue_notification
       - RABBITMQ_HOST=rabbitmq
       - RABBITMQ_USERNAME=qeue_notification
-      - SMTP_ENABLED=true
+      - SMTP_FROM=noreply@qeue.local
       - SMTP_HOST=mailpit
   - name: gateway-config
     literals:

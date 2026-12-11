@@ -42,7 +42,6 @@ import static org.mockito.Mockito.verify;
 
 @SpringBootTest(properties = {
         "spring.rabbitmq.listener.simple.auto-startup=true",
-        "qeue.notification.smtp-enabled=true",
         // Same 5 attempts as production, without waiting 15 s for the backoff.
         "spring.rabbitmq.listener.simple.retry.initial-interval=100ms"
 })

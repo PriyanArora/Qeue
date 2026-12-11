@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.regex.Pattern;
 
 @Service
@@ -33,21 +34,10 @@ class NotificationDeliveryService {
         String subject = subjectFor(type, message);
         String body = bodyFor(type, message);
 
-        if (!properties.smtpEnabled()) {
-            log.info(
-                    "Notification recorded without SMTP action=notification_log_only type={} registrationId={} "
-                            + "eventId={}",
-                    type,
-                    message.registrationId(),
-                    message.eventId()
-            );
-            return new NotificationDeliveryResult(NotificationStatus.SKIPPED, subject, body);
-        }
-
         try {
             SimpleMailMessage email = new SimpleMailMessage();
             email.setTo(message.attendeeEmail());
-            email.setFrom("noreply@qeue.local");
+            email.setFrom(properties.from());
             email.setSubject(subject);
             email.setText(body);
             mailSender.send(email);
@@ -91,6 +81,6 @@ class NotificationDeliveryService {
     }
 
     private String blank(String value) {
-        return value == null ? "" : value;
+        return Objects.requireNonNullElse(value, "");
     }
 }
