@@ -60,7 +60,7 @@ export interface components {
              * @description Printable ASCII; stored lower-case.
              */
             email: string;
-            /** @description 8 to 72 characters and at most 72 UTF-8 bytes (BCrypt limit). */
+            /** @description 15 to 64 characters, at most 72 UTF-8 bytes, not a common password. */
             password: string;
             displayName: string;
             role: components["schemas"]["Role"];
