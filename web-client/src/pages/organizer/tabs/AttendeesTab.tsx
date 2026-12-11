@@ -195,7 +195,9 @@ export function AttendeesTab() {
                 <TableHead>Status</TableHead>
                 <TableHead className="hidden md:table-cell">Check-in</TableHead>
                 <TableHead className="hidden md:table-cell">Registered</TableHead>
-                <TableHead className="w-10" />
+                <TableHead className="w-10">
+                  <span className="sr-only">Actions</span>
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>

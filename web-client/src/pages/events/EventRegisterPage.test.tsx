@@ -165,4 +165,19 @@ describe('event registration', () => {
     expect(await screen.findByText("You're registered!")).toBeInTheDocument();
     expect(screen.getAllByText(/registered!/)).toHaveLength(1);
   });
+
+  it('requiredToggleIsAnnounced (WEB15)', async () => {
+    const guestQuestion: RegistrationQuestion = { ...dietQuestion, id: 'q2', questionText: 'Bringing a guest?', questionType: 'YES_NO' };
+    const ratingQuestion: RegistrationQuestion = { ...dietQuestion, id: 'q3', questionText: 'Rate the venue', questionType: 'RATING_1_TO_5' };
+    mockApi({
+      [`GET /api/events/${event.id}`]: () => ({ body: event }),
+      [`GET /api/events/${event.id}/registration-types`]: () => ({ body: [generalType] }),
+      [`GET /api/events/${event.id}/registration-questions`]: () => ({ body: [guestQuestion, ratingQuestion] }),
+    });
+    renderApp(`/events/${event.id}/register`, attendee);
+
+    expect(await screen.findByRole('group', { name: 'Bringing a guest? (required)' })).toBeInTheDocument();
+    expect(screen.getByRole('group', { name: 'Rate the venue (required)' })).toBeInTheDocument();
+  });
 });
+

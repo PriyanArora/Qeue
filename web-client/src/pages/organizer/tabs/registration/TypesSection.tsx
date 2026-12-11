@@ -53,10 +53,39 @@ export function TypesSection() {
           </Button>
         ) : null
       }
+      dialogs={
+        <>
+          {editing ? (
+            <TypeDialog
+              eventId={event.id}
+              existing={editing === 'new' ? null : editing}
+              nextSort={list.length}
+              onClose={() => setEditing(null)}
+            />
+          ) : null}
+          <ConfirmDialog
+            target={removing}
+            onClose={() => setRemoving(null)}
+            // There is no delete: an inactive type is hidden from new registrations.
+            action={({ id: typeId, name, description, capacity, sortOrder }) =>
+              client.PUT('/api/organizer/events/{eventId}/registration-types/{typeId}', {
+                params: { path: { eventId: event.id, typeId } },
+                body: { name, description, capacity, sortOrder, active: false },
+              })}
+            changes={[eventQueries(event.id).types.queryKey]}
+            success="Registration type removed."
+            fallback="Could not remove type."
+            title="Remove registration type?"
+            message={(t) => `"${t.name}" will be deactivated and hidden from new registrations.`}
+            confirmLabel="Remove type"
+            destructive
+          />
+        </>
+      }
     >
       <ItemGroup className="gap-2">
         {list.map((t) => (
-          <Item key={t.id} variant="outline">
+          <Item role="listitem" key={t.id} variant="outline">
             <ItemContent>
               <ItemTitle>
                 {t.name}
@@ -80,32 +109,6 @@ export function TypesSection() {
           </Item>
         ))}
       </ItemGroup>
-
-      {editing ? (
-        <TypeDialog
-          eventId={event.id}
-          existing={editing === 'new' ? null : editing}
-          nextSort={list.length}
-          onClose={() => setEditing(null)}
-        />
-      ) : null}
-      <ConfirmDialog
-        target={removing}
-        onClose={() => setRemoving(null)}
-        // There is no delete: an inactive type is hidden from new registrations.
-        action={({ id: typeId, name, description, capacity, sortOrder }) =>
-          client.PUT('/api/organizer/events/{eventId}/registration-types/{typeId}', {
-            params: { path: { eventId: event.id, typeId } },
-            body: { name, description, capacity, sortOrder, active: false },
-          })}
-        changes={[eventQueries(event.id).types.queryKey]}
-        success="Registration type removed."
-        fallback="Could not remove type."
-        title="Remove registration type?"
-        message={(t) => `"${t.name}" will be deactivated and hidden from new registrations.`}
-        confirmLabel="Remove type"
-        destructive
-      />
     </ResourceSection>
   );
 }

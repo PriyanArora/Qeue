@@ -2,6 +2,7 @@ import type { IndexRouteObject, NonIndexRouteObject, RouteObject } from 'react-r
 import { AppLayout } from '@/components/layout/AppLayout';
 import { PageLoading } from '@/components/layout/Page';
 import { RequireAuth } from '@/components/layout/RequireAuth';
+import { RootLayout } from '@/components/layout/RootLayout';
 import { LandingPage } from '@/pages/LandingPage';
 import { ForbiddenPage, NotFoundPage } from '@/pages/StatusPages';
 import { LoginPage } from '@/pages/auth/LoginPage';
@@ -56,6 +57,7 @@ const GUARDED_PAGES: Record<GuardedPath, NonIndexRouteObject> = {
 
 export const routes: RouteObject[] = [
   {
+    Component: RootLayout,
     hydrateFallbackElement: <PageLoading />,
     children: [
       { path: PATHS.login, Component: LoginPage },

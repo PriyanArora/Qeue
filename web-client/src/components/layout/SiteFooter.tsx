@@ -30,7 +30,7 @@ export function SiteFooter() {
           <div className="grid grid-cols-2 gap-10">
             {columns.map(({ title, links }) => (
               <div key={title}>
-                <h4 className="text-sm font-medium">{title}</h4>
+                <h2 className="text-sm font-medium">{title}</h2>
                 <ul className="mt-3 flex flex-col gap-2">
                   {links.map(({ label, to }) => (
                     <li key={to}>

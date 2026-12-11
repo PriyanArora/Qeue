@@ -74,7 +74,7 @@ export function SurveysTab() {
       >
         <ItemGroup className="gap-3">
           {surveys.map((s) => (
-            <Item key={s.id} variant="outline">
+            <Item role="listitem" key={s.id} variant="outline">
               <ItemContent>
                 <ItemTitle>{s.title}</ItemTitle>
                 <ItemDescription>{countLabel(s.questions.length, 'question')}</ItemDescription>
@@ -266,7 +266,7 @@ function SubmissionsDialog({
         >
           <ItemGroup className="gap-3">
             {submissions.map((sub) => (
-              <Item key={sub.submissionId} variant="muted" className="flex-col items-stretch">
+              <Item role="listitem" key={sub.submissionId} variant="muted" className="flex-col items-stretch">
                 <ItemDescription>Submitted {formatDateTime(sub.submittedAt)}</ItemDescription>
                 <ul className="flex flex-col gap-2.5">
                   {sub.answers.map((a) => {
@@ -276,7 +276,7 @@ function SubmissionsDialog({
                       <li key={a.questionId}>
                         <p className="text-xs font-medium text-muted-foreground">{question?.questionText ?? 'Question'}</p>
                         {question?.questionType === 'RATING_1_TO_5' && rating != null ? (
-                          <span className="mt-0.5 inline-flex items-center gap-1 text-sm" aria-label={`${rating} out of ${RATING_MAX}`}>
+                          <span className="mt-0.5 inline-flex items-center gap-1 text-sm">
                             {Array.from({ length: RATING_MAX }, (_, n) => (
                               <Star key={n} className={n < rating ? 'size-4 fill-primary text-primary' : 'size-4 text-muted-foreground'} />
                             ))}

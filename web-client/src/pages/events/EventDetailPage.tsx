@@ -150,7 +150,7 @@ export function EventDetailPage() {
                   <h3 className="mb-2 text-sm font-medium">Registration types</h3>
                   <ItemGroup className="gap-2">
                     {activeTypes.map((t) => (
-                      <Item key={t.id} variant="outline" size="sm">
+                      <Item role="listitem" key={t.id} variant="outline" size="sm">
                         <ItemContent>
                           <ItemTitle>{t.name}</ItemTitle>
                           {t.description ? <ItemDescription>{t.description}</ItemDescription> : null}

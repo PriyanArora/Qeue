@@ -55,7 +55,7 @@ export function OverviewTab() {
           <CardContent>
             <ItemGroup>
               {checklist.map((c, i) => (
-                <div key={c.label}>
+                <div key={c.label} role="listitem">
                   {i > 0 ? <ItemSeparator /> : null}
                   <Item render={<Link to={c.to} />}>
                     <ItemMedia className="font-mono text-xs text-muted-foreground">

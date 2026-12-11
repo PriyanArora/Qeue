@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
 import { QueryState } from '@/components/QueryState';
 
-/** Titled list section with loading, error and empty states for an organizer resource. */
+/** Titled list section with loading, error and empty states for an organizer resource, plus its dialogs, which open in every state. */
 export function ResourceSection({
   title,
   description,
@@ -12,6 +12,7 @@ export function ResourceSection({
   emptyTitle,
   emptyDescription,
   emptyAction,
+  dialogs,
   children,
 }: {
   title: string;
@@ -22,6 +23,7 @@ export function ResourceSection({
   emptyTitle: string;
   emptyDescription: string;
   emptyAction?: ReactNode;
+  dialogs?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -48,6 +50,7 @@ export function ResourceSection({
       >
         {children}
       </QueryState>
+      {dialogs}
     </section>
   );
 }

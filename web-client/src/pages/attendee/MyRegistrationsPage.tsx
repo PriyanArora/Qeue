@@ -143,7 +143,7 @@ function RegSection({
           const status = registrationStatusMeta[r.status];
           const checkIn = checkInMeta[r.checkInStatus];
           return (
-            <Item key={r.registrationId} variant="outline">
+            <Item role="listitem" key={r.registrationId} variant="outline">
               <ItemContent>
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge variant={status.variant}>{status.label}</Badge>
