@@ -34,7 +34,13 @@ export function QuestionField({
       {/* Toggle groups take aria-labelledby, only text inputs are labellable by htmlFor. */}
       <FieldLabel id={`${id}-label`} htmlFor={type === 'TEXT' || type === 'LONG_TEXT' ? id : undefined}>
         {label}
-        {required ? <span aria-hidden="true">*</span> : null}
+        {required ? (
+          <>
+            <span aria-hidden="true">*</span>
+            {' '}
+            <span className="sr-only">(required)</span>
+          </>
+        ) : null}
       </FieldLabel>
       {type === 'TEXT' ? (
         <Input id={id} value={value} required={required} aria-invalid={invalid} onChange={(e) => onChange(e.target.value)} />

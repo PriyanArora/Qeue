@@ -36,4 +36,19 @@ describe('ticket modal', () => {
 
     expect(await screen.findByText('Could not copy. Select the code instead.')).toBeInTheDocument();
   });
+
+  it('copyResultIsAnnounced (WEB15)', async () => {
+    mockApi({
+      'GET /api/me/registrations?page=0': () => ({ body: pageOf([registration]) }),
+      'GET /api/me/registrations/r1/ticket': () => ({ body: ticket }),
+    });
+    const user = userEvent.setup();
+    vi.spyOn(navigator.clipboard, 'writeText').mockResolvedValue();
+    renderApp('/my/registrations', attendee);
+
+    await user.click(await screen.findByRole('button', { name: 'Ticket' }));
+    await user.click(await screen.findByRole('button', { name: 'Copy ticket code' }));
+
+    expect(await screen.findByRole('status')).toHaveTextContent('Ticket code copied');
+  });
 });

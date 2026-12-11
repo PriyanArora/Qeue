@@ -103,6 +103,7 @@ function TicketBody({ registration }: { registration: Registration }) {
                 </InputGroupButton>
               </InputGroupAddon>
             </InputGroup>
+            <span role="status" className="sr-only">{copied ? 'Ticket code copied' : ''}</span>
             <FieldDescription>
               Issued {formatDateTime(ticket.issuedAt)} · Present this code at check-in.
             </FieldDescription>
