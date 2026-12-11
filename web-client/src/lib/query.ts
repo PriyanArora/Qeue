@@ -9,7 +9,7 @@ function shouldRetry(failureCount: number, error: Error): boolean {
   return !clientError && failureCount < MAX_RETRIES;
 }
 
-/** The app's query cache; tests pass `{ retryDelay: 0 }`. */
+/** The app's query cache, where tests pass `{ retryDelay: 0 }`. */
 export function createQueryClient(queryOverrides: Pick<QueryObserverOptions, 'retryDelay'> = {}): QueryClient {
   return new QueryClient({ defaultOptions: { queries: { retry: shouldRetry, ...queryOverrides } } });
 }

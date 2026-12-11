@@ -44,7 +44,7 @@ export const GUARDED_PATHS = {
 
 export type GuardedPath = (typeof GUARDED_PATHS)[Role][number];
 
-/** The organizer event tabs, each a child route of `PATHS.organizerEvent`; `.` is the index tab. */
+/** The organizer event tabs, each a child route of `PATHS.organizerEvent`, with `.` as the index tab. */
 export const EVENT_TABS = {
   overview: { to: '.', label: 'Overview', icon: LayoutDashboard },
   details: { to: 'details', label: 'Details', icon: Settings2 },

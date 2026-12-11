@@ -1,9 +1,8 @@
 import { api } from '@/lib/api';
 
-/** The organizer's event list. */
 export const organizerEvents = api.queryOptions('get', '/api/organizer/events');
 
-/** The queries of one organizer event; a key without query params also matches every filtered list. */
+/** The queries of one organizer event. A key without query params also matches every filtered list. */
 export function eventQueries(eventId: string) {
   const byEvent = { params: { path: { eventId } } };
   return {
