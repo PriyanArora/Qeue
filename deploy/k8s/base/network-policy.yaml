@@ -129,3 +129,31 @@ spec:
               app.kubernetes.io/name: notification-worker
       ports:
         - port: 1025
+---
+# Prometheus in namespace monitoring scrapes actuator on the management port and rabbitmq's metrics port
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: metrics-from-monitoring
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app.kubernetes.io/name
+        operator: In
+        values:
+          - identity-service
+          - event-service
+          - registration-service
+          - notification-worker
+          - gateway-service
+          - rabbitmq
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+      ports:
+        - port: 9090
+        - port: 15692

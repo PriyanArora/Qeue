@@ -21,19 +21,23 @@ configMapGenerator:
       - enabled_plugins
   - name: identity-config
     literals:
+      - MANAGEMENT_SERVER_PORT=9090
       - IDENTITY_DB_URL=jdbc:postgresql://postgres:5432/qeue_identity
   - name: event-config
     literals:
+      - MANAGEMENT_SERVER_PORT=9090
       - EVENT_DB_URL=jdbc:postgresql://postgres:5432/qeue_event
       - RABBITMQ_HOST=rabbitmq
       - RABBITMQ_USERNAME=qeue_event
   - name: registration-config
     literals:
+      - MANAGEMENT_SERVER_PORT=9090
       - REGISTRATION_DB_URL=jdbc:postgresql://postgres:5432/qeue_registration
       - RABBITMQ_HOST=rabbitmq
       - RABBITMQ_USERNAME=qeue_registration
   - name: notification-config
     literals:
+      - MANAGEMENT_SERVER_PORT=9090
       - NOTIFICATION_DB_URL=jdbc:postgresql://postgres:5432/qeue_notification
       - RABBITMQ_HOST=rabbitmq
       - RABBITMQ_USERNAME=qeue_notification
@@ -41,6 +45,7 @@ configMapGenerator:
       - SMTP_HOST=mailpit
   - name: gateway-config
     literals:
+      - MANAGEMENT_SERVER_PORT=9090
       - IDENTITY_SERVICE_URL=http://identity-service:4001
       - EVENT_SERVICE_URL=http://event-service:4000
       - REGISTRATION_SERVICE_URL=http://registration-service:4002
