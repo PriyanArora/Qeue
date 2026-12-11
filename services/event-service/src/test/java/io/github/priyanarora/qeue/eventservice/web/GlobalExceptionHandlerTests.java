@@ -25,8 +25,21 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class GlobalExceptionHandlerTests extends EventIntegrationTest {
+    // SQL with another user's data, which a 500 body must never echo
+    private static final String LEAKED_SQL = "select password_hash from users where email = 'other@example.com'";
     @Autowired
     private EntityManager entityManager;
+
+    @Test
+    void unexpectedErrorIsGenericProblem_ERR4() {
+        MvcTestResult result = throwing().get().uri("/boom").exchange();
+
+        assertThat(result)
+                .hasStatus(HttpStatus.INTERNAL_SERVER_ERROR)
+                .bodyJson()
+                .extractingPath("$.detail").isEqualTo("Unexpected server error");
+        assertThat(result).bodyText().doesNotContain(LEAKED_SQL).doesNotContain("Exception");
+    }
 
     @Test
     void unexpectedErrorReturnsProblem_ERR8() {
@@ -85,7 +98,7 @@ class GlobalExceptionHandlerTests extends EventIntegrationTest {
 
         @GetMapping("/boom")
         void boom() {
-            throw new IllegalStateException("boom");
+            throw new IllegalStateException(LEAKED_SQL);
         }
 
         @PostMapping("/break-event")
