@@ -1,7 +1,6 @@
-import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { api, ApiError } from '@/lib/api';
+import { api } from '@/lib/api';
 import { eventQueries, organizerEvents } from '@/pages/organizer/eventQueries';
 import type { EventRequest } from '@/lib/types';
 import { useEventContext } from '@/pages/organizer/eventContext';
@@ -12,7 +11,6 @@ export function EventEditTab() {
   const { event } = useEventContext();
   const queryClient = useQueryClient();
   const editable = eventPermissions(event).canEditDetailsAndSetup;
-  const [serverErrors, setServerErrors] = useState<Record<string, string>>({});
   const update = api.useMutation('put', '/api/organizer/events/{eventId}', {
     onSuccess: () =>
       Promise.all([
@@ -22,22 +20,8 @@ export function EventEditTab() {
   });
 
   const save = async (body: EventRequest) => {
-    setServerErrors({});
-
-    try {
-      await update.mutateAsync({ params: { path: { eventId: event.id } }, body });
-      toast.success('Event details saved.');
-    } catch (err) {
-      if (err instanceof ApiError) {
-        toast.error(err.message);
-
-        if (err.fields) {
-          setServerErrors(err.fields);
-        }
-      } else {
-        toast.error('Could not save changes.');
-      }
-    }
+    await update.mutateAsync({ params: { path: { eventId: event.id } }, body });
+    toast.success('Event details saved.');
   };
 
   return (
@@ -50,7 +34,7 @@ export function EventEditTab() {
             : 'Details can no longer be changed once the event is published or cancelled.'}
         </p>
       </div>
-      <EventForm key={event.updatedAt} initial={event} submitLabel="Save changes" onSubmit={save} serverErrors={serverErrors} readOnly={!editable} />
+      <EventForm key={event.updatedAt} initial={event} submitLabel="Save changes" onSubmit={save} readOnly={!editable} />
     </div>
   );
 }

@@ -1,5 +1,6 @@
-import { QueryClient, type QueryObserverOptions } from '@tanstack/react-query';
-import { api, ApiError, publicApi } from '@/lib/api';
+import { QueryCache, QueryClient, type QueryKey, type QueryObserverOptions } from '@tanstack/react-query';
+import { toast } from 'sonner';
+import { api, ApiError, errorMessage, publicApi } from '@/lib/api';
 
 const MAX_RETRIES = 3;
 
@@ -11,14 +12,22 @@ function shouldRetry(failureCount: number, error: Error): boolean {
 
 /** The app's query cache, where tests pass `{ retryDelay: 0 }`. */
 export function createQueryClient(queryOverrides: Pick<QueryObserverOptions, 'retryDelay'> = {}): QueryClient {
-  return new QueryClient({ defaultOptions: { queries: { retry: shouldRetry, ...queryOverrides } } });
+  // A failed background refetch keeps the page's data on screen and only warns.
+  const queryCache = new QueryCache({
+    onError: (error, query) => {
+      if (query.state.data !== undefined) {
+        toast.error(errorMessage(error, 'Could not refresh this page.'));
+      }
+    },
+  });
+  return new QueryClient({ queryCache, defaultOptions: { queries: { retry: shouldRetry, ...queryOverrides } } });
 }
 
-/** Marks an event's seats and the caller's registration for it stale after a register or a cancel. */
-export function invalidateEventSeats(queryClient: QueryClient, eventId: string): Promise<void[]> {
+/** The keys of an event's seats and the caller's registration for it, which a register or a cancel changes. */
+export function eventSeatKeys(eventId: string): QueryKey[] {
   const byEvent = { params: { path: { eventId } } };
-  return Promise.all([
-    queryClient.invalidateQueries({ queryKey: publicApi.queryOptions('get', '/api/events/{eventId}/availability', byEvent).queryKey }),
-    queryClient.invalidateQueries({ queryKey: api.queryOptions('get', '/api/me/events/{eventId}/registration', byEvent).queryKey }),
-  ]);
+  return [
+    publicApi.queryOptions('get', '/api/events/{eventId}/availability', byEvent).queryKey,
+    api.queryOptions('get', '/api/me/events/{eventId}/registration', byEvent).queryKey,
+  ];
 }

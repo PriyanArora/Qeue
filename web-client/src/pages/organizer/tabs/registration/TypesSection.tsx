@@ -13,7 +13,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useQuery } from '@tanstack/react-query';
 import { client } from '@/lib/api';
 import { eventQueries } from '@/pages/organizer/eventQueries';
-import { useSave } from '@/pages/organizer/tabs/useSave';
+import { useSave } from '@/hooks/useSave';
 import type { RegistrationType, RegistrationTypeRequest } from '@/lib/types';
 import { DEFAULT_CAPACITY, parseWholeNumber } from '@/pages/organizer/tabs/numberField';
 import { useEventContext } from '@/pages/organizer/eventContext';
@@ -30,24 +30,6 @@ export function TypesSection() {
   const [removing, setRemoving] = useState<RegistrationType | null>(null);
 
   const list = (data ?? []).slice().sort((a, b) => a.sortOrder - b.sortOrder);
-
-  // There is no delete: an inactive type is hidden from new registrations.
-  const removal = useSave(
-    ({ id: typeId, name, description, capacity, sortOrder }: RegistrationType) =>
-      client.PUT('/api/organizer/events/{eventId}/registration-types/{typeId}', {
-        params: { path: { eventId: event.id, typeId } },
-        body: { name, description, capacity, sortOrder, active: false },
-      }),
-    [eventQueries(event.id).types.queryKey],
-    'Registration type removed.',
-    'Could not remove type.',
-  );
-
-  const remove = async () => {
-    if (removing) {
-      await removal.run(removing);
-    }
-  };
 
   return (
     <ResourceSection
@@ -114,11 +96,19 @@ export function TypesSection() {
         />
       ) : null}
       <ConfirmDialog
-        open={!!removing}
+        target={removing}
         onClose={() => setRemoving(null)}
-        onConfirm={remove}
+        // There is no delete: an inactive type is hidden from new registrations.
+        action={({ id: typeId, name, description, capacity, sortOrder }) =>
+          client.PUT('/api/organizer/events/{eventId}/registration-types/{typeId}', {
+            params: { path: { eventId: event.id, typeId } },
+            body: { name, description, capacity, sortOrder, active: false },
+          })}
+        changes={[eventQueries(event.id).types.queryKey]}
+        success="Registration type removed."
+        fallback="Could not remove type."
         title="Remove registration type?"
-        message={`"${removing?.name}" will be deactivated and hidden from new registrations.`}
+        message={(t) => `"${t.name}" will be deactivated and hidden from new registrations.`}
         confirmLabel="Remove type"
         destructive
       />

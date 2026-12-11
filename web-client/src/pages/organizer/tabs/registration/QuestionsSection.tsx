@@ -13,7 +13,7 @@ import { Switch } from '@/components/ui/switch';
 import { useQuery } from '@tanstack/react-query';
 import { client } from '@/lib/api';
 import { eventQueries } from '@/pages/organizer/eventQueries';
-import { useSave } from '@/pages/organizer/tabs/useSave';
+import { useSave } from '@/hooks/useSave';
 import type { RegistrationQuestion, RegistrationQuestionRequest } from '@/lib/types';
 import { QUESTION_TYPES, isKeyOf, questionTypeLabel } from '@/lib/labels';
 import { parseWholeNumber } from '@/pages/organizer/tabs/numberField';
@@ -31,23 +31,6 @@ export function QuestionsSection() {
   const [removing, setRemoving] = useState<RegistrationQuestion | null>(null);
 
   const list = (data ?? []).slice().sort((a, b) => a.sortOrder - b.sortOrder);
-
-  const removal = useSave(
-    ({ id: questionId, questionText, questionType, required, sortOrder }: RegistrationQuestion) =>
-      client.PUT('/api/organizer/events/{eventId}/registration-questions/{questionId}', {
-        params: { path: { eventId: event.id, questionId } },
-        body: { questionText, questionType, required, sortOrder, active: false },
-      }),
-    [eventQueries(event.id).questions.queryKey],
-    'Question removed.',
-    'Could not remove question.',
-  );
-
-  const remove = async () => {
-    if (removing) {
-      await removal.run(removing);
-    }
-  };
 
   return (
     <ResourceSection
@@ -112,11 +95,18 @@ export function QuestionsSection() {
         />
       ) : null}
       <ConfirmDialog
-        open={!!removing}
+        target={removing}
         onClose={() => setRemoving(null)}
-        onConfirm={remove}
+        action={({ id: questionId, questionText, questionType, required, sortOrder }) =>
+          client.PUT('/api/organizer/events/{eventId}/registration-questions/{questionId}', {
+            params: { path: { eventId: event.id, questionId } },
+            body: { questionText, questionType, required, sortOrder, active: false },
+          })}
+        changes={[eventQueries(event.id).questions.queryKey]}
+        success="Question removed."
+        fallback="Could not remove question."
         title="Remove question?"
-        message="This question will be deactivated and hidden from new registrations."
+        message={() => 'This question will be deactivated and hidden from new registrations.'}
         confirmLabel="Remove question"
         destructive
       />

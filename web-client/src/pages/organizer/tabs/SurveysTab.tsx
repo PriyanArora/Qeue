@@ -4,7 +4,7 @@ import { toast } from 'sonner';
 import { useQuery } from '@tanstack/react-query';
 import { api, client, errorMessage, PAGED_LIST } from '@/lib/api';
 import { eventQueries } from '@/pages/organizer/eventQueries';
-import { useSave } from '@/pages/organizer/tabs/useSave';
+import { useSave } from '@/hooks/useSave';
 import type { Survey, SurveyQuestionRequest } from '@/lib/types';
 import { QUESTION_TYPES, isKeyOf, questionTypeLabel, countLabel } from '@/lib/labels';
 import { formatDateTime } from '@/lib/datetime';

@@ -6,7 +6,7 @@ import { toast } from 'sonner';
 import { api, ApiError, errorMessage, publicApi } from '@/lib/api';
 import { formatDate, formatTime } from '@/lib/datetime';
 import { eventPermissions } from '@/lib/eventPermissions';
-import { invalidateEventSeats } from '@/lib/query';
+import { eventSeatKeys } from '@/lib/query';
 import type { Registration, RegistrationAnswerRequest } from '@/lib/types';
 import { Container, PageHeader, PageLoading } from '@/components/layout/Page';
 import { QuestionField } from '@/pages/events/QuestionField';
@@ -49,10 +49,11 @@ export function EventRegisterPage() {
   const error = loads.find((l) => l.error)?.error ?? null;
   const register = api.useMutation('post', '/api/events/{eventId}/registrations', {
     onSuccess: () =>
-      Promise.all([
-        queryClient.invalidateQueries({ queryKey: api.queryOptions('get', '/api/me/registrations').queryKey }),
-        invalidateEventSeats(queryClient, eventId),
-      ]),
+      Promise.all(
+        [api.queryOptions('get', '/api/me/registrations').queryKey, ...eventSeatKeys(eventId)].map((queryKey) =>
+          queryClient.invalidateQueries({ queryKey }),
+        ),
+      ),
   });
 
   const reload = () => {

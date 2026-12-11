@@ -12,7 +12,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useQuery } from '@tanstack/react-query';
 import { client } from '@/lib/api';
 import { eventQueries } from '@/pages/organizer/eventQueries';
-import { useSave } from '@/pages/organizer/tabs/useSave';
+import { useSave } from '@/hooks/useSave';
 import type { Speaker, SpeakerRequest } from '@/lib/types';
 import { initials } from '@/lib/labels';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
@@ -29,22 +29,6 @@ export function SpeakersSection({ eventId, editable }: { eventId: string; editab
   const [editing, setEditing] = useState<Speaker | null>(null);
   const [creating, setCreating] = useState(false);
   const [removing, setRemoving] = useState<Speaker | null>(null);
-
-  const removal = useSave(
-    (speaker: Speaker) =>
-      client.DELETE('/api/organizer/events/{eventId}/speakers/{speakerId}', {
-        params: { path: { eventId, speakerId: speaker.id } },
-      }),
-    speakerChanges(eventId),
-    'Speaker removed.',
-    'Could not remove speaker.',
-  );
-
-  const remove = async () => {
-    if (removing) {
-      await removal.run(removing);
-    }
-  };
 
   return (
     <ResourceSection
@@ -111,11 +95,17 @@ export function SpeakersSection({ eventId, editable }: { eventId: string; editab
         />
       ) : null}
       <ConfirmDialog
-        open={!!removing}
+        target={removing}
         onClose={() => setRemoving(null)}
-        onConfirm={remove}
+        action={(speaker) =>
+          client.DELETE('/api/organizer/events/{eventId}/speakers/{speakerId}', {
+            params: { path: { eventId, speakerId: speaker.id } },
+          })}
+        changes={speakerChanges(eventId)}
+        success="Speaker removed."
+        fallback="Could not remove speaker."
         title="Remove speaker?"
-        message={`${removing?.name} will be removed and unassigned from any sessions.`}
+        message={(speaker) => `${speaker.name} will be removed and unassigned from any sessions.`}
         confirmLabel="Remove speaker"
         destructive
       />

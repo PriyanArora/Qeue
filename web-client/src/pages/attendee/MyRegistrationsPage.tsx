@@ -1,7 +1,5 @@
 import { useMemo, useState } from 'react';
-import { type InfiniteData, useQueryClient } from '@tanstack/react-query';
 import { generatePath, Link } from 'react-router';
-import { toast } from 'sonner';
 import {
   AlertCircleIcon,
   BanIcon,
@@ -9,11 +7,11 @@ import {
   MessageSquareTextIcon,
   TicketIcon,
 } from 'lucide-react';
-import { api, errorMessage, PAGED_LIST } from '@/lib/api';
-import type { Registration, RegistrationPage } from '@/lib/types';
+import type { Registration } from '@/lib/types';
 import { checkInMeta, registrationStatusMeta } from '@/lib/labels';
 import { formatDate, formatTime, hasStarted } from '@/lib/datetime';
-import { invalidateEventSeats } from '@/lib/query';
+import { eventSeatKeys } from '@/lib/query';
+import { api, client, errorMessage, PAGED_LIST } from '@/lib/api';
 import { Container, PageHeader, PageLoading } from '@/components/layout/Page';
 import { Alert, AlertAction, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -43,23 +41,9 @@ import { PATHS } from '@/paths';
 const MINE_KEY = api.queryOptions('get', '/api/me/registrations').queryKey;
 
 export function MyRegistrationsPage() {
-  const queryClient = useQueryClient();
   const mineQuery = api.useInfiniteQuery('get', '/api/me/registrations', {}, PAGED_LIST);
   const { isPending, error, refetch } = mineQuery;
   const data = useMemo(() => mineQuery.data?.pages.flatMap((page) => page.content), [mineQuery.data]);
-  // The cancel reply is the updated registration, so it replaces its row without a refetch.
-  const cancel = api.useMutation('post', '/api/registrations/{registrationId}/cancel', {
-    onSuccess: (updated) => {
-      const replace = (page: RegistrationPage) => ({
-        ...page,
-        content: page.content.map((r) => (r.registrationId === updated.registrationId ? updated : r)),
-      });
-      queryClient.setQueriesData<InfiniteData<RegistrationPage>>({ queryKey: MINE_KEY }, (prev) =>
-        prev && { ...prev, pages: prev.pages.map(replace) },
-      );
-      return invalidateEventSeats(queryClient, updated.eventId);
-    },
-  });
   const [ticketFor, setTicketFor] = useState<Registration | null>(null);
   const [cancelFor, setCancelFor] = useState<Registration | null>(null);
 
@@ -70,21 +54,6 @@ export function MyRegistrationsPage() {
       past: list.filter((r) => hasStarted(r.startsAt)),
     };
   }, [data]);
-
-  const doCancel = async () => {
-    if (!cancelFor) {
-      return;
-    }
-
-    const target = cancelFor;
-
-    try {
-      await cancel.mutateAsync({ params: { path: { registrationId: target.registrationId } } });
-      toast.success('Registration cancelled.');
-    } catch (err) {
-      toast.error(errorMessage(err, 'Could not cancel.'));
-    }
-  };
 
   return (
     <Container>
@@ -140,11 +109,14 @@ export function MyRegistrationsPage() {
       <TicketModal registration={ticketFor} open={!!ticketFor} onClose={() => setTicketFor(null)} />
 
       <ConfirmDialog
-        open={!!cancelFor}
+        target={cancelFor}
         onClose={() => setCancelFor(null)}
-        onConfirm={doCancel}
+        action={(r) => client.POST('/api/registrations/{registrationId}/cancel', { params: { path: { registrationId: r.registrationId } } })}
+        changes={cancelFor ? [MINE_KEY, ...eventSeatKeys(cancelFor.eventId)] : []}
+        success="Registration cancelled."
+        fallback="Could not cancel."
         title="Cancel registration?"
-        message={`This frees up your seat for ${cancelFor?.eventTitle}. You can register again later if seats remain.`}
+        message={(r) => `This frees up your seat for ${r.eventTitle}. You can register again later if seats remain.`}
         confirmLabel="Cancel registration"
         destructive
       />

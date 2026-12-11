@@ -14,7 +14,7 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { useQuery } from '@tanstack/react-query';
 import { client } from '@/lib/api';
 import { eventQueries } from '@/pages/organizer/eventQueries';
-import { useSave } from '@/pages/organizer/tabs/useSave';
+import { useSave } from '@/hooks/useSave';
 import type { Session, SessionRequest, SessionStatus, Speaker } from '@/lib/types';
 import { eventStatusMeta, isKeyOf } from '@/lib/labels';
 import { formatDate, formatTime, fromZonedInputValue, toZonedInputValue } from '@/lib/datetime';
@@ -33,22 +33,6 @@ export function SessionsSection({ eventId, timezone, editable }: { eventId: stri
   const [removing, setRemoving] = useState<Session | null>(null);
 
   const list = (data ?? []).slice().sort((a, b) => +new Date(a.startsAt) - +new Date(b.startsAt));
-
-  const removal = useSave(
-    (session: Session) =>
-      client.DELETE('/api/organizer/events/{eventId}/sessions/{sessionId}', {
-        params: { path: { eventId, sessionId: session.id } },
-      }),
-    [queries.sessions.queryKey],
-    'Session removed.',
-    'Could not remove session.',
-  );
-
-  const remove = async () => {
-    if (removing) {
-      await removal.run(removing);
-    }
-  };
 
   return (
     <ResourceSection
@@ -131,11 +115,17 @@ export function SessionsSection({ eventId, timezone, editable }: { eventId: stri
         />
       ) : null}
       <ConfirmDialog
-        open={!!removing}
+        target={removing}
         onClose={() => setRemoving(null)}
-        onConfirm={remove}
+        action={(session) =>
+          client.DELETE('/api/organizer/events/{eventId}/sessions/{sessionId}', {
+            params: { path: { eventId, sessionId: session.id } },
+          })}
+        changes={[queries.sessions.queryKey]}
+        success="Session removed."
+        fallback="Could not remove session."
         title="Remove session?"
-        message={`"${removing?.title}" will be permanently removed from the agenda.`}
+        message={(session) => `"${session.title}" will be permanently removed from the agenda.`}
         confirmLabel="Remove session"
         destructive
       />

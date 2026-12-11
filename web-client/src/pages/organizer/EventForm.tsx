@@ -1,4 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
+import { toast } from 'sonner';
 import { Check, ChevronsUpDown } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -17,6 +18,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Spinner } from '@/components/ui/spinner';
 import { Textarea } from '@/components/ui/textarea';
 import type { EventDetail, EventRequest } from '@/lib/types';
+import { ApiError, errorMessage } from '@/lib/api';
 import { EVENT_FORMATS, eventFormatLabel, isKeyOf } from '@/lib/labels';
 import { fromZonedInputValue, toZonedInputValue } from '@/lib/datetime';
 
@@ -28,20 +30,18 @@ function guessTz(): string {
 
 const DEFAULT_EVENT_CAPACITY = 100;
 
-/** Create and edit form that calls onSubmit with a validated EventRequest. */
+/** Create and edit form that calls onSubmit with a validated EventRequest and shows a failed save's message and field errors. */
 export function EventForm({
   initial,
   submitLabel,
   onSubmit,
   onCancel,
-  serverErrors,
   readOnly = false,
 }: {
   initial?: EventDetail;
   submitLabel: string;
   onSubmit: (body: EventRequest) => Promise<void>;
   onCancel?: () => void;
-  serverErrors?: Record<string, string>;
   readOnly?: boolean;
 }) {
   const tz = initial?.timezone ?? guessTz();
@@ -60,6 +60,7 @@ export function EventForm({
     capacity: initial?.capacity ? String(initial.capacity) : String(DEFAULT_EVENT_CAPACITY),
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [serverErrors, setServerErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [tzOpen, setTzOpen] = useState(false);
 
@@ -146,15 +147,22 @@ export function EventForm({
     }
 
     setBusy(true);
+    setServerErrors({});
 
     try {
       await onSubmit(body);
+    } catch (err) {
+      toast.error(errorMessage(err, 'Could not save the event.'));
+
+      if (err instanceof ApiError && err.fields) {
+        setServerErrors(err.fields);
+      }
     } finally {
       setBusy(false);
     }
   };
 
-  const err = (k: string) => errors[k] ?? serverErrors?.[k];
+  const err = (k: string) => errors[k] ?? serverErrors[k];
 
   // Labelled, validated field: the `name` is both the input id and the error key.
   const field = (name: keyof Form, label: string, control: ReactNode, hint?: string) => (

@@ -65,9 +65,13 @@ describe('my registrations', () => {
   });
 
   it('cancels a registration with POST to its cancel route (CAP13)', async () => {
+    let current = registration;
     mockApi({
-      'GET /api/me/registrations?page=0': () => ({ body: pageOf([registration]) }),
-      'POST /api/registrations/r1/cancel': () => ({ body: { ...registration, status: 'CANCELLED' } }),
+      'GET /api/me/registrations?page=0': () => ({ body: pageOf([current]) }),
+      'POST /api/registrations/r1/cancel': () => {
+        current = { ...registration, status: 'CANCELLED' };
+        return { body: current };
+      },
     });
     const user = userEvent.setup();
     renderApp('/my/registrations', attendee);
