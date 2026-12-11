@@ -1986,6 +1986,7 @@ export interface components {
         SurveyAnswerRequest: {
             /** Format: uuid */
             questionId: string;
+            /** @description For a YES_NO question, exactly YES or NO. Blank is stored as null. */
             answerText?: string | null;
             ratingValue?: number | null;
         };

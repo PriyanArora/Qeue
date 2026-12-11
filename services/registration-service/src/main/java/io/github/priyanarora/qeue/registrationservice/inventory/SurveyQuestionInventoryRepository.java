@@ -11,6 +11,8 @@ import java.util.UUID;
 public interface SurveyQuestionInventoryRepository extends JpaRepository<SurveyQuestionInventory, UUID> {
     List<SurveyQuestionInventory> findBySurveyId(UUID surveyId);
 
+    boolean existsBySurveyId(UUID surveyId);
+
     /** A replay carries the same question, so the conflict is ignored without the SELECT save() would run. */
     @Modifying
     @Query(value = """

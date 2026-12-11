@@ -169,11 +169,11 @@ public class RegistrationService {
 
     /** Answers must match the event's active questions from EventPublished, and cover every required one. */
     private void validateAnswers(UUID eventId, List<RegistrationAnswerDTO> answers) {
-        Map<UUID, Boolean> requiredById = questionInventoryRepository.findByEventId(eventId).stream()
-                .collect(Collectors.toMap(RegistrationQuestionInventory::getQuestionId,
-                        RegistrationQuestionInventory::isRequired));
+        Map<UUID, RegistrationQuestionInventory> questions = questionInventoryRepository.findByEventId(eventId).stream()
+                .collect(Collectors.toMap(RegistrationQuestionInventory::getQuestionId, Function.identity()));
         AnswerRules.requireAnswersMatchQuestions(answers, RegistrationAnswerDTO::questionId,
-                answer -> answer.answerText() != null, requiredById, "this event");
+                answer -> answer.answerText() != null, questions, RegistrationQuestionInventory::isRequired,
+                "this event");
     }
 
     private void saveRegistrationAnswers(UUID registrationId, List<RegistrationAnswerDTO> answers, Instant createdAt) {
