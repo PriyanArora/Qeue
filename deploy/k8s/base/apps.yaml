@@ -74,6 +74,9 @@ metadata:
   name: event-service
 spec:
   replicas: 1
+  # One pod at a time so a rollout never runs two publishers or consumers
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app.kubernetes.io/name: event-service
@@ -144,6 +147,9 @@ metadata:
   name: registration-service
 spec:
   replicas: 1
+  # One pod at a time so a rollout never runs two publishers or consumers
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app.kubernetes.io/name: registration-service
@@ -220,6 +226,9 @@ metadata:
   name: notification-worker
 spec:
   replicas: 1
+  # One pod at a time so a rollout never runs two publishers or consumers
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app.kubernetes.io/name: notification-worker
