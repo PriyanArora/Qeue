@@ -29,7 +29,6 @@ export function OrganizerDashboardPage() {
     ['Drafts', list.filter((e) => e.status === 'DRAFT').length],
     ['Total capacity', list.reduce((sum, e) => sum + e.capacity, 0)],
   ] as const;
-  const sorted = list.slice().sort((a, b) => +new Date(b.startsAt) - +new Date(a.startsAt));
 
   return (
     <Container>
@@ -55,7 +54,7 @@ export function OrganizerDashboardPage() {
 
       <QueryState
         query={eventsQuery}
-        isEmpty={sorted.length === 0}
+        isEmpty={list.length === 0}
         empty={
           <Empty className="border border-dashed">
             <EmptyHeader>
@@ -72,7 +71,7 @@ export function OrganizerDashboardPage() {
         }
       >
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {sorted.map((e) => (
+          {list.map((e) => (
             <Link key={e.id} to={generatePath(PATHS.organizerEvent, { eventId: e.id })} className="rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
               <Card className="h-full gap-3 transition-colors hover:bg-muted/50">
                 {e.bannerImageUrl ? <EventBanner event={e} className="aspect-[16/7]" /> : null}

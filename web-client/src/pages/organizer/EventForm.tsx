@@ -257,18 +257,18 @@ export function EventForm({
                   'timezone',
                   'Timezone',
                   <Combobox items={TIMEZONES} value={form.timezone} onValueChange={(zone) => set('timezone', zone ?? '')}>
-                  <ComboboxInput id="timezone" placeholder="Search timezones…" aria-invalid={!!err('timezone')} className="w-full" />
-                  <ComboboxContent>
-                    <ComboboxEmpty>No timezone found.</ComboboxEmpty>
-                    <ComboboxList>
-                      {(zone: string) => (
-                        <ComboboxItem key={zone} value={zone}>
-                          {zone}
-                        </ComboboxItem>
-                      )}
-                    </ComboboxList>
-                  </ComboboxContent>
-                </Combobox>,
+                    <ComboboxInput id="timezone" placeholder="Search timezones…" aria-invalid={!!err('timezone')} className="w-full" />
+                    <ComboboxContent>
+                      <ComboboxEmpty>No timezone found.</ComboboxEmpty>
+                      <ComboboxList>
+                        {(zone: string) => (
+                          <ComboboxItem key={zone} value={zone}>
+                            {zone}
+                          </ComboboxItem>
+                        )}
+                      </ComboboxList>
+                    </ComboboxContent>
+                  </Combobox>,
                 )}
                 {field(
                   'capacity',
