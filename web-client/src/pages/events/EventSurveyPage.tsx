@@ -21,12 +21,12 @@ export function EventSurveyPage() {
 
   const surveyLoad = useApi((s) => eventsApi.activeSurvey(eventId, s), [eventId]);
   const eventLoad = useApi((s) => eventsApi.get(eventId, s), [eventId]);
-  const { data: survey, errorStatus } = surveyLoad;
+  const { data: survey } = surveyLoad;
   const { data: event } = eventLoad;
   const loads = [surveyLoad, eventLoad];
   const initialLoading = loads.some((l) => l.initialLoading);
-  // A 404 survey means none is open, so only the event load and other survey errors are failures.
-  const failed = loads.find((l) => l.error && !(l === surveyLoad && errorStatus === 404));
+  // A 404 from either load means no open survey, so it shows the empty state.
+  const failed = loads.find((l) => l.error && l.errorStatus !== 404);
 
   const reload = () => {
     for (const l of loads) {

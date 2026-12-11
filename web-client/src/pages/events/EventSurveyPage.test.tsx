@@ -23,6 +23,14 @@ describe('event survey page', () => {
     expect(await screen.findByText('No active survey')).toBeInTheDocument();
   });
 
+  it('shows the empty state when the event is not public (404)', async () => {
+    const notFound = () => ({ status: 404, body: { status: 404, detail: 'Event not found.' } });
+    mockApi({ [`GET /api/events/${event.id}`]: notFound, [apiPath]: notFound });
+    renderApp(path);
+
+    expect(await screen.findByText('No active survey')).toBeInTheDocument();
+  });
+
   it('shows an error with Retry, not the empty state, when the server fails', async () => {
     mockApi({ ...eventRoute, [apiPath]: () => ({ status: 500, body: { status: 500, detail: 'Database is down.' } }) });
     renderApp(path);
