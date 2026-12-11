@@ -16,7 +16,6 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
@@ -41,7 +40,7 @@ class TicketIntegrationTests extends RegistrationIntegrationTest {
         UUID ownerId = UUID.randomUUID();
         inventoryRepository.saveAndFlush(inventory(eventId, UUID.randomUUID(), 3, 0, EventStatus.PUBLISHED));
         UUID registrationId = registerAndReadId(eventId, ownerId, "ticket-owner@example.com", "ticket-owner");
-        assertThat(mvc.perform(delete("/api/registrations/{registrationId}", registrationId)
+        assertThat(mvc.perform(post("/api/registrations/{registrationId}/cancel", registrationId)
                         .headers(attendeeHeaders(ownerId, "ticket-owner@example.com"))))
                 .hasStatusOk();
 
@@ -98,7 +97,7 @@ class TicketIntegrationTests extends RegistrationIntegrationTest {
                 .actual().getResponse().getContentAsString();
         String cancelledTicketCode = objectMapper.readTree(cancelledTicketResponse).get("ticketCode").asText();
 
-        assertThat(mvc.perform(delete("/api/registrations/{registrationId}", cancelledRegistrationId)
+        assertThat(mvc.perform(post("/api/registrations/{registrationId}/cancel", cancelledRegistrationId)
                         .headers(attendeeHeaders(cancelledAttendeeId, "cancelled-ticket@example.com"))))
                 .hasStatusOk()
                 .bodyJson()

@@ -10,7 +10,6 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
@@ -40,7 +39,7 @@ class AnalyticsIntegrationTests extends RegistrationIntegrationTest {
                                 objectMapper.readTree(ticketResponse).get("ticketCode").asText())))))
                 .hasStatusOk();
 
-        assertThat(mvc.perform(delete("/api/registrations/{registrationId}", secondRegistrationId)
+        assertThat(mvc.perform(post("/api/registrations/{registrationId}/cancel", secondRegistrationId)
                         .headers(attendeeHeaders(secondAttendeeId, "analytics-two@example.com"))))
                 .hasStatusOk();
 

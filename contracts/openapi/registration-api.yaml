@@ -48,8 +48,8 @@ paths:
           $ref: "common.yaml#/components/responses/ServiceUnavailable"
         default:
           $ref: "common.yaml#/components/responses/Problem"
-  /api/registrations/{registrationId}:
-    delete:
+  /api/registrations/{registrationId}/cancel:
+    post:
       operationId: cancelRegistration
       parameters:
         - $ref: "#/components/parameters/RegistrationId"

@@ -6,7 +6,6 @@ import jakarta.validation.Valid;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -49,7 +48,7 @@ class RegistrationController {
         return registrationService.register(eventId, user.requireAttendeeId(), user.email(), user.name(), request);
     }
 
-    @DeleteMapping("/registrations/{registrationId}")
+    @PostMapping("/registrations/{registrationId}/cancel")
     public RegistrationResponseDTO cancel(@PathVariable UUID registrationId, CurrentUser user) {
         return registrationService.cancel(registrationId, user.requireAttendeeId());
     }

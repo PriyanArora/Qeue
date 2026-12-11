@@ -235,7 +235,7 @@ export const registrationsApi = {
     request<Registration>(path`/api/events/${eventId}/registrations`, { method: 'POST', body }),
 
   cancel: (registrationId: string) =>
-    request<Registration>(path`/api/registrations/${registrationId}`, { method: 'DELETE' }),
+    request<Registration>(path`/api/registrations/${registrationId}/cancel`, { method: 'POST' }),
 
   mine: (signal?: AbortSignal) =>
     request<Registration[]>('/api/me/registrations', { signal }),

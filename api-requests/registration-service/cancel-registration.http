@@ -1,5 +1,5 @@
 ### Cancel the registration from create-registration.http
-DELETE {{baseUrl}}/api/registrations/{{registrationId}}
+POST {{baseUrl}}/api/registrations/{{registrationId}}/cancel
 Authorization: Bearer {{attendeeToken}}
 
 > {%

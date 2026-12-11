@@ -1688,7 +1688,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/registrations/{registrationId}": {
+    "/api/registrations/{registrationId}/cancel": {
         parameters: {
             query?: never;
             header?: never;
@@ -1697,8 +1697,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post?: never;
-        delete: operations["cancelRegistration"];
+        post: operations["cancelRegistration"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
