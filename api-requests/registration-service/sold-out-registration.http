@@ -1,11 +1,12 @@
-@baseUrl = http://localhost:8080
-@attendeeToken = paste-attendee-access-token-from-login-response
-@soldOutEventId = 11111111-1111-1111-1111-111111111005
-
-POST {{baseUrl}}/api/events/{{soldOutEventId}}/registrations
+### Register for the sold-out seed event
+POST {{baseUrl}}/api/events/11111111-1111-1111-1111-111111111005/registrations
 Authorization: Bearer {{attendeeToken}}
 Content-Type: application/json
 
 {
   "idempotencyKey": "manual-sold-out-001"
 }
+
+> {%
+    client.test("sold out", () => client.assert(response.status === 409, response.status));
+%}

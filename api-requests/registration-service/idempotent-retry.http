@@ -1,21 +1,15 @@
-@baseUrl = http://localhost:8080
-@attendeeToken = paste-attendee-access-token-from-login-response
-@eventId = 11111111-1111-1111-1111-111111111001
-
-POST {{baseUrl}}/api/events/{{eventId}}/registrations
+### Retry the create-registration request with the same key
+POST {{baseUrl}}/api/events/11111111-1111-1111-1111-111111111001/registrations
 Authorization: Bearer {{attendeeToken}}
 Content-Type: application/json
 
 {
-  "idempotencyKey": "manual-idempotent-001"
+  "idempotencyKey": "manual-registration-001"
 }
 
-###
-
-POST {{baseUrl}}/api/events/{{eventId}}/registrations
-Authorization: Bearer {{attendeeToken}}
-Content-Type: application/json
-
-{
-  "idempotencyKey": "manual-idempotent-001"
-}
+> {%
+    client.test("retry replays the original", () => {
+        client.assert(response.status === 201, response.status);
+        client.assert(response.body.registrationId === client.global.get("registrationId"), "different registration");
+    });
+%}

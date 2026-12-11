@@ -1,19 +1,13 @@
-@baseUrl = http://localhost:8080
-@attendeeToken = paste-attendee-access-token-from-login-response
-@eventId = 11111111-1111-1111-1111-111111111001
-@questionId = paste-active-question-id-of-the-event
-
-POST {{baseUrl}}/api/events/{{eventId}}/registrations
+### Register for a seed event
+POST {{baseUrl}}/api/events/11111111-1111-1111-1111-111111111001/registrations
 Authorization: Bearer {{attendeeToken}}
 Content-Type: application/json
 
 {
-  "idempotencyKey": "manual-registration-001",
-  "registrationTypeId": null,
-  "answers": [
-    {
-      "questionId": "{{questionId}}",
-      "answerText": "No accessibility needs."
-    }
-  ]
+  "idempotencyKey": "manual-registration-001"
 }
+
+> {%
+    client.test("registration created", () => client.assert(response.status === 201, response.status));
+    client.global.set("registrationId", response.body.registrationId);
+%}

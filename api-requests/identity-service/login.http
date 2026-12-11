@@ -1,5 +1,3 @@
-@baseUrl = http://localhost:8080
-
 ### Login local organizer
 POST {{baseUrl}}/api/auth/login
 Content-Type: application/json
@@ -8,3 +6,22 @@ Content-Type: application/json
   "email": "organizer@qeue.local",
   "password": "LocalDevPassword1!"
 }
+
+> {%
+    client.test("organizer logs in", () => client.assert(response.status === 200, response.status));
+    client.global.set("organizerToken", response.body.accessToken);
+%}
+
+### Login local attendee
+POST {{baseUrl}}/api/auth/login
+Content-Type: application/json
+
+{
+  "email": "attendee@qeue.local",
+  "password": "LocalDevPassword1!"
+}
+
+> {%
+    client.test("attendee logs in", () => client.assert(response.status === 200, response.status));
+    client.global.set("attendeeToken", response.body.accessToken);
+%}
