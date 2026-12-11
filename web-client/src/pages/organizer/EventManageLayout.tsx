@@ -85,6 +85,7 @@ export function EventManageLayout() {
       toast.error(errorMessage(err, 'Could not publish.'));
     }
   };
+
   const cancelEvent = async () => {
     try {
       await organizerApi.cancel(eventId);

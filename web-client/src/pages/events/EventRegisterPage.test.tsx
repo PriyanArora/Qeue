@@ -28,10 +28,12 @@ const dietQuestion: RegistrationQuestion = {
 describe('event registration', () => {
   it('blocks submit until the required question is answered, then confirms', async () => {
     const sent: unknown[] = [];
+
     const register = (body: unknown) => {
       sent.push(body);
       return { status: 201, body: { registrationId: 'r1', status: 'CONFIRMED' } };
     };
+
     mockApi({
       [`GET /api/events/${event.id}`]: () => ({ body: event }),
       [`GET /api/events/${event.id}/registration-types`]: () => ({ body: [generalType] }),

@@ -6,6 +6,7 @@ import { ConfirmDialog } from '@/components/ConfirmDialog';
 describe('ConfirmDialog', () => {
   it('stays open and busy until the confirm request settles, then closes', async () => {
     let finish = () => {};
+
     const onConfirm = () => new Promise<void>((resolve) => (finish = resolve));
     const onClose = vi.fn();
     render(

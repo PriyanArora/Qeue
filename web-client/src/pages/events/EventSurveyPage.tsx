@@ -27,6 +27,7 @@ export function EventSurveyPage() {
   const initialLoading = loads.some((l) => l.initialLoading);
   // A 404 survey means none is open, so only the event load and other survey errors are failures.
   const failed = loads.find((l) => l.error && !(l === surveyLoad && errorStatus === 404));
+
   const reload = () => {
     for (const l of loads) {
       if (l.error) {
@@ -34,6 +35,7 @@ export function EventSurveyPage() {
       }
     }
   };
+
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);

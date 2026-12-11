@@ -42,6 +42,7 @@ export function EventRegisterPage() {
   const loads = [eventLoad, typesLoad, questionsLoad];
   const initialLoading = loads.some((l) => l.initialLoading);
   const error = loads.find((l) => l.error)?.error ?? null;
+
   const reload = () => {
     for (const l of loads) {
       if (l.error) {
