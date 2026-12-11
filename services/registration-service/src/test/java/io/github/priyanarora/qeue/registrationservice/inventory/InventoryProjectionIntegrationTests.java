@@ -161,6 +161,7 @@ class InventoryProjectionIntegrationTests extends RegistrationIntegrationTest {
     void eventCancelledMessageMarksInventoryCancelled() throws Exception {
         UUID eventId = UUID.randomUUID();
         inventoryRepository.saveAndFlush(inventory(eventId, UUID.randomUUID(), 10, 0, EventStatus.PUBLISHED));
+        Instant startsAt = inventoryRepository.findById(eventId).orElseThrow().getStartsAt();
         registerAndReadId(eventId, UUID.randomUUID(), "seat-one@example.com", "seat-one");
         registerAndReadId(eventId, UUID.randomUUID(), "seat-two@example.com", "seat-two");
         registerAndReadId(eventId, UUID.randomUUID(), "seat-three@example.com", "seat-three");
@@ -170,6 +171,11 @@ class InventoryProjectionIntegrationTests extends RegistrationIntegrationTest {
         EventInventory inventory = inventoryRepository.findById(eventId).orElseThrow();
         assertThat(inventory.getConfirmedCount()).isEqualTo(0);
         assertThat(inventory.getEventStatus()).isEqualTo(EventStatus.CANCELLED);
+        // The slim EventCancelled leaves the snapshot from EventPublished as it was
+        assertThat(inventory)
+                .extracting(EventInventory::getTitle, EventInventory::getVenueName, EventInventory::getTimezone,
+                        EventInventory::getStartsAt, EventInventory::getCapacity)
+                .containsExactly("Inventory " + eventId, "Test Hall", "UTC", startsAt, 10);
     }
 
     @Test
