@@ -42,8 +42,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const controller = new AbortController();
 
     if (!getToken()) {
-return;
-}
+      return;
+    }
 
     authApi
       .me(controller.signal)
@@ -51,15 +51,15 @@ return;
       .catch((err: unknown) => {
         // Ignore aborts (StrictMode double-mount / unmount). A 401 already cleared the token in api.ts.
         if (controller.signal.aborted || (err as Error)?.name === 'AbortError') {
-return;
-}
+          return;
+        }
 
         setUser(null);
       })
       .finally(() => {
         if (!controller.signal.aborted) {
-setLoading(false);
-}
+          setLoading(false);
+        }
       });
     return () => controller.abort();
   }, []);
@@ -116,8 +116,8 @@ export function useAuth(): AuthState {
   const ctx = useContext(AuthContext);
 
   if (!ctx) {
-throw new Error('useAuth must be used within AuthProvider');
-}
+    throw new Error('useAuth must be used within AuthProvider');
+  }
 
   return ctx;
 }

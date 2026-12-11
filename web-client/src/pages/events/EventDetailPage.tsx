@@ -30,8 +30,8 @@ export function EventDetailPage() {
   const { data: types } = useApi((s) => eventsApi.types(eventId, s), [eventId]);
 
   if (initialLoading) {
-return <PageLoading label="Loading event…" />;
-}
+    return <PageLoading label="Loading event…" />;
+  }
 
   if (error || !event) {
     return (
@@ -58,10 +58,10 @@ return <PageLoading label="Loading event…" />;
 
   const onRegister = () => {
     if (isAuthenticated) {
-navigate(registerPath);
-} else {
-navigate('/login', { state: { from: registerPath } });
-}
+      void navigate(registerPath);
+    } else {
+      void navigate('/login', { state: { from: registerPath } });
+    }
   };
 
   return (

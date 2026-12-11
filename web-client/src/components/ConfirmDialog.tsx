@@ -34,8 +34,8 @@ export function ConfirmDialog({
   const [shownMessage, setShownMessage] = useState(message);
 
   if (open && message !== shownMessage) {
-setShownMessage(message);
-}
+    setShownMessage(message);
+  }
 
   const confirm = async () => {
     setBusy(true);
@@ -49,7 +49,11 @@ setShownMessage(message);
   };
 
   return (
-    <AlertDialog open={open} onOpenChange={(next) => !next && !busy && onClose()}>
+    <AlertDialog open={open} onOpenChange={(next) => {
+      if (!next && !busy) {
+        onClose();
+      }
+    }}>
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>{title}</AlertDialogTitle>
@@ -57,7 +61,7 @@ setShownMessage(message);
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
-          <AlertDialogAction variant={destructive ? 'destructive' : 'default'} disabled={busy} onClick={confirm}>
+          <AlertDialogAction variant={destructive ? 'destructive' : 'default'} disabled={busy} onClick={() => void confirm()}>
             {busy ? <Spinner aria-hidden /> : null}
             {confirmLabel}
           </AlertDialogAction>

@@ -9,8 +9,8 @@ export function RequireAuth({ role }: { role?: Role }) {
   const location = useLocation();
 
   if (loading) {
-return <PageLoading label="Checking your session…" />;
-}
+    return <PageLoading label="Checking your session…" />;
+  }
 
   if (!isAuthenticated) {
     return <Navigate to="/login" state={{ from: location.pathname + location.search }} replace />;

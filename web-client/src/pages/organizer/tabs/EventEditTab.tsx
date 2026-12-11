@@ -21,8 +21,8 @@ export function EventEditTab() {
         toast.error(err.message);
 
         if (err.fields) {
-setServerErrors(err.fields);
-}
+          setServerErrors(err.fields);
+        }
       } else {
         toast.error('Could not save changes.');
       }

@@ -51,30 +51,30 @@ export function EventManageLayout() {
   const loaded = event !== null;
   useEffect(() => {
     if (error && loaded) {
-toast.error(error);
-}
+      toast.error(error);
+    }
   }, [error, loaded]);
 
   if (initialLoading) {
-return <PageLoading label="Loading event…" />;
-}
+    return <PageLoading label="Loading event…" />;
+  }
 
   if (!event) {
-return (
-      <Container>
-        <Alert variant="destructive">
-          <AlertCircle />
-          <AlertTitle>Could not load this event</AlertTitle>
-          <AlertDescription>{error ?? 'Event not found.'}</AlertDescription>
-          <AlertAction>
-            <Button variant="outline" size="xs" onClick={reload}>
-              Retry
-            </Button>
-          </AlertAction>
-        </Alert>
-      </Container>
-    );
-}
+    return (
+          <Container>
+            <Alert variant="destructive">
+              <AlertCircle />
+              <AlertTitle>Could not load this event</AlertTitle>
+              <AlertDescription>{error ?? 'Event not found.'}</AlertDescription>
+              <AlertAction>
+                <Button variant="outline" size="xs" onClick={reload}>
+                  Retry
+                </Button>
+              </AlertAction>
+            </Alert>
+          </Container>
+        );
+  }
 
   const publish = async () => {
     try {

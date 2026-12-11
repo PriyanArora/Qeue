@@ -41,7 +41,7 @@ export function LoginPage() {
 
     try {
       const user = await login(email, password);
-      navigate(destinationAfterLogin(user.role, from), { replace: true });
+      void navigate(destinationAfterLogin(user.role, from), { replace: true });
     } catch (err) {
       setError(errorMessage(err, 'Could not sign in.'));
     } finally {
@@ -62,7 +62,7 @@ export function LoginPage() {
       }
     >
       <title>Sign in | qeue</title>
-      <form onSubmit={submit}>
+      <form onSubmit={(e) => void submit(e)}>
         <FieldGroup>
           {error ? (
             <Alert variant="destructive">

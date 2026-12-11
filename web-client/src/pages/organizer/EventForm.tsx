@@ -66,56 +66,56 @@ export function EventForm({
     const e: Record<string, string> = {};
 
     if (!form.title.trim()) {
-e.title = 'Title is required.';
-}
+      e.title = 'Title is required.';
+    }
 
     if (!form.description.trim()) {
-e.description = 'Description is required.';
-}
+      e.description = 'Description is required.';
+    }
 
     if (!form.category.trim()) {
-e.category = 'Category is required.';
-}
+      e.category = 'Category is required.';
+    }
 
     if (!form.venueName.trim()) {
-e.venueName = 'Venue name is required.';
-}
+      e.venueName = 'Venue name is required.';
+    }
 
     if (!form.venueCity.trim()) {
-e.venueCity = 'City is required.';
-}
+      e.venueCity = 'City is required.';
+    }
 
     if (!form.venueAddress.trim()) {
-e.venueAddress = 'Address is required.';
-}
+      e.venueAddress = 'Address is required.';
+    }
 
     if (!form.timezone) {
-e.timezone = 'Timezone is required.';
-}
+      e.timezone = 'Timezone is required.';
+    }
 
     if (!form.startsAt) {
-e.startsAt = 'Start time is required.';
-}
+      e.startsAt = 'Start time is required.';
+    }
 
     if (!form.endsAt) {
-e.endsAt = 'End time is required.';
-}
+      e.endsAt = 'End time is required.';
+    }
 
     if (form.startsAt && form.endsAt && new Date(form.endsAt) <= new Date(form.startsAt)) {
-e.endsAt = 'End must be after start.';
-}
+      e.endsAt = 'End must be after start.';
+    }
 
     const capacity = Number(form.capacity);
 
     if (!Number.isInteger(capacity) || capacity < 1) {
-e.capacity = 'Capacity must be at least 1.';
-}
+      e.capacity = 'Capacity must be at least 1.';
+    }
 
     setErrors(e);
 
     if (Object.keys(e).length > 0) {
-return null;
-}
+      return null;
+    }
 
     return {
       title: form.title.trim(),
@@ -138,8 +138,8 @@ return null;
     const body = validate();
 
     if (!body) {
-return;
-}
+      return;
+    }
 
     setBusy(true);
 
@@ -172,7 +172,7 @@ return;
   );
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-6">
+    <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-6">
       <Card>
         <CardHeader>
           <CardTitle>Basics</CardTitle>

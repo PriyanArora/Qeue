@@ -123,7 +123,7 @@ export function AttendeesTab() {
             Everyone registered for this event. Filter, search, and export the list.
           </p>
         </div>
-        <Button size="sm" variant="outline" onClick={exportCsv} disabled={exporting}>
+        <Button size="sm" variant="outline" onClick={() => void exportCsv()} disabled={exporting}>
           {exporting ? <Spinner aria-hidden /> : <Download />}
           Export CSV
         </Button>
@@ -163,10 +163,10 @@ export function AttendeesTab() {
             </SelectContent>
           </Select>
           <Select items={SORTS} value={sort} onValueChange={(v) => {
- if (v) {
-setSort(v);
-} 
-}}>
+            if (v) {
+              setSort(v);
+            }
+          }}>
             <SelectTrigger aria-label="Sort">
               <SelectValue />
             </SelectTrigger>
@@ -235,10 +235,10 @@ setSort(v);
       {rows.length > 0 ? <p className="text-xs text-muted-foreground">{rows.length} registration(s)</p> : null}
 
       <Sheet open={detail !== null} onOpenChange={(open) => {
- if (!open) {
-setDetail(null);
-} 
-}}>
+        if (!open) {
+          setDetail(null);
+        }
+      }}>
         <SheetContent>
           {detail ? <RegistrationDetail registration={detail} questionText={questionText} /> : null}
         </SheetContent>

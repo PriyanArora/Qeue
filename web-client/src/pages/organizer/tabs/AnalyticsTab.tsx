@@ -13,8 +13,8 @@ export function AnalyticsTab() {
   const { data, initialLoading, error, reload } = useApi((s) => organizerApi.analytics(event.id, s), [event.id]);
 
   if (initialLoading) {
-return <PageLoading />;
-}
+    return <PageLoading />;
+  }
 
   if (error || !data) {
     return (

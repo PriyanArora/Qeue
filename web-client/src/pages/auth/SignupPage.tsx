@@ -42,15 +42,15 @@ export function SignupPage() {
 
     try {
       const user = await register({ email, password, displayName, role });
-      navigate(user.role === 'ORGANIZER' ? '/organizer' : '/events', { replace: true });
+      void navigate(user.role === 'ORGANIZER' ? '/organizer' : '/events', { replace: true });
     } catch (err) {
       if (err instanceof ApiError) {
         setError(err.message);
 
         // The UTF-8 byte-limit error arrives under its own key; show it on the password field.
         if (err.fields) {
-setFields({ password: err.fields.passwordWithinBcryptLimit, ...err.fields });
-}
+          setFields({ password: err.fields.passwordWithinBcryptLimit, ...err.fields });
+        }
       } else {
         setError('Could not create your account.');
       }
@@ -72,7 +72,7 @@ setFields({ password: err.fields.passwordWithinBcryptLimit, ...err.fields });
       }
     >
       <title>Sign up | qeue</title>
-      <form onSubmit={submit}>
+      <form onSubmit={(e) => void submit(e)}>
         <FieldGroup>
           {error ? (
             <Alert variant="destructive">

@@ -33,8 +33,8 @@ export function SpeakersSection({
 
   const remove = async () => {
     if (!removing) {
-return;
-}
+      return;
+    }
 
     try {
       await organizerApi.deleteSpeaker(eventId, removing.id);
@@ -152,8 +152,8 @@ function SpeakerDialog({
 
   const save = async () => {
     if (!form.name.trim()) {
-return toast.error('Name is required.');
-}
+      return toast.error('Name is required.');
+    }
 
     if (await run()) {
       onSaved();
@@ -162,7 +162,11 @@ return toast.error('Name is required.');
   };
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    <Dialog open onOpenChange={(open) => {
+      if (!open) {
+        onClose();
+      }
+    }}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{existing ? 'Edit speaker' : 'New speaker'}</DialogTitle>
@@ -223,7 +227,7 @@ return toast.error('Name is required.');
           <Button variant="ghost" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button onClick={save} disabled={busy}>
+          <Button onClick={() => void save()} disabled={busy}>
             {busy ? <Spinner aria-hidden /> : null}
             {existing ? 'Save' : 'Add speaker'}
           </Button>

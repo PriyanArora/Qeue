@@ -32,8 +32,8 @@ export function TypesSection() {
 
   const remove = async () => {
     if (!removing) {
-return;
-}
+      return;
+    }
 
     try {
       // There is no delete: an inactive type is hidden from new registrations.
@@ -162,16 +162,16 @@ function TypeDialog({
 
   const save = async () => {
     if (!form.name.trim()) {
-return toast.error('Name is required.');
-}
+      return toast.error('Name is required.');
+    }
 
     if (parseWholeNumber(form.capacity, 1) === null) {
-return toast.error('Capacity must be a whole number, 1 or more.');
-}
+      return toast.error('Capacity must be a whole number, 1 or more.');
+    }
 
     if (parseWholeNumber(form.sortOrder, 0) === null) {
-return toast.error('Sort order must be a whole number, 0 or more.');
-}
+      return toast.error('Sort order must be a whole number, 0 or more.');
+    }
 
     if (await run()) {
       onSaved();
@@ -180,7 +180,11 @@ return toast.error('Sort order must be a whole number, 0 or more.');
   };
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    <Dialog open onOpenChange={(open) => {
+      if (!open) {
+        onClose();
+      }
+    }}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{existing ? 'Edit registration type' : 'New registration type'}</DialogTitle>
@@ -238,7 +242,7 @@ return toast.error('Sort order must be a whole number, 0 or more.');
           <Button variant="ghost" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button onClick={save} disabled={busy}>
+          <Button onClick={() => void save()} disabled={busy}>
             {busy ? <Spinner aria-hidden /> : null}
             {existing ? 'Save' : 'Add type'}
           </Button>

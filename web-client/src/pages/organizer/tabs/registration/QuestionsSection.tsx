@@ -33,8 +33,8 @@ export function QuestionsSection() {
 
   const remove = async () => {
     if (!removing) {
-return;
-}
+      return;
+    }
 
     try {
       const { questionText, questionType, required, sortOrder } = removing;
@@ -155,12 +155,12 @@ function QuestionDialog({
 
   const save = async () => {
     if (!form.questionText.trim()) {
-return toast.error('Question text is required.');
-}
+      return toast.error('Question text is required.');
+    }
 
     if (parseWholeNumber(form.sortOrder, 0) === null) {
-return toast.error('Sort order must be a whole number, 0 or more.');
-}
+      return toast.error('Sort order must be a whole number, 0 or more.');
+    }
 
     if (await run()) {
       onSaved();
@@ -169,7 +169,11 @@ return toast.error('Sort order must be a whole number, 0 or more.');
   };
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    <Dialog open onOpenChange={(open) => {
+      if (!open) {
+        onClose();
+      }
+    }}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{existing ? 'Edit question' : 'New question'}</DialogTitle>
@@ -226,7 +230,7 @@ return toast.error('Sort order must be a whole number, 0 or more.');
           <Button variant="ghost" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button onClick={save} disabled={busy}>
+          <Button onClick={() => void save()} disabled={busy}>
             {busy ? <Spinner aria-hidden /> : null}
             {existing ? 'Save' : 'Add question'}
           </Button>

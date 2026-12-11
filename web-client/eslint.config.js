@@ -25,6 +25,8 @@ export default tseslint.config(
     },
     rules: {
       curly: ['error', 'all'],
+      // RequireAuth takes a user role prop, not an ARIA role.
+      'jsx-a11y-x/aria-role': ['error', { ignoreNonDOM: true }],
       '@stylistic/brace-style': ['error', '1tbs', { allowSingleLine: false }],
       '@stylistic/padded-blocks': ['error', 'never'],
       '@stylistic/padding-line-between-statements': [

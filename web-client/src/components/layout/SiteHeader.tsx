@@ -40,7 +40,7 @@ export function SiteHeader() {
   const handleLogout = () => {
     logout();
     setMobileOpen(false);
-    navigate('/');
+    void navigate('/');
   };
 
   return (

@@ -10,8 +10,8 @@ export function formatDateTime(iso: string, timezone?: string): string {
   const d = new Date(iso);
 
   if (Number.isNaN(d.getTime())) {
-return iso;
-}
+    return iso;
+  }
 
   return new Intl.DateTimeFormat('en-US', {
     weekday: 'short',
@@ -29,8 +29,8 @@ export function formatDate(iso: string, timezone?: string): string {
   const d = new Date(iso);
 
   if (Number.isNaN(d.getTime())) {
-return iso;
-}
+    return iso;
+  }
 
   return new Intl.DateTimeFormat('en-US', {
     weekday: 'short',
@@ -45,8 +45,8 @@ export function formatTime(iso: string, timezone?: string): string {
   const d = new Date(iso);
 
   if (Number.isNaN(d.getTime())) {
-return iso;
-}
+    return iso;
+  }
 
   return new Intl.DateTimeFormat('en-US', {
     hour: 'numeric',
@@ -58,8 +58,8 @@ return iso;
 /** ISO instant -> datetime-local input value, as wall-clock time in the event's timezone. */
 export function toZonedInputValue(iso: string | undefined, timezone: string): string {
   if (!iso || Number.isNaN(new Date(iso).getTime())) {
-return '';
-}
+    return '';
+  }
 
   return formatInTimeZone(iso, timezone, "yyyy-MM-dd'T'HH:mm");
 }
@@ -67,8 +67,8 @@ return '';
 /** datetime-local input value (wall-clock time in the event's timezone) -> ISO instant. */
 export function fromZonedInputValue(value: string, timezone: string): string {
   if (!value) {
-return '';
-}
+    return '';
+  }
 
   const d = fromZonedTime(value, timezone);
   return Number.isNaN(d.getTime()) ? '' : d.toISOString();

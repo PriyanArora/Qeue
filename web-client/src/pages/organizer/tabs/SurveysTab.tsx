@@ -134,12 +134,12 @@ function CreateSurveyDialog({
 
   const save = async () => {
     if (!title.trim()) {
-return toast.error('Survey title is required.');
-}
+      return toast.error('Survey title is required.');
+    }
 
     if (cleaned.length === 0) {
-return toast.error('Add at least one question.');
-}
+      return toast.error('Add at least one question.');
+    }
 
     if (await run()) {
       onSaved();
@@ -149,10 +149,10 @@ return toast.error('Add at least one question.');
 
   return (
     <Dialog open onOpenChange={(open) => {
- if (!open) {
-onClose();
-} 
-}}>
+      if (!open) {
+        onClose();
+      }
+    }}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>Create survey</DialogTitle>
@@ -223,7 +223,7 @@ onClose();
 
         <DialogFooter>
           <DialogClose render={<Button variant="ghost" disabled={busy} />}>Cancel</DialogClose>
-          <Button onClick={save} disabled={busy}>
+          <Button onClick={() => void save()} disabled={busy}>
             {busy ? <Spinner aria-hidden /> : null}
             Create survey
           </Button>
@@ -251,10 +251,10 @@ function SubmissionsDialog({
 
   return (
     <Dialog open onOpenChange={(open) => {
- if (!open) {
-onClose();
-} 
-}}>
+      if (!open) {
+        onClose();
+      }
+    }}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>{survey.title}</DialogTitle>

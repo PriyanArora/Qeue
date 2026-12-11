@@ -16,14 +16,14 @@ export function EventCreatePage() {
     try {
       const created = await organizerApi.createEvent(body);
       toast.success('Event created as a draft.');
-      navigate(`/organizer/events/${created.id}`);
+      void navigate(`/organizer/events/${created.id}`);
     } catch (err) {
       if (err instanceof ApiError) {
         toast.error(err.message);
 
         if (err.fields) {
-setServerErrors(err.fields);
-}
+          setServerErrors(err.fields);
+        }
       } else {
         toast.error('Could not create the event.');
       }
@@ -41,7 +41,7 @@ setServerErrors(err.fields);
       <EventForm
         submitLabel="Create event"
         onSubmit={create}
-        onCancel={() => navigate('/organizer')}
+        onCancel={() => void navigate('/organizer')}
         serverErrors={serverErrors}
       />
     </Container>

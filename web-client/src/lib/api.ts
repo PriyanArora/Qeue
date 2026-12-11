@@ -33,10 +33,10 @@ export function getToken(): string | null {
 
 export function setToken(token: string | null): void {
   if (token) {
-localStorage.setItem(TOKEN_KEY, token);
-} else {
-localStorage.removeItem(TOKEN_KEY);
-}
+    localStorage.setItem(TOKEN_KEY, token);
+  } else {
+    localStorage.removeItem(TOKEN_KEY);
+  }
 }
 
 /** Error thrown for non-2xx responses, carrying the ProblemDetail `detail` and `fields`. */
@@ -71,14 +71,14 @@ async function request<T>(url: string, options: RequestOptions = {}): Promise<T>
   const headers: Record<string, string> = {};
 
   if (body !== undefined) {
-headers['Content-Type'] = 'application/json';
-}
+    headers['Content-Type'] = 'application/json';
+  }
 
   const token = getToken();
 
   if (auth && token) {
-headers['Authorization'] = `Bearer ${token}`;
-}
+    headers['Authorization'] = `Bearer ${token}`;
+  }
 
   let response: Response;
 
@@ -91,19 +91,19 @@ headers['Authorization'] = `Bearer ${token}`;
     });
   } catch (err) {
     if ((err as Error).name === 'AbortError') {
-throw err;
-}
+      throw err;
+    }
 
     throw new ApiError(0, 'Network error. Is the gateway running?');
   }
 
   if (response.status === 204) {
-return undefined as T;
-}
+    return undefined as T;
+  }
 
   if (responseType === 'blob' && response.ok) {
-return (await response.blob()) as T;
-}
+    return (await response.blob()) as T;
+  }
 
   const text = await response.text();
   const data = text ? parseJsonResponse(text, response) : null;
@@ -175,8 +175,8 @@ function qs(params: Record<string, string | undefined>): string {
   const entries = Object.entries(params).filter(([, v]) => v != null && v !== '');
 
   if (entries.length === 0) {
-return '';
-}
+    return '';
+  }
 
   return '?' + new URLSearchParams(entries as [string, string][]).toString();
 }

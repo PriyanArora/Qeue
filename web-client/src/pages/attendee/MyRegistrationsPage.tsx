@@ -51,8 +51,8 @@ export function MyRegistrationsPage() {
 
   const doCancel = async () => {
     if (!cancelFor) {
-return;
-}
+      return;
+    }
 
     const target = cancelFor;
 
@@ -146,8 +146,8 @@ function RegSection({
   past?: boolean;
 }) {
   if (regs.length === 0) {
-return null;
-}
+    return null;
+  }
 
   return (
     <section>

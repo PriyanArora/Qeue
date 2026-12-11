@@ -43,7 +43,13 @@ export function EventRegisterPage() {
   const loads = [eventLoad, typesLoad, questionsLoad];
   const initialLoading = loads.some((l) => l.initialLoading);
   const error = loads.find((l) => l.error)?.error ?? null;
-  const reload = () => loads.forEach((l) => l.error && l.reload());
+  const reload = () => {
+    for (const l of loads) {
+      if (l.error) {
+        l.reload();
+      }
+    }
+  };
 
   const activeTypes = useMemo(
     () => (types ?? []).filter((t) => t.active).sort((a, b) => a.sortOrder - b.sortOrder),
@@ -63,8 +69,8 @@ export function EventRegisterPage() {
   const [registrationKey] = useState(idempotencyKey);
 
   if (initialLoading) {
-return <PageLoading label="Loading registration…" />;
-}
+    return <PageLoading label="Loading registration…" />;
+  }
 
   if (error || !event || !types || !questions) {
     return (
@@ -142,13 +148,13 @@ return <PageLoading label="Loading registration…" />;
     const errs: Record<string, string> = {};
 
     if (activeTypes.length > 0 && !typeId) {
-errs.type = 'Please choose a registration type.';
-}
+      errs.type = 'Please choose a registration type.';
+    }
 
     for (const q of activeQuestions) {
       if (q.required && !(answers[q.id] ?? '').trim()) {
-errs[q.id] = 'This question is required.';
-}
+        errs[q.id] = 'This question is required.';
+      }
     }
 
     setFieldErrors(errs);
@@ -159,8 +165,8 @@ errs[q.id] = 'This question is required.';
     e.preventDefault();
 
     if (!validate()) {
-return;
-}
+      return;
+    }
 
     setSubmitting(true);
 
@@ -181,8 +187,8 @@ return;
       toast.error(errorMessage(err, 'Could not complete registration.'));
 
       if (err instanceof ApiError && err.fields) {
-setFieldErrors(err.fields);
-}
+        setFieldErrors(err.fields);
+      }
     } finally {
       setSubmitting(false);
     }
@@ -201,7 +207,7 @@ setFieldErrors(err.fields);
         description={`${formatDate(event.startsAt, event.timezone)} · ${formatTime(event.startsAt, event.timezone)}`}
       />
 
-      <form onSubmit={submit} noValidate className="flex flex-col gap-6">
+      <form onSubmit={(e) => void submit(e)} noValidate className="flex flex-col gap-6">
         {activeTypes.length > 0 ? (
           <Card>
             <CardContent>

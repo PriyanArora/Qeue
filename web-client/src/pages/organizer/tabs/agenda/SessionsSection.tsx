@@ -43,8 +43,8 @@ export function SessionsSection({
 
   const remove = async () => {
     if (!removing) {
-return;
-}
+      return;
+    }
 
     try {
       await organizerApi.deleteSession(eventId, removing.id);
@@ -190,20 +190,20 @@ function SessionDialog({
 
   const save = async () => {
     if (!form.title.trim()) {
-return toast.error('Title is required.');
-}
+      return toast.error('Title is required.');
+    }
 
     if (!form.startsAt || !form.endsAt) {
-return toast.error('Start and end times are required.');
-}
+      return toast.error('Start and end times are required.');
+    }
 
     if (new Date(form.endsAt) <= new Date(form.startsAt)) {
-return toast.error('End must be after start.');
-}
+      return toast.error('End must be after start.');
+    }
 
     if (parseWholeNumber(form.capacity, 1) === null) {
-return toast.error('Capacity must be a whole number, 1 or more.');
-}
+      return toast.error('Capacity must be a whole number, 1 or more.');
+    }
 
     if (await run()) {
       onSaved();
@@ -212,7 +212,11 @@ return toast.error('Capacity must be a whole number, 1 or more.');
   };
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    <Dialog open onOpenChange={(open) => {
+      if (!open) {
+        onClose();
+      }
+    }}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{existing ? 'Edit session' : 'New session'}</DialogTitle>
@@ -319,7 +323,7 @@ return toast.error('Capacity must be a whole number, 1 or more.');
           <Button variant="ghost" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button onClick={save} disabled={busy}>
+          <Button onClick={() => void save()} disabled={busy}>
             {busy ? <Spinner aria-hidden /> : null}
             {existing ? 'Save' : 'Add session'}
           </Button>

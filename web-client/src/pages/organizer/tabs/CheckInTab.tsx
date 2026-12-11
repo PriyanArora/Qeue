@@ -31,12 +31,12 @@ const LOG_LIMIT = 12;
 
 function OutcomeIcon({ outcome }: { outcome: Outcome }) {
   if (outcome === 'CHECKED_IN') {
-return <CheckCircle2 />;
-}
+    return <CheckCircle2 />;
+  }
 
   if (outcome === 'ALREADY') {
-return <AlertTriangle />;
-}
+    return <AlertTriangle />;
+  }
 
   return <XCircle />;
 }
@@ -54,8 +54,8 @@ export function CheckInTab() {
     const ticketCode = code.trim();
 
     if (!ticketCode) {
-return;
-}
+      return;
+    }
 
     setBusy(true);
 
@@ -86,7 +86,7 @@ return;
           <CardDescription>Enter or scan an attendee's ticket code to check them in.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-5">
-          <form onSubmit={submit}>
+          <form onSubmit={(e) => void submit(e)}>
             <Field>
               <FieldLabel htmlFor="ticket-code">Ticket code</FieldLabel>
               <div className="flex gap-2">
@@ -96,6 +96,7 @@ return;
                   value={code}
                   onChange={(e) => setCode(e.target.value.toUpperCase())}
                   placeholder="K7QM2XWJ4RT5HN3B"
+                  // eslint-disable-next-line jsx-a11y-x/no-autofocus -- staff scan tickets straight into this field
                   autoFocus
                   autoComplete="off"
                   className="font-mono tracking-widest"

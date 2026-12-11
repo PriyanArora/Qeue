@@ -26,8 +26,8 @@ export function EventSurveyPage() {
   const [done, setDone] = useState(false);
 
   if (initialLoading) {
-return <PageLoading label="Loading survey…" />;
-}
+    return <PageLoading label="Loading survey…" />;
+  }
 
   const eventPath = `/events/${eventId}`;
 
@@ -99,7 +99,7 @@ return <PageLoading label="Loading survey…" />;
     e.preventDefault();
 
     if (!isAuthenticated) {
-      navigate('/login', { state: { from: `${eventPath}/survey` } });
+      void navigate('/login', { state: { from: `${eventPath}/survey` } });
       return;
     }
 
@@ -107,15 +107,15 @@ return <PageLoading label="Loading survey…" />;
 
     for (const q of questions) {
       if (q.required && !(answers[q.id] ?? '').trim()) {
-errs[q.id] = 'This question is required.';
-}
+        errs[q.id] = 'This question is required.';
+      }
     }
 
     setFieldErrors(errs);
 
     if (Object.keys(errs).length > 0) {
-return;
-}
+      return;
+    }
 
     setSubmitting(true);
 
@@ -124,8 +124,8 @@ return;
         const raw = (answers[q.id] ?? '').trim();
 
         if (!raw) {
-return [];
-}
+          return [];
+        }
 
         return q.questionType === 'RATING_1_TO_5'
           ? [{ questionId: q.id, ratingValue: Number(raw) }]
@@ -153,7 +153,7 @@ return [];
         title={survey.title}
         description="Help the organizer improve future events. It only takes a minute."
       />
-      <form onSubmit={submit} noValidate>
+      <form onSubmit={(e) => void submit(e)} noValidate>
         <Card>
           <CardContent className="flex flex-col gap-6">
             {questions.map((q) => (

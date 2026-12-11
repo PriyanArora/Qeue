@@ -33,7 +33,11 @@ export function TicketModal({
   onClose: () => void;
 }) {
   return (
-    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+    <Dialog open={open} onOpenChange={(next) => {
+      if (!next) {
+        onClose();
+      }
+    }}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Your ticket</DialogTitle>
@@ -54,10 +58,10 @@ function TicketBody({ registration }: { registration: Registration }) {
 
   const copy = () => {
     if (!ticket) {
-return;
-}
+      return;
+    }
 
-    navigator.clipboard?.writeText(ticket.ticketCode);
+    void navigator.clipboard?.writeText(ticket.ticketCode);
     setCopied(true);
     setTimeout(() => setCopied(false), 1800);
   };

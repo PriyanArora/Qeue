@@ -45,14 +45,14 @@ export function initials(name: string): string {
   const [first, ...rest] = name.trim().split(/\s+/).filter(Boolean);
 
   if (!first) {
-return '?';
-}
+    return '?';
+  }
 
   const last = rest.at(-1);
 
   if (!last) {
-return first.slice(0, 2).toUpperCase();
-}
+    return first.slice(0, 2).toUpperCase();
+  }
 
   return (first.charAt(0) + last.charAt(0)).toUpperCase();
 }
