@@ -73,6 +73,52 @@ paths:
           $ref: "common.yaml#/components/responses/ServiceUnavailable"
         default:
           $ref: "common.yaml#/components/responses/Problem"
+  /api/auth/verify:
+    post:
+      operationId: verifyEmail
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VerifyEmailRequest"
+      responses:
+        "204":
+          description: Email verified. The caller is not signed in.
+        "400":
+          $ref: "common.yaml#/components/responses/BadRequest"
+        "429":
+          $ref: "common.yaml#/components/responses/TooManyRequests"
+        "502":
+          $ref: "common.yaml#/components/responses/BadGateway"
+        "503":
+          $ref: "common.yaml#/components/responses/ServiceUnavailable"
+        default:
+          $ref: "common.yaml#/components/responses/Problem"
+  /api/auth/verify/resend:
+    post:
+      operationId: resendVerification
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResendVerificationRequest"
+      responses:
+        "202":
+          description: Same answer for any email. Only an unverified account gets a new link, which replaces the older one.
+        "400":
+          $ref: "common.yaml#/components/responses/BadRequest"
+        "429":
+          $ref: "common.yaml#/components/responses/TooManyRequests"
+        "502":
+          $ref: "common.yaml#/components/responses/BadGateway"
+        "503":
+          $ref: "common.yaml#/components/responses/ServiceUnavailable"
+        default:
+          $ref: "common.yaml#/components/responses/Problem"
   /api/auth/me:
     get:
       operationId: me
@@ -133,6 +179,25 @@ components:
           type: string
           minLength: 1
           maxLength: 128
+    VerifyEmailRequest:
+      type: object
+      required: [token]
+      properties:
+        token:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: The token from the verification link. A used, expired or unknown one gets 400.
+    ResendVerificationRequest:
+      type: object
+      required: [email]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 320
+          pattern: '^[\x21-\x7E]+$'
+          description: Printable ASCII; matched lower-case.
     AuthResponse:
       type: object
       required: [userId, email, displayName, role, tokenType, accessToken, expiresAt]

@@ -18,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Clock;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -27,6 +28,7 @@ class IdentityService {
     // Logged for a failed login whose email matches no account
     private static final String UNKNOWN_USER = "none";
     private static final String UNVERIFIED = "Confirm your email before signing in.";
+    private static final String INVALID_LINK = "This link is invalid or has expired.";
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
@@ -35,6 +37,7 @@ class IdentityService {
     private final AccountTokens accountTokens;
     private final IdentityOutbox outbox;
     private final TransactionTemplate transactionTemplate;
+    private final Clock clock;
     private final String dummyPasswordHash;
 
     public IdentityService(UserRepository userRepository,
@@ -43,7 +46,8 @@ class IdentityService {
                            LoginLockout loginLockout,
                            AccountTokens accountTokens,
                            IdentityOutbox outbox,
-                           TransactionTemplate transactionTemplate) {
+                           TransactionTemplate transactionTemplate,
+                           Clock clock) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.tokenIssuer = tokenIssuer;
@@ -51,6 +55,7 @@ class IdentityService {
         this.accountTokens = accountTokens;
         this.outbox = outbox;
         this.transactionTemplate = transactionTemplate;
+        this.clock = clock;
         this.dummyPasswordHash = passwordEncoder.encode("dummy-password-for-unknown-emails");
     }
 
@@ -60,6 +65,28 @@ class IdentityService {
         transactionTemplate.executeWithoutResult(status -> userRepository
                 .insertIfEmailFree(request.email(), passwordHash, request.displayName().trim(), request.role().name())
                 .ifPresent(userId -> requestVerification(userId, request.email())));
+    }
+
+    // Used, expired, unknown and malformed tokens all get the same answer
+    public void verify(VerifyRequestDTO request) {
+        boolean verified = Boolean.TRUE.equals(transactionTemplate.execute(status -> accountTokens
+                .consume(request.token(), TokenPurpose.VERIFY_EMAIL)
+                .map(userId -> {
+                    userRepository.markEmailVerified(userId, clock.instant());
+                    return true;
+                })
+                .orElse(false)));
+
+        if (!verified) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, INVALID_LINK);
+        }
+    }
+
+    // Only an unverified account gets a new link, every email gets the same answer
+    public void resendVerification(ResendVerificationRequestDTO request) {
+        transactionTemplate.executeWithoutResult(status -> userRepository.findByEmail(request.email())
+                .filter(user -> !user.isEmailVerified())
+                .ifPresent(user -> requestVerification(user.getId(), user.getEmail())));
     }
 
     public AuthResponseDTO login(LoginRequestDTO request) {

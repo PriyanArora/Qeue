@@ -92,7 +92,7 @@ class GatewayRoutingIntegrationTests {
     private static final Path CONTRACTS = Path.of("../../contracts/openapi");
     private static final List<String> CONTRACT_SERVICES = List.of("identity", "event", "registration");
     private static final Set<String> HTTP_METHODS = Set.of("get", "post", "put", "patch", "delete");
-    private static final int CONTRACT_OPERATIONS = 45;
+    private static final int CONTRACT_OPERATIONS = 47;
     private static final String PATH_PARAMETER = "\\{[^}]+}";
     private static final String PATH_ID = "22222222-2222-2222-2222-222222222002";
     private static final String ANONYMOUS = "anonymous";
@@ -103,6 +103,8 @@ class GatewayRoutingIntegrationTests {
     private static final Set<String> PUBLIC_OPERATIONS = Set.of(
             "POST /api/auth/register",
             "POST /api/auth/login",
+            "POST /api/auth/verify",
+            "POST /api/auth/verify/resend",
             "GET /api/events",
             "GET /api/events/{eventId}",
             "GET /api/events/{eventId}/registration-questions",
@@ -466,6 +468,7 @@ class GatewayRoutingIntegrationTests {
                         "GET /api/unknown",
                         "POST /api/auth/logout",
                         "GET /api/auth/register",
+                        "GET /api/auth/verify",
                         "DELETE /api/events/" + id,
                         "GET /api/events/" + id + "/unknown",
                         "GET /api/registrations/" + id,

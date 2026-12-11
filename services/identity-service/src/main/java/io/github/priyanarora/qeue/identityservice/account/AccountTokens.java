@@ -1,6 +1,7 @@
 package io.github.priyanarora.qeue.identityservice.account;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import java.nio.charset.StandardCharsets;
@@ -14,7 +15,9 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Base64;
 import java.util.HexFormat;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 
 /** Single-use account tokens, stored only as SHA-256 hashes, one live token per user and purpose. */
 @Component
@@ -26,6 +29,13 @@ public class AccountTokens {
     private static final String LOCK_USER = "SELECT id FROM identity_users WHERE id = :userId FOR UPDATE";
     private static final String DELETE_EARLIER =
             "DELETE FROM account_tokens WHERE user_id = :userId AND purpose = :purpose";
+    // One conditional statement, so a token is consumed at most once even under a race
+    private static final String CONSUME = """
+            UPDATE account_tokens SET used_at = :now
+            WHERE token_hash = :tokenHash AND purpose = :purpose AND used_at IS NULL AND expires_at > :now
+            RETURNING user_id
+            """;
+    private static final String DELETE_EXPIRED = "DELETE FROM account_tokens WHERE expires_at <= :now";
     private static final String INSERT = """
             INSERT INTO account_tokens (id, user_id, purpose, token_hash, expires_at)
             VALUES (:id, :userId, :purpose, :tokenHash, :expiresAt)
@@ -59,6 +69,21 @@ public class AccountTokens {
                 .param("expiresAt", utc(clock.instant().plus(LIFETIME)))
                 .update();
         return issued;
+    }
+
+    /** Marks the token used and returns its user, or empty when it is used, expired or unknown. */
+    public Optional<UUID> consume(String token, TokenPurpose purpose) {
+        return jdbc.sql(CONSUME)
+                .param("now", utc(clock.instant()))
+                .param("tokenHash", hash(token))
+                .param("purpose", purpose.name())
+                .query(UUID.class)
+                .optional();
+    }
+
+    @Scheduled(fixedDelay = 1, timeUnit = TimeUnit.HOURS)
+    public void deleteExpired() {
+        jdbc.sql(DELETE_EXPIRED).param("now", utc(clock.instant())).update();
     }
 
     static String hash(String token) {
