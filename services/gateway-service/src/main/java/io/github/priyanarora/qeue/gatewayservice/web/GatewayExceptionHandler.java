@@ -1,5 +1,8 @@
 package io.github.priyanarora.qeue.gatewayservice.web;
 
+import jakarta.servlet.http.HttpServletRequest;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -14,6 +17,7 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 
 @RestControllerAdvice
 class GatewayExceptionHandler extends ResponseEntityExceptionHandler {
+    private static final Logger log = LoggerFactory.getLogger(GatewayExceptionHandler.class);
     private static final String BEARER = "Bearer";
 
     // A request without credentials gets no error code in its challenge
@@ -44,5 +48,11 @@ class GatewayExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(ResourceAccessException.class)
     public ProblemDetail downstreamUnavailable() {
         return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_GATEWAY, "Downstream service unavailable");
+    }
+
+    @ExceptionHandler(Exception.class)
+    public ProblemDetail unexpected(Exception ex, HttpServletRequest request) {
+        log.error("Unexpected gateway-service error on {} {}", request.getMethod(), request.getRequestURI(), ex);
+        return ProblemDetail.forStatusAndDetail(HttpStatus.INTERNAL_SERVER_ERROR, "Unexpected server error");
     }
 }
