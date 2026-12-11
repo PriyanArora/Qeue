@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react';
 import { generatePath, Link } from 'react-router';
 import {
-  AlertCircleIcon,
   BanIcon,
   CalendarSearchIcon,
   MessageSquareTextIcon,
@@ -11,9 +10,9 @@ import type { Registration } from '@/lib/types';
 import { checkInMeta, registrationStatusMeta } from '@/lib/labels';
 import { formatDate, formatTime, hasStarted } from '@/lib/datetime';
 import { eventSeatKeys } from '@/lib/query';
-import { api, client, errorMessage, PAGED_LIST } from '@/lib/api';
-import { Container, PageHeader, PageLoading } from '@/components/layout/Page';
-import { Alert, AlertAction, AlertTitle } from '@/components/ui/alert';
+import { api, client, PAGED_LIST } from '@/lib/api';
+import { Container, PageHeader } from '@/components/layout/Page';
+import { QueryState } from '@/components/QueryState';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import {
@@ -42,7 +41,6 @@ const MINE_KEY = api.queryOptions('get', '/api/me/registrations').queryKey;
 
 export function MyRegistrationsPage() {
   const mineQuery = api.useInfiniteQuery('get', '/api/me/registrations', {}, PAGED_LIST);
-  const { isPending, error, refetch } = mineQuery;
   const data = useMemo(() => mineQuery.data?.pages.flatMap((page) => page.content), [mineQuery.data]);
   const [ticketFor, setTicketFor] = useState<Registration | null>(null);
   const [cancelFor, setCancelFor] = useState<Registration | null>(null);
@@ -69,42 +67,34 @@ export function MyRegistrationsPage() {
         }
       />
 
-      {isPending ? (
-        <PageLoading />
-      ) : error ? (
-        <Alert variant="destructive">
-          <AlertCircleIcon />
-          <AlertTitle>{errorMessage(error, 'Something went wrong.')}</AlertTitle>
-          <AlertAction>
-            <Button size="sm" variant="outline" onClick={() => void refetch()}>
-              Retry
-            </Button>
-          </AlertAction>
-        </Alert>
-      ) : (data ?? []).length === 0 ? (
-        <Empty className="border">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <TicketIcon />
-            </EmptyMedia>
-            <EmptyTitle>No registrations yet</EmptyTitle>
-            <EmptyDescription>
-              When you register for an event, your tickets will show up here.
-            </EmptyDescription>
-          </EmptyHeader>
-          <EmptyContent>
-            <Link to={PATHS.events} className={buttonVariants({ size: 'sm' })}>
-              Browse events
-            </Link>
-          </EmptyContent>
-        </Empty>
-      ) : (
+      <QueryState
+        query={mineQuery}
+        isEmpty={(data ?? []).length === 0}
+        empty={
+          <Empty className="border">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <TicketIcon />
+              </EmptyMedia>
+              <EmptyTitle>No registrations yet</EmptyTitle>
+              <EmptyDescription>
+                When you register for an event, your tickets will show up here.
+              </EmptyDescription>
+            </EmptyHeader>
+            <EmptyContent>
+              <Link to={PATHS.events} className={buttonVariants({ size: 'sm' })}>
+                Browse events
+              </Link>
+            </EmptyContent>
+          </Empty>
+        }
+      >
         <div className="flex flex-col gap-10">
           <RegSection title="Upcoming" regs={upcoming} onTicket={setTicketFor} onCancel={setCancelFor} />
           <RegSection title="Past" regs={past} onTicket={setTicketFor} onCancel={setCancelFor} past />
           <LoadMoreButton query={mineQuery} />
         </div>
-      )}
+      </QueryState>
 
       <TicketModal registration={ticketFor} open={!!ticketFor} onClose={() => setTicketFor(null)} />
 
