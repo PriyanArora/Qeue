@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Renders the k8s base and the local overlay and fails when one loses the shape it must have.
+# Renders the k8s base and both overlays and fails when one loses the shape it must have.
 # Needs kubectl, yq (mikefarah) and jq on the path.
 set -euo pipefail
 
@@ -15,6 +15,7 @@ fail() {
 
 base=$(kubectl kustomize deploy/k8s/base) || fail renderBase "kubectl kustomize failed"
 local_render=$(kubectl kustomize deploy/k8s/overlays/local) || fail renderLocal "kubectl kustomize failed"
+prod=$(kubectl kustomize deploy/k8s/overlays/prod) || fail renderProd "kubectl kustomize failed"
 
 # Fails the check unless the jq expression over the array of rendered documents prints the expected value.
 expect() {
@@ -62,6 +63,32 @@ expect "$check" "$base" \
   "$deployments"' | map(select(.metadata.name != "web-client") | .spec.template.spec.containers[0].resources.limits.cpu == null) | all' \
   true
 forbid "$check" "$base" 'initialDelaySeconds'
+
+check=prodOverlayRendersWithTlsAndEgress
+expect "$check" "$prod" \
+  '[.[] | select(.kind == "Ingress" and .spec.tls[0].hosts[0] != null
+    and .metadata.annotations["traefik.ingress.kubernetes.io/router.middlewares"] == "qeue-prod-hsts@kubernetescrd")] | length' 1
+expect "$check" "$prod" '[.[] | select(.kind == "Middleware" and .spec.headers.stsSeconds > 0)] | length' 1
+expect "$check" "$prod" \
+  '[.[] | select(.kind == "PodDisruptionBudget" and .spec.minAvailable == 1
+    and .spec.selector.matchLabels["app.kubernetes.io/name"] == "gateway-service")] | length' 1
+expect "$check" "$prod" '.[] | select(.kind == "Deployment" and .metadata.name == "gateway-service") | .spec.replicas' 2
+expect "$check" "$prod" \
+  '[.[] | select(.kind == "ConfigMap") | .data | to_entries | .[] | select(.key | test("_DB_URL$")) | .value
+    | test("sslmode=verify-full&sslrootcert=")] | length == 4 and all' true
+expect "$check" "$prod" '[.[] | select(.kind == "ConfigMap" and .data.SPRING_RABBITMQ_SSL_ENABLED == "true")] | length' 3
+expect "$check" "$prod" \
+  '.[] | select(.kind == "ConfigMap" and (.metadata.name | test("^notification-config"))) | .data
+    | .SPRING_MAIL_PORT == "587" and .SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_REQUIRED == "true"' true
+expect "$check" "$prod" \
+  '[.[] | select(.kind == "NetworkPolicy" and (.spec.policyTypes | any(. == "Egress")))
+    | .spec.podSelector.matchLabels["app.kubernetes.io/name"] + "=" + ([.spec.egress[].ports[].port] | unique | join(","))]
+    | sort | join(" ")' \
+  'event-service=53,5432,5671 identity-service=53,5432 notification-worker=53,587,5432,5671 registration-service=53,5432,5671'
+expect "$check" "$prod" '[.[] | select(.kind == "Deployment") | .metadata.name] | sort | join(" ")' \
+  'event-service gateway-service identity-service notification-worker registration-service web-client'
+forbid "$check" "$prod" 'SPRING_PROFILES_ACTIVE'
+forbid "$check" "$base$local_render$(cat web-client/*.conf)" 'Strict-Transport-Security|stsSeconds'
 
 if [[ "$status" -eq 0 ]]; then
   echo "Manifest checks pass."
