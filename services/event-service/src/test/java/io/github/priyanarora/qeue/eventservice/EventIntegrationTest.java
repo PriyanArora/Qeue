@@ -10,19 +10,25 @@ import io.github.priyanarora.qeue.eventservice.outbox.OutboxStatus;
 import io.github.priyanarora.qeue.eventservice.setup.EventSetupService;
 
 import com.atlassian.oai.validator.OpenApiInteractionValidator;
+import com.atlassian.oai.validator.mockmvc.MockMvcResponse;
+import com.atlassian.oai.validator.model.Request;
 import com.atlassian.oai.validator.report.LevelResolver;
 import com.atlassian.oai.validator.report.ValidationReport;
+import com.atlassian.oai.validator.whitelist.ValidationErrorsWhitelist;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.MockMvcBuilderCustomizer;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.test.web.servlet.ResultMatcher;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
@@ -36,25 +42,50 @@ import java.util.UUID;
 import java.util.concurrent.Callable;
 
 import static com.atlassian.oai.validator.mockmvc.OpenApiValidationMatchers.openApi;
+import static com.atlassian.oai.validator.whitelist.rule.WhitelistRules.allOf;
+import static com.atlassian.oai.validator.whitelist.rule.WhitelistRules.messageHasKey;
+import static com.atlassian.oai.validator.whitelist.rule.WhitelistRules.responseStatusIs;
 import static io.github.priyanarora.qeue.eventservice.config.EventRabbitConfig.EVENT_PUBLISHED_ROUTING_KEY;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 /** One fixture for every event integration test, so Spring builds one cached context. */
 @SpringBootTest
-@Import(TestcontainersConfiguration.class)
+@Import({TestcontainersConfiguration.class, EventIntegrationTest.ContractCheck.class})
 @AutoConfigureMockMvc
 public abstract class EventIntegrationTest {
     protected static final UUID ORGANIZER_ID = UUID.fromString("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1");
     protected static final Map<String, Object> SURVEY_QUESTION = Map.of(
             "questionText", "How was it?", "questionType", "RATING_1_TO_5", "required", true, "sortOrder", 1);
-    // Security: the gateway checks the bearer token and services trust the X-User-* headers it forwards.
-    protected static final ResultMatcher MATCHES_CONTRACT = openApi().isValid(OpenApiInteractionValidator
+    private static final String PATH_MISSING = "validation.request.path.missing";
+    private static final String METHOD_NOT_ALLOWED = "validation.request.operation.notAllowed";
+    private static final String ACTUATOR = "/actuator/";
+    // Any GET operation works here because every operation shares the same default Problem response
+    private static final String PROBLEM_OPERATION = "/api/events";
+    // Tests send bad requests on purpose, so only the request's path and method are checked
+    private static final OpenApiInteractionValidator CONTRACT = OpenApiInteractionValidator
             .createForSpecificationUrl("../../contracts/openapi/event-api.yaml")
             .withLevelResolver(LevelResolver.create()
-                    .withLevel("validation.request.security", ValidationReport.Level.IGNORE)
+                    .withLevel("validation.request", ValidationReport.Level.IGNORE)
+                    .withLevel(PATH_MISSING, ValidationReport.Level.ERROR)
+                    .withLevel(METHOD_NOT_ALLOWED, ValidationReport.Level.ERROR)
                     .build())
-            .build());
+            .withWhitelist(ValidationErrorsWhitelist.create()
+                    .withRule("A 405 has no operation, so its body is checked against default",
+                            allOf(messageHasKey(METHOD_NOT_ALLOWED), responseStatusIs(405)))
+                    .withRule("Actuator is not part of the API contract",
+                            allOf(messageHasKey(PATH_MISSING),
+                                    (message, operation, request, response) -> request.getPath().startsWith(ACTUATOR))))
+            .build();
+
+    /** Checks every MockMvc response against the contract. */
+    @TestConfiguration(proxyBeanMethods = false)
+    static class ContractCheck {
+        @Bean
+        MockMvcBuilderCustomizer matchesContract() {
+            return builder -> builder.alwaysExpect(openApi().isValid(CONTRACT));
+        }
+    }
 
     @Autowired
     protected MockMvcTester mvc;
@@ -126,7 +157,6 @@ public abstract class EventIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(eventRequest(title, capacity))))
                 .hasStatus(HttpStatus.CREATED)
-                .matches(MATCHES_CONTRACT)
                 .actual().getResponse().getContentAsString());
         return new DraftEvent(
                 UUID.fromString(created.get("id").asText()),
@@ -187,8 +217,7 @@ public abstract class EventIntegrationTest {
     protected void publish(UUID eventId) throws Exception {
         assertThat(mvc.perform(post("/api/organizer/events/{eventId}/publish", eventId)
                         .headers(organizerHeaders())))
-                .hasStatusOk()
-                .matches(MATCHES_CONTRACT);
+                .hasStatusOk();
     }
 
     protected String questionRequest(boolean required) throws Exception {
@@ -207,7 +236,6 @@ public abstract class EventIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(questionRequest(required))))
                 .hasStatus(HttpStatus.CREATED)
-                .matches(MATCHES_CONTRACT)
                 .actual().getResponse().getContentAsString();
         return objectMapper.readTree(response).get("id").asText();
     }
@@ -221,7 +249,6 @@ public abstract class EventIntegrationTest {
                                 "questions", List.of(SURVEY_QUESTION)
                         )))))
                 .hasStatus(HttpStatus.CREATED)
-                .matches(MATCHES_CONTRACT)
                 .satisfies(result -> assertThat(result).bodyJson()
                         .doesNotHavePath("$.status"))
                 .actual().getResponse().getContentAsString();
@@ -239,7 +266,6 @@ public abstract class EventIntegrationTest {
                                 "bio", "Test speaker"
                         )))))
                 .hasStatus(HttpStatus.CREATED)
-                .matches(MATCHES_CONTRACT)
                 .actual().getResponse().getContentAsString();
         return objectMapper.readTree(response).get("id").asText();
     }
@@ -250,7 +276,6 @@ public abstract class EventIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(sessionRequest("Opening Session", eventStart, speakerId))))
                 .hasStatus(HttpStatus.CREATED)
-                .matches(MATCHES_CONTRACT)
                 .actual().getResponse().getContentAsString();
         return objectMapper.readTree(response).get("id").asText();
     }
@@ -270,5 +295,12 @@ public abstract class EventIntegrationTest {
 
     protected LockRaces lockRaces() {
         return new LockRaces(transactionTemplate, jdbcTemplate);
+    }
+
+    /** Checks a response that has no operation of its own, such as a 405 or a 500, against default. */
+    protected static void assertMatchesDefaultProblem(MockHttpServletResponse response) {
+        ValidationReport report = CONTRACT.validateResponse(PROBLEM_OPERATION, Request.Method.GET,
+                MockMvcResponse.of(response));
+        assertThat(report.getMessages()).isEmpty();
     }
 }
