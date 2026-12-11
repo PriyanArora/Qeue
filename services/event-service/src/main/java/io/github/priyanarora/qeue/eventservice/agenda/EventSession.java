@@ -1,6 +1,13 @@
 package io.github.priyanarora.qeue.eventservice.agenda;
 
-import jakarta.persistence.*;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
@@ -33,7 +40,7 @@ class EventSession {
     private String roomName;
 
     @Column(nullable = false)
-    private Integer capacity;
+    private int capacity;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
@@ -103,11 +110,11 @@ class EventSession {
         this.roomName = roomName;
     }
 
-    public Integer getCapacity() {
+    public int getCapacity() {
         return capacity;
     }
 
-    public void setCapacity(Integer capacity) {
+    public void setCapacity(int capacity) {
         this.capacity = capacity;
     }
 

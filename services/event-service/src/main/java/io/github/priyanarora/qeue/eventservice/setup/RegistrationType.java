@@ -1,6 +1,11 @@
 package io.github.priyanarora.qeue.eventservice.setup;
 
-import jakarta.persistence.*;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
@@ -24,13 +29,13 @@ public class RegistrationType {
     private String description;
 
     @Column(nullable = false)
-    private Integer capacity;
+    private int capacity;
 
     @Column(nullable = false)
     private boolean active;
 
     @Column(nullable = false)
-    private Integer sortOrder;
+    private int sortOrder;
 
     @Column(nullable = false)
     @CreationTimestamp
@@ -72,11 +77,11 @@ public class RegistrationType {
         this.description = description;
     }
 
-    public Integer getCapacity() {
+    public int getCapacity() {
         return capacity;
     }
 
-    public void setCapacity(Integer capacity) {
+    public void setCapacity(int capacity) {
         this.capacity = capacity;
     }
 
@@ -88,11 +93,11 @@ public class RegistrationType {
         this.active = active;
     }
 
-    public Integer getSortOrder() {
+    public int getSortOrder() {
         return sortOrder;
     }
 
-    public void setSortOrder(Integer sortOrder) {
+    public void setSortOrder(int sortOrder) {
         this.sortOrder = sortOrder;
     }
 

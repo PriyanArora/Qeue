@@ -33,7 +33,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 class EventOutboxPublisherIntegrationTests extends EventIntegrationTest {
     /** How the mocked broker answers one send. */
@@ -55,7 +55,11 @@ class EventOutboxPublisherIntegrationTests extends EventIntegrationTest {
             void answer(InvocationOnMock send) {
                 CorrelationData correlation = send.getArgument(4);
                 correlation.setReturned(new ReturnedMessage(
-                        new Message(new byte[0], new MessageProperties()), 312, "NO_ROUTE", send.getArgument(0), send.getArgument(1)));
+                        new Message(new byte[0], new MessageProperties()),
+                        312,
+                        "NO_ROUTE",
+                        send.getArgument(0),
+                        send.getArgument(1)));
                 confirm(send, new CorrelationData.Confirm(true, null));
             }
         },
@@ -119,7 +123,9 @@ class EventOutboxPublisherIntegrationTests extends EventIntegrationTest {
         assertThat(row.getStatus()).isEqualTo(OutboxStatus.PENDING);
         assertThat(row.getPublishedAt()).isNull();
         assertThat(row.getRoutingKey()).isEqualTo(EVENT_PUBLISHED_ROUTING_KEY);
-        assertThat(rowStatus(later, "EventPublished")).as("later row must not overtake").isEqualTo(OutboxStatus.PENDING);
+        assertThat(rowStatus(later, "EventPublished"))
+                .as("later row must not overtake")
+                .isEqualTo(OutboxStatus.PENDING);
 
         outboxPublisher.publishPending();
 
@@ -132,7 +138,9 @@ class EventOutboxPublisherIntegrationTests extends EventIntegrationTest {
         brokerReplies(BrokerReply.ACK);
         outboxRepository.saveAndFlush(outboxRow("first"));
         EventOutboxMessage second = outboxRepository.saveAndFlush(outboxRow("second"));
-        jdbcTemplate.update("UPDATE event_outbox_messages SET created_at = created_at - interval '1 minute' WHERE id = ?", second.getId());
+        jdbcTemplate.update(
+                "UPDATE event_outbox_messages SET created_at = created_at - interval '1 minute' WHERE id = ?",
+                second.getId());
 
         outboxPublisher.publishPending();
 
@@ -174,10 +182,12 @@ class EventOutboxPublisherIntegrationTests extends EventIntegrationTest {
         assertThat(message.getMessageProperties().getHeaders()).containsEntry(RequestIdFilter.HEADER, "req-123");
     }
 
-    /** The next send gets {@code first}; every later send is acked. */
+    /** The next send gets {@code first} and every later send is acked. */
     private void brokerReplies(BrokerReply first) {
         doAnswer(reply(first)).doAnswer(reply(BrokerReply.ACK))
-                .when(rabbitTemplate).convertAndSend(anyString(), anyString(), any(Object.class), any(MessagePostProcessor.class), any(CorrelationData.class));
+                .when(rabbitTemplate)
+                .convertAndSend(anyString(), anyString(), any(Object.class), any(MessagePostProcessor.class),
+                        any(CorrelationData.class));
     }
 
     private static Answer<Void> reply(BrokerReply reply) {

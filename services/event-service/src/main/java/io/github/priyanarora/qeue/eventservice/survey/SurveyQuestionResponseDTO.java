@@ -10,6 +10,6 @@ record SurveyQuestionResponseDTO(
         String questionText,
         QuestionType questionType,
         boolean required,
-        Integer sortOrder
+        int sortOrder
 ) {
 }

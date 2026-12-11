@@ -8,7 +8,6 @@ import org.junit.jupiter.api.Test;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 
 class SurveyIntegrationTests extends EventIntegrationTest {
     @Test
@@ -22,6 +21,7 @@ class SurveyIntegrationTests extends EventIntegrationTest {
         EventOutboxMessage row = outboxMessage(eventId, "SurveyPublished").orElseThrow();
         assertThat(objectMapper.readTree(row.getPayloadJson()).get("eventId").asText()).isEqualTo(eventId.toString());
         assertThat(objectMapper.readTree(row.getPayloadJson()).get("surveyId").asText()).isEqualTo(surveyId);
-        assertThat(objectMapper.readTree(row.getPayloadJson()).at("/questions/0/questionType").asText()).isEqualTo("RATING_1_TO_5");
+        assertThat(objectMapper.readTree(row.getPayloadJson()).at("/questions/0/questionType").asText())
+                .isEqualTo("RATING_1_TO_5");
     }
 }

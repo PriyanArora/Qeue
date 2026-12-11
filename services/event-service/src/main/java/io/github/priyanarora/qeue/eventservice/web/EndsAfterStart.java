@@ -17,7 +17,6 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME;
 @Target(TYPE)
 @Retention(RUNTIME)
 public @interface EndsAfterStart {
-
     String message() default "End time must be after start time";
 
     Class<?>[] groups() default {};
@@ -25,7 +24,6 @@ public @interface EndsAfterStart {
     Class<? extends Payload>[] payload() default {};
 
     interface TimeRange {
-
         Instant startsAt();
 
         Instant endsAt();
@@ -33,7 +31,6 @@ public @interface EndsAfterStart {
 
     /** Leaves a missing time to @NotNull. */
     class Validator implements ConstraintValidator<EndsAfterStart, TimeRange> {
-
         private static final String REPORTED_FIELD = "endsAt";
 
         @Override

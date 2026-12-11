@@ -3,12 +3,19 @@ package io.github.priyanarora.qeue.eventservice.event;
 import io.github.priyanarora.qeue.eventservice.web.CurrentUser;
 
 import jakarta.validation.Valid;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 import java.util.UUID;
+
+import static org.springframework.http.HttpStatus.CREATED;
 
 @RestController
 @RequestMapping("/api")
@@ -41,10 +48,11 @@ class EventController {
     }
 
     @PostMapping("/organizer/events")
-    public ResponseEntity<EventDetailResponseDTO> createDraft(CurrentUser user,
-                                                              @Valid @RequestBody EventRequestDTO request) {
-        EventDetailResponseDTO response = events.createDraft(user.requireOrganizerId(), request);
-        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    @ResponseStatus(CREATED)
+    public EventDetailResponseDTO createDraft(
+            CurrentUser user,
+            @Valid @RequestBody EventRequestDTO request) {
+        return events.createDraft(user.requireOrganizerId(), request);
     }
 
     @PutMapping("/organizer/events/{eventId}")

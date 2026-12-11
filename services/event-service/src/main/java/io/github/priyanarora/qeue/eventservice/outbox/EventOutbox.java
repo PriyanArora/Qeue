@@ -4,6 +4,7 @@ import io.github.priyanarora.qeue.eventservice.event.Event;
 import io.github.priyanarora.qeue.eventservice.setup.RegistrationQuestionRepository;
 import io.github.priyanarora.qeue.eventservice.setup.RegistrationTypeRepository;
 import io.github.priyanarora.qeue.eventservice.survey.Survey;
+import io.github.priyanarora.qeue.eventservice.survey.SurveyQuestion;
 import io.github.priyanarora.qeue.eventservice.survey.SurveyQuestionRepository;
 import io.github.priyanarora.qeue.eventservice.survey.SurveyRepository;
 import io.github.priyanarora.qeue.eventservice.web.RequestIdFilter;
@@ -20,7 +21,7 @@ import java.util.UUID;
 import static io.github.priyanarora.qeue.eventservice.config.EventRabbitConfig.EVENT_PUBLISHED_ROUTING_KEY;
 import static io.github.priyanarora.qeue.eventservice.config.EventRabbitConfig.SURVEY_PUBLISHED_ROUTING_KEY;
 
-/** The one writer of outbox rows; runs inside the caller's transaction so state and message commit together. */
+/** The one writer of outbox rows, run inside the caller's transaction so state and message commit together. */
 @Component
 public class EventOutbox {
     private final EventOutboxRepository outboxRepository;
@@ -46,7 +47,7 @@ public class EventOutbox {
 
     public void eventPublished(Event event) {
         eventMessage(event, "EventPublished", EVENT_PUBLISHED_ROUTING_KEY);
-        // Written after EventPublished so registration-service never sees a survey for an unknown event.
+        // Written after EventPublished so registration-service never sees a survey for an unknown event
         surveyRepository.findFirstByEventIdOrderByCreatedAtDesc(event.getId())
                 .ifPresent(this::surveyPublished);
     }
@@ -60,13 +61,16 @@ public class EventOutbox {
         payload.put("eventType", "SurveyPublished");
         payload.put("eventId", survey.getEventId());
         payload.put("surveyId", survey.getId());
-        payload.put("questions", surveyQuestionRepository.findBySurveyIdInOrderBySortOrderAsc(List.of(survey.getId())).stream()
-                .map(question -> Map.of(
+        List<SurveyQuestion> questions =
+                surveyQuestionRepository.findBySurveyIdInOrderBySortOrderAsc(List.of(survey.getId()));
+        List<Map<String, Object>> questionPayloads = questions.stream()
+                .map(question -> Map.<String, Object>of(
                         "questionId", question.getId(),
                         "required", question.isRequired(),
                         "questionType", question.getQuestionType().name()
                 ))
-                .toList());
+                .toList();
+        payload.put("questions", questionPayloads);
         save(survey.getEventId(), "SurveyPublished", SURVEY_PUBLISHED_ROUTING_KEY, payload);
     }
 
@@ -91,19 +95,25 @@ public class EventOutbox {
         payload.put("capacity", event.getCapacity());
         payload.put("venueName", event.getVenueName());
         payload.put("timezone", event.getTimezone());
-        payload.put("registrationTypes", typeRepository.findByEventIdAndActiveTrueOrderBySortOrderAsc(event.getId()).stream()
-                .map(type -> Map.of(
+        List<Map<String, Object>> typePayloads = typeRepository
+                .findByEventIdAndActiveTrueOrderBySortOrderAsc(event.getId())
+                .stream()
+                .map(type -> Map.<String, Object>of(
                         "registrationTypeId", type.getId(),
                         "name", type.getName(),
                         "capacity", type.getCapacity()
                 ))
-                .toList());
-        payload.put("registrationQuestions", questionRepository.findByEventIdAndActiveTrueOrderBySortOrderAsc(event.getId()).stream()
-                .map(question -> Map.of(
+                .toList();
+        List<Map<String, Object>> questionPayloads = questionRepository
+                .findByEventIdAndActiveTrueOrderBySortOrderAsc(event.getId())
+                .stream()
+                .map(question -> Map.<String, Object>of(
                         "questionId", question.getId(),
                         "required", question.isRequired()
                 ))
-                .toList());
+                .toList();
+        payload.put("registrationTypes", typePayloads);
+        payload.put("registrationQuestions", questionPayloads);
         return payload;
     }
 }

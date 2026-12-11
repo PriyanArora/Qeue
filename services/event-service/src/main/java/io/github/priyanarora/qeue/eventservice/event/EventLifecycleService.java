@@ -67,9 +67,11 @@ public class EventLifecycleService {
     @Transactional
     public EventDetailResponseDTO updateDraft(UUID organizerId, UUID eventId, EventRequestDTO request) {
         Event event = access.lockOwnedEvent(organizerId, eventId);
+
         if (event.getStatus() != EventStatus.DRAFT) {
             throw new ResponseStatusException(CONFLICT, "Only draft events can be updated");
         }
+
         applyEventRequest(event, request);
         return flushedDetail(event);
     }
@@ -77,12 +79,15 @@ public class EventLifecycleService {
     @Transactional
     public EventDetailResponseDTO publish(UUID organizerId, UUID eventId) {
         Event event = access.lockOwnedEvent(organizerId, eventId);
+
         if (event.getStatus() != EventStatus.DRAFT) {
             throw new ResponseStatusException(CONFLICT, "Only draft events can be published");
         }
+
         if (!event.getStartsAt().isAfter(Instant.now())) {
             throw new ResponseStatusException(CONFLICT, "Events that have already started cannot be published");
         }
+
         event.setStatus(EventStatus.PUBLISHED);
         outbox.eventPublished(event);
         return flushedDetail(event);
@@ -92,14 +97,17 @@ public class EventLifecycleService {
     public EventDetailResponseDTO cancel(UUID organizerId, UUID eventId) {
         Event event = access.lockOwnedEvent(organizerId, eventId);
         EventStatus previousStatus = event.getStatus();
+
         if (previousStatus == EventStatus.CANCELLED) {
             return EventMapper.toDetail(event);
         }
+
         event.setStatus(EventStatus.CANCELLED);
         // A draft was never announced, so no other service has anything to cancel.
         if (previousStatus == EventStatus.PUBLISHED) {
             outbox.eventMessage(event, "EventCancelled", EVENT_CANCELLED_ROUTING_KEY);
         }
+
         return flushedDetail(event);
     }
 

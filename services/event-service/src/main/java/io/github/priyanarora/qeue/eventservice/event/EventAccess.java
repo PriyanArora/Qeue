@@ -9,7 +9,7 @@ import static org.springframework.http.HttpStatus.CONFLICT;
 import static org.springframework.http.HttpStatus.FORBIDDEN;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
 
-/** Loads an event and checks the caller may use it; every feature service goes through here. */
+/** Loads an event and checks the caller may use it, and every feature service goes through here. */
 @Component
 public class EventAccess {
     private final EventRepository eventRepository;
@@ -30,27 +30,34 @@ public class EventAccess {
 
     public Event findEditableOwnedEvent(UUID organizerId, UUID eventId) {
         Event event = lockOwnedEvent(organizerId, eventId);
+
         if (event.getStatus() != EventStatus.DRAFT) {
-            throw new ResponseStatusException(CONFLICT, "This event setup can only be changed while the event is a draft");
+            throw new ResponseStatusException(
+                    CONFLICT, "This event setup can only be changed while the event is a draft");
         }
+
         return event;
     }
 
     // Locked so a concurrent cancel cannot slip in between this check and the write.
     public Event findWritableOwnedEvent(UUID organizerId, UUID eventId) {
         Event event = lockOwnedEvent(organizerId, eventId);
+
         if (event.getStatus() == EventStatus.CANCELLED) {
             throw new ResponseStatusException(CONFLICT, "Cancelled events cannot be changed");
         }
+
         return event;
     }
 
     public Event requirePublishedEvent(UUID eventId) {
         Event event = eventRepository.findById(eventId)
                 .orElseThrow(() -> eventNotFound(eventId));
+
         if (event.getStatus() != EventStatus.PUBLISHED) {
             throw new ResponseStatusException(NOT_FOUND, "Published event not found with id " + eventId);
         }
+
         return event;
     }
 
@@ -58,6 +65,7 @@ public class EventAccess {
         if (!event.getOrganizerId().equals(organizerId)) {
             throw new ResponseStatusException(FORBIDDEN, "Organizer does not own this event");
         }
+
         return event;
     }
 

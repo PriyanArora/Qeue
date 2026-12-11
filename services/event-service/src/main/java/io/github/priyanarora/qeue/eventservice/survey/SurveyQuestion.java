@@ -2,7 +2,14 @@ package io.github.priyanarora.qeue.eventservice.survey;
 
 import io.github.priyanarora.qeue.eventservice.event.QuestionType;
 
-import jakarta.persistence.*;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
 
 import java.util.UUID;
 
@@ -27,7 +34,7 @@ public class SurveyQuestion {
     private boolean required;
 
     @Column(nullable = false)
-    private Integer sortOrder;
+    private int sortOrder;
 
     public UUID getId() {
         return id;
@@ -69,11 +76,11 @@ public class SurveyQuestion {
         this.required = required;
     }
 
-    public Integer getSortOrder() {
+    public int getSortOrder() {
         return sortOrder;
     }
 
-    public void setSortOrder(Integer sortOrder) {
+    public void setSortOrder(int sortOrder) {
         this.sortOrder = sortOrder;
     }
 }

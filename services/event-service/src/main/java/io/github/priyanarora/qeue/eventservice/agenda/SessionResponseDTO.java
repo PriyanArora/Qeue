@@ -12,7 +12,7 @@ record SessionResponseDTO(
         Instant startsAt,
         Instant endsAt,
         String roomName,
-        Integer capacity,
+        int capacity,
         SessionStatus status,
         List<SpeakerResponseDTO> speakers
 ) {

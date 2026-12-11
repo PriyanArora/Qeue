@@ -3,12 +3,21 @@ package io.github.priyanarora.qeue.eventservice.agenda;
 import io.github.priyanarora.qeue.eventservice.web.CurrentUser;
 
 import jakarta.validation.Valid;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 import java.util.UUID;
+
+import static org.springframework.http.HttpStatus.CREATED;
+import static org.springframework.http.HttpStatus.NO_CONTENT;
 
 @RestController
 @RequestMapping("/api")
@@ -36,10 +45,12 @@ class AgendaController {
     }
 
     @PostMapping("/organizer/events/{eventId}/speakers")
-    public ResponseEntity<SpeakerResponseDTO> createSpeaker(CurrentUser user,
-                                                            @PathVariable UUID eventId,
-                                                            @Valid @RequestBody SpeakerRequestDTO request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(agenda.createSpeaker(user.requireOrganizerId(), eventId, request));
+    @ResponseStatus(CREATED)
+    public SpeakerResponseDTO createSpeaker(
+            CurrentUser user,
+            @PathVariable UUID eventId,
+            @Valid @RequestBody SpeakerRequestDTO request) {
+        return agenda.createSpeaker(user.requireOrganizerId(), eventId, request);
     }
 
     @PutMapping("/organizer/events/{eventId}/speakers/{speakerId}")
@@ -51,11 +62,12 @@ class AgendaController {
     }
 
     @DeleteMapping("/organizer/events/{eventId}/speakers/{speakerId}")
-    public ResponseEntity<Void> deleteSpeaker(CurrentUser user,
-                                              @PathVariable UUID eventId,
-                                              @PathVariable UUID speakerId) {
+    @ResponseStatus(NO_CONTENT)
+    public void deleteSpeaker(
+            CurrentUser user,
+            @PathVariable UUID eventId,
+            @PathVariable UUID speakerId) {
         agenda.deleteSpeaker(user.requireOrganizerId(), eventId, speakerId);
-        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/organizer/events/{eventId}/sessions")
@@ -65,10 +77,12 @@ class AgendaController {
     }
 
     @PostMapping("/organizer/events/{eventId}/sessions")
-    public ResponseEntity<SessionResponseDTO> createSession(CurrentUser user,
-                                                            @PathVariable UUID eventId,
-                                                            @Valid @RequestBody SessionRequestDTO request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(agenda.createSession(user.requireOrganizerId(), eventId, request));
+    @ResponseStatus(CREATED)
+    public SessionResponseDTO createSession(
+            CurrentUser user,
+            @PathVariable UUID eventId,
+            @Valid @RequestBody SessionRequestDTO request) {
+        return agenda.createSession(user.requireOrganizerId(), eventId, request);
     }
 
     @PutMapping("/organizer/events/{eventId}/sessions/{sessionId}")
@@ -80,10 +94,11 @@ class AgendaController {
     }
 
     @DeleteMapping("/organizer/events/{eventId}/sessions/{sessionId}")
-    public ResponseEntity<Void> deleteSession(CurrentUser user,
-                                              @PathVariable UUID eventId,
-                                              @PathVariable UUID sessionId) {
+    @ResponseStatus(NO_CONTENT)
+    public void deleteSession(
+            CurrentUser user,
+            @PathVariable UUID eventId,
+            @PathVariable UUID sessionId) {
         agenda.deleteSession(user.requireOrganizerId(), eventId, sessionId);
-        return ResponseEntity.noContent().build();
     }
 }

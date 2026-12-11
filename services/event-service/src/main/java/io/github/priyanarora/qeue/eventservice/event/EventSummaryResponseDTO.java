@@ -15,7 +15,7 @@ record EventSummaryResponseDTO(
         String timezone,
         Instant startsAt,
         Instant endsAt,
-        Integer capacity,
+        int capacity,
         EventStatus status
 ) {
 }

@@ -1,6 +1,14 @@
 package io.github.priyanarora.qeue.eventservice.event;
 
-import jakarta.persistence.*;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
@@ -10,7 +18,6 @@ import java.util.UUID;
 @Entity
 @Table(name = "events")
 public class Event {
-
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
@@ -53,7 +60,7 @@ public class Event {
     private Instant endsAt;
 
     @Column(nullable = false)
-    private Integer capacity;
+    private int capacity;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 24)
@@ -175,11 +182,11 @@ public class Event {
         this.endsAt = endsAt;
     }
 
-    public Integer getCapacity() {
+    public int getCapacity() {
         return capacity;
     }
 
-    public void setCapacity(Integer capacity) {
+    public void setCapacity(int capacity) {
         this.capacity = capacity;
     }
 

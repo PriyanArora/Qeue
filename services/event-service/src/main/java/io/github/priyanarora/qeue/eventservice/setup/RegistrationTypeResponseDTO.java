@@ -7,8 +7,8 @@ record RegistrationTypeResponseDTO(
         UUID eventId,
         String name,
         String description,
-        Integer capacity,
+        int capacity,
         boolean active,
-        Integer sortOrder
+        int sortOrder
 ) {
 }

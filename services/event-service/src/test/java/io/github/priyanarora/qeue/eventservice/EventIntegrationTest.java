@@ -38,7 +38,7 @@ import java.util.concurrent.Callable;
 import static com.atlassian.oai.validator.mockmvc.OpenApiValidationMatchers.openApi;
 import static io.github.priyanarora.qeue.eventservice.config.EventRabbitConfig.EVENT_PUBLISHED_ROUTING_KEY;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 /** One fixture for every event integration test, so Spring builds one cached context. */
 @SpringBootTest
@@ -164,7 +164,7 @@ public abstract class EventIntegrationTest {
         return outboxMessage(aggregateId, eventType).orElseThrow().getStatus();
     }
 
-    /** A valid request body for the event ("") or one of its setup resources; publish and cancel take none. */
+    /** A valid request body for the event ("") or one of its setup resources, and publish and cancel take none. */
     protected String setupBody(String resource, Instant eventStart) throws Exception {
         Map<String, Callable<String>> bodies = Map.of(
                 "", () -> eventRequest("Changed", 25),
@@ -172,11 +172,13 @@ public abstract class EventIntegrationTest {
                 "cancel", () -> "",
                 "registration-questions", () -> questionRequest(true),
                 "registration-types", () -> objectMapper.writeValueAsString(Map.of(
-                        "name", "Student", "description", "Student attendee", "capacity", 10, "active", true, "sortOrder", 1)),
+                        "name", "Student", "description", "Student attendee",
+                        "capacity", 10, "active", true, "sortOrder", 1)),
                 "speakers", () -> objectMapper.writeValueAsString(Map.of(
                         "name", "Changed", "title", "Speaker", "organization", "Testing", "bio", "Test speaker")),
                 "sessions", () -> sessionRequest("Changed", eventStart),
-                "surveys", () -> objectMapper.writeValueAsString(Map.of("title", "Feedback", "questions", List.of(SURVEY_QUESTION))));
+                "surveys", () -> objectMapper.writeValueAsString(Map.of(
+                        "title", "Feedback", "questions", List.of(SURVEY_QUESTION))));
         return Optional.ofNullable(bodies.get(resource))
                 .orElseThrow(() -> new IllegalArgumentException("No setup body for resource " + resource))
                 .call();
