@@ -118,27 +118,7 @@ export function EventRegisterPage() {
   }
 
   if (result) {
-    // A replayed key returns the original registration, which may have been cancelled since.
-    const replayCancelled = result.status === 'CANCELLED';
-    return (
-      <OutcomeScreen
-        icon={replayCancelled ? AlertCircle : CheckCircle2}
-        title={replayCancelled ? 'This registration was cancelled' : "You're registered!"}
-        description={
-          replayCancelled
-            ? `This form already registered you for ${event.title}, and that registration has been cancelled since.`
-            : `You're confirmed for ${event.title}. Your ticket is in My registrations.`
-        }
-      >
-        <Link to={PATHS.myRegistrations} className={buttonVariants()}>
-          <Ticket />
-          View my tickets
-        </Link>
-        <Link to={eventPath} className={buttonVariants({ variant: 'ghost' })}>
-          Back to event
-        </Link>
-      </OutcomeScreen>
-    );
+    return <RegistrationOutcome registration={result} eventTitle={event.title} eventPath={eventPath} />;
   }
 
   const validate = (): boolean => {
@@ -254,5 +234,37 @@ export function EventRegisterPage() {
         </div>
       </form>
     </Container>
+  );
+}
+
+/** The register result: confirmed, or a replayed key whose registration was cancelled since. */
+function RegistrationOutcome({
+  registration,
+  eventTitle,
+  eventPath,
+}: {
+  registration: Registration;
+  eventTitle: string;
+  eventPath: string;
+}) {
+  const replayCancelled = registration.status === 'CANCELLED';
+  return (
+    <OutcomeScreen
+      icon={replayCancelled ? AlertCircle : CheckCircle2}
+      title={replayCancelled ? 'This registration was cancelled' : "You're registered!"}
+      description={
+        replayCancelled
+          ? `This form already registered you for ${eventTitle}, and that registration has been cancelled since.`
+          : `You're confirmed for ${eventTitle}. Your ticket is in My registrations.`
+      }
+    >
+      <Link to={PATHS.myRegistrations} className={buttonVariants()}>
+        <Ticket />
+        View my tickets
+      </Link>
+      <Link to={eventPath} className={buttonVariants({ variant: 'ghost' })}>
+        Back to event
+      </Link>
+    </OutcomeScreen>
   );
 }
