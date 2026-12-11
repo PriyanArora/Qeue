@@ -3,10 +3,7 @@ import { useMutation, useQueryClient, type QueryKey } from '@tanstack/react-quer
 import { toast } from 'sonner';
 import { ApiError, errorMessage } from '@/lib/api';
 
-/**
- * Runs a save as a mutation that refreshes the `changes` queries and toasts the outcome. `run()` resolves true on success.
- * `fields` holds the server's field errors from the last run.
- */
+/** Runs a save that refreshes `changes` and toasts the outcome. `run()` resolves true on success, and `fields` holds the last run's server field errors. */
 export function useSave<TInput = void>(
   save: (input: TInput) => Promise<unknown>,
   changes: QueryKey[],
