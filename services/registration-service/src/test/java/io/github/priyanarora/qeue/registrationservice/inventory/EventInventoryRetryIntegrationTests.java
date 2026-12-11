@@ -67,7 +67,7 @@ class EventInventoryRetryIntegrationTests {
 
         await().atMost(Duration.ofSeconds(15)).untilAsserted(() ->
                 assertThat(inventoryRepository.findById(eventId)).isPresent());
-        assertThat(rabbitTemplate.receive(RegistrationRabbitConfig.INVENTORY_DEAD_LETTER_QUEUE)).isNull();
+        assertThat(rabbitTemplate.receive(RegistrationRabbitConfig.DEAD_LETTER_QUEUE)).isNull();
     }
 
     @Test
@@ -77,7 +77,7 @@ class EventInventoryRetryIntegrationTests {
         rabbitTemplate.convertAndSend(RegistrationRabbitConfig.EXCHANGE, RegistrationRabbitConfig.EVENT_PUBLISHED_ROUTING_KEY, payload);
 
         // Five attempts at the production backoff take 15 s, so a dead letter inside 10 s means there was no retry.
-        Message deadLettered = rabbitTemplate.receive(RegistrationRabbitConfig.INVENTORY_DEAD_LETTER_QUEUE, 10_000);
+        Message deadLettered = rabbitTemplate.receive(RegistrationRabbitConfig.DEAD_LETTER_QUEUE, 10_000);
         assertThat(deadLettered).isNotNull();
         verify(objectMapper, times(1)).readValue(eq(payload), eq(EventInventoryMessage.class));
     }
@@ -105,7 +105,7 @@ class EventInventoryRetryIntegrationTests {
         rabbitTemplate.convertAndSend(RegistrationRabbitConfig.EXCHANGE, RegistrationRabbitConfig.EVENT_PUBLISHED_ROUTING_KEY, payload);
 
         // Five attempts at the production backoff take 15 s, so a dead letter inside 10 s means there was no retry.
-        Message deadLettered = rabbitTemplate.receive(RegistrationRabbitConfig.INVENTORY_DEAD_LETTER_QUEUE, 10_000);
+        Message deadLettered = rabbitTemplate.receive(RegistrationRabbitConfig.DEAD_LETTER_QUEUE, 10_000);
         assertThat(deadLettered).isNotNull();
         assertThat(new String(deadLettered.getBody(), StandardCharsets.UTF_8)).isEqualTo(payload);
         verify(objectMapper, times(1)).readValue(eq(payload), eq(EventInventoryMessage.class));
@@ -119,7 +119,7 @@ class EventInventoryRetryIntegrationTests {
         rabbitTemplate.convertAndSend(RegistrationRabbitConfig.EXCHANGE, RegistrationRabbitConfig.EVENT_PUBLISHED_ROUTING_KEY, payload);
 
         // Five attempts at the production backoff take 15 s, so a dead letter inside 10 s means there was no retry.
-        Message deadLettered = rabbitTemplate.receive(RegistrationRabbitConfig.INVENTORY_DEAD_LETTER_QUEUE, 10_000);
+        Message deadLettered = rabbitTemplate.receive(RegistrationRabbitConfig.DEAD_LETTER_QUEUE, 10_000);
         assertThat(deadLettered).isNotNull();
         assertThat(new String(deadLettered.getBody(), StandardCharsets.UTF_8)).isEqualTo(payload);
         verify(objectMapper, times(1)).readValue(eq(payload), eq(EventInventoryMessage.class));

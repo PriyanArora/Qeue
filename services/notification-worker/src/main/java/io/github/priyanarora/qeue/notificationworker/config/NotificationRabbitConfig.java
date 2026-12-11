@@ -1,15 +1,21 @@
 package io.github.priyanarora.qeue.notificationworker.config;
 
-import org.springframework.amqp.core.*;
+import jakarta.validation.ValidationException;
+import org.springframework.amqp.core.Binding;
+import org.springframework.amqp.core.BindingBuilder;
+import org.springframework.amqp.core.DirectExchange;
+import org.springframework.amqp.core.ExchangeBuilder;
+import org.springframework.amqp.core.Queue;
+import org.springframework.amqp.core.QueueBuilder;
+import org.springframework.amqp.core.TopicExchange;
 import org.springframework.boot.rabbitmq.autoconfigure.RabbitListenerRetrySettingsCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import jakarta.validation.ValidationException;
 import tools.jackson.core.JacksonException;
 
 import java.util.List;
 
-// Names are part of the message contract (contracts/asyncapi), so they are constants, not config.
+/** RabbitMQ names are fixed by the AsyncAPI contract, so they are constants, not settings. */
 @Configuration
 public class NotificationRabbitConfig {
     public static final String EXCHANGE = "qeue.events";
@@ -17,18 +23,18 @@ public class NotificationRabbitConfig {
     public static final String REGISTRATION_CANCELLED_ROUTING_KEY = "registration.cancelled.v1";
     public static final String CHECK_IN_COMPLETED_ROUTING_KEY = "checkin.completed.v1";
     public static final String NOTIFICATION_QUEUE = "notification.registration-events";
-    public static final String DEAD_LETTER_EXCHANGE = "qeue.notifications.dlx";
+    public static final String DEAD_LETTER_EXCHANGE = "notification.registration-events.dlx";
     public static final String DEAD_LETTER_QUEUE = "notification.registration-events.dlq";
     public static final String DEAD_LETTER_ROUTING_KEY = "notification.registration-events.failed";
 
     @Bean
     TopicExchange eventExchange() {
-        return new TopicExchange(EXCHANGE, true, false);
+        return ExchangeBuilder.topicExchange(EXCHANGE).durable(true).build();
     }
 
     @Bean
     DirectExchange notificationDeadLetterExchange() {
-        return new DirectExchange(DEAD_LETTER_EXCHANGE, true, false);
+        return ExchangeBuilder.directExchange(DEAD_LETTER_EXCHANGE).durable(true).build();
     }
 
     @Bean
@@ -60,17 +66,18 @@ public class NotificationRabbitConfig {
     }
 
     @Bean
-    Binding notificationDeadLetterBinding(Queue notificationDeadLetterQueue,
-                                          DirectExchange notificationDeadLetterExchange) {
+    Binding notificationDeadLetterBinding(
+            Queue notificationDeadLetterQueue,
+            DirectExchange notificationDeadLetterExchange) {
         return BindingBuilder.bind(notificationDeadLetterQueue)
                 .to(notificationDeadLetterExchange)
                 .with(DEAD_LETTER_ROUTING_KEY);
     }
 
-    // A message that fails parsing or validation fails the same way every time, so it goes straight to the dead-letter queue
-    // instead of holding up the messages behind it for the whole backoff (OUT-10).
+    // A bad message fails the same way every time, so it skips the backoff and goes straight to the dead-letter queue
     @Bean
     RabbitListenerRetrySettingsCustomizer badMessagesAreNotRetried() {
-        return settings -> settings.setExceptionExcludes(List.of(IllegalArgumentException.class, JacksonException.class, ValidationException.class));
+        return settings -> settings.setExceptionExcludes(
+                List.of(IllegalArgumentException.class, JacksonException.class, ValidationException.class));
     }
 }

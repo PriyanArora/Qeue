@@ -1,5 +1,6 @@
 package io.github.priyanarora.qeue.eventservice.config;
 
+import org.springframework.amqp.core.ExchangeBuilder;
 import org.springframework.amqp.core.TopicExchange;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -13,6 +14,6 @@ public class EventRabbitConfig {
 
     @Bean
     TopicExchange eventExchange() {
-        return new TopicExchange(EXCHANGE, true, false);
+        return ExchangeBuilder.topicExchange(EXCHANGE).durable(true).build();
     }
 }
