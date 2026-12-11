@@ -718,12 +718,12 @@ export interface components {
             description: string;
             /**
              * Format: date-time
-             * @description Must be in the future.
+             * @description Must be inside the event's time range.
              */
             startsAt: string;
             /**
              * Format: date-time
-             * @description Must be in the future and after startsAt.
+             * @description Must be after startsAt and inside the event's time range.
              */
             endsAt: string;
             roomName: string;

@@ -130,6 +130,25 @@ class EventAgendaIntegrationTests extends EventIntegrationTest {
     }
 
     @Test
+    void runningSessionCanBeEdited_EVT5() throws Exception {
+        DraftEvent created = createDraftEvent("Running Session " + UUID.randomUUID(), 20);
+        UUID eventId = created.id();
+        String speakerId = createSpeaker(eventId, "Grace Hopper");
+        String sessionId = createSession(eventId, created.startsAt(), speakerId);
+        publish(eventId);
+        Instant now = Instant.now();
+        moveEventTimes(eventId, now.minusSeconds(3600), now.plusSeconds(3600));
+
+        assertThat(mvc.perform(put("/api/organizer/events/{eventId}/sessions/{sessionId}", eventId, sessionId)
+                        .headers(organizerHeaders())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(sessionRequest("Running Late", now.minusSeconds(1200), speakerId))))
+                .hasStatusOk()
+                .bodyJson()
+                .hasPathSatisfying("$.title", value -> assertThat(value).isEqualTo("Running Late"));
+    }
+
+    @Test
     void updateSpeakerChangesTheSpeaker_ERR8() throws Exception {
         DraftEvent event = createDraftEvent("Speaker Update " + UUID.randomUUID(), 20);
         String speakerId = createSpeaker(event.id(), "Ada Lovelace");
