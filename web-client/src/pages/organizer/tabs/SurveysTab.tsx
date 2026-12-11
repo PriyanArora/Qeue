@@ -5,7 +5,7 @@ import { organizerApi } from '@/lib/api';
 import { useApi } from '@/hooks/useApi';
 import { useSave } from '@/pages/organizer/tabs/useSave';
 import type { Survey, SurveyQuestionRequest } from '@/lib/types';
-import { QUESTION_TYPES, isKeyOf, questionTypeLabel } from '@/lib/labels';
+import { QUESTION_TYPES, isKeyOf, questionTypeLabel, countLabel } from '@/lib/labels';
 import { formatDateTime } from '@/lib/datetime';
 import { useEventContext } from '@/pages/organizer/eventContext';
 import { PageLoading } from '@/components/layout/Page';
@@ -39,7 +39,7 @@ export function SurveysTab() {
   const surveys = data ?? [];
 
   return (
-    <div className="space-y-5">
+    <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h2 className="text-lg font-semibold tracking-tight">Surveys</h2>
@@ -48,7 +48,7 @@ export function SurveysTab() {
           </p>
         </div>
         <Button size="sm" onClick={() => setCreating(true)}>
-          <Plus />
+          <Plus data-icon="inline-start" />
           Create survey
         </Button>
       </div>
@@ -79,11 +79,11 @@ export function SurveysTab() {
             <Item key={s.id} variant="outline">
               <ItemContent>
                 <ItemTitle>{s.title}</ItemTitle>
-                <ItemDescription>{s.questions.length} question(s)</ItemDescription>
+                <ItemDescription>{countLabel(s.questions.length, 'question')}</ItemDescription>
               </ItemContent>
               <ItemActions>
                 <Button size="sm" variant="outline" onClick={() => setSubmissionsFor(s)}>
-                  <BarChart3 />
+                  <BarChart3 data-icon="inline-start" />
                   View submissions
                 </Button>
               </ItemActions>
@@ -171,11 +171,11 @@ function CreateSurveyDialog({
             />
           </Field>
 
-          <div className="space-y-3">
+          <div className="flex flex-col gap-3">
             <div className="flex items-center justify-between">
               <p className="text-sm font-medium">Questions</p>
               <Button size="sm" variant="ghost" onClick={addQuestion}>
-                <Plus />
+                <Plus data-icon="inline-start" />
                 Add question
               </Button>
             </div>
@@ -258,7 +258,7 @@ function SubmissionsDialog({
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>{survey.title}</DialogTitle>
-          <DialogDescription>{submissions.length} submission(s)</DialogDescription>
+          <DialogDescription>{countLabel(submissions.length, 'submission')}</DialogDescription>
         </DialogHeader>
         {initialLoading ? (
           <PageLoading />
@@ -282,7 +282,7 @@ function SubmissionsDialog({
             {submissions.map((sub) => (
               <Item key={sub.submissionId} variant="muted" className="flex-col items-stretch">
                 <ItemDescription>Submitted {formatDateTime(sub.submittedAt)}</ItemDescription>
-                <ul className="space-y-2.5">
+                <ul className="flex flex-col gap-2.5">
                   {sub.answers.map((a, i) => {
                     const question = questionById(a.questionId);
                     const rating = a.ratingValue;

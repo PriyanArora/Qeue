@@ -14,7 +14,7 @@ import { organizerApi, errorMessage } from '@/lib/api';
 import { useApi } from '@/hooks/useApi';
 import { useSave } from '@/pages/organizer/tabs/useSave';
 import type { RegistrationType, RegistrationTypeRequest } from '@/lib/types';
-import { parseWholeNumber } from '@/pages/organizer/tabs/numberField';
+import { DEFAULT_CAPACITY, parseWholeNumber } from '@/pages/organizer/tabs/numberField';
 import { useEventContext } from '@/pages/organizer/eventContext';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { ResourceSection } from '@/pages/organizer/tabs/ResourceSection';
@@ -22,7 +22,7 @@ import { ResourceSection } from '@/pages/organizer/tabs/ResourceSection';
 export function TypesSection() {
   const { event } = useEventContext();
   const { data, initialLoading, error, reload } = useApi((s) => organizerApi.types(event.id, s), [event.id]);
-  // Setup is frozen at publish (ADR 0004); the API answers 409 after that.
+  // Setup locks once the event is published, the API then answers 409.
   const editable = event.status === 'DRAFT';
   const [editing, setEditing] = useState<RegistrationType | null>(null);
   const [creating, setCreating] = useState(false);
@@ -53,7 +53,7 @@ export function TypesSection() {
       action={
         editable ? (
           <Button size="sm" onClick={() => setCreating(true)}>
-            <Plus />
+            <Plus data-icon="inline-start" />
             Add type
           </Button>
         ) : null
@@ -141,7 +141,7 @@ function TypeDialog({
   const [form, setForm] = useState({
     name: existing?.name ?? '',
     description: existing?.description ?? '',
-    capacity: String(existing?.capacity ?? 50),
+    capacity: String(existing?.capacity ?? DEFAULT_CAPACITY),
     active: existing?.active ?? true,
     sortOrder: String(existing?.sortOrder ?? nextSort),
   });
@@ -243,7 +243,7 @@ function TypeDialog({
             Cancel
           </Button>
           <Button onClick={() => void save()} disabled={busy}>
-            {busy ? <Spinner aria-hidden /> : null}
+            {busy ? <Spinner data-icon="inline-start" aria-hidden /> : null}
             {existing ? 'Save' : 'Add type'}
           </Button>
         </DialogFooter>

@@ -44,7 +44,7 @@ export function OrganizerDashboardPage() {
           <Card key={label} size="sm">
             <CardHeader>
               <CardDescription>{label}</CardDescription>
-              <CardTitle className="text-2xl tabular-nums">{value}</CardTitle>
+              <CardTitle className="tabular-nums">{value}</CardTitle>
             </CardHeader>
           </Card>
         ))}

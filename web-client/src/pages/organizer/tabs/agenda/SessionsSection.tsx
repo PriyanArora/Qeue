@@ -17,7 +17,7 @@ import { useSave } from '@/pages/organizer/tabs/useSave';
 import type { EventStatus, Session, SessionRequest, Speaker } from '@/lib/types';
 import { eventStatusMeta, isKeyOf } from '@/lib/labels';
 import { formatDate, formatTime, fromZonedInputValue, toZonedInputValue } from '@/lib/datetime';
-import { parseWholeNumber } from '@/pages/organizer/tabs/numberField';
+import { DEFAULT_CAPACITY, parseWholeNumber } from '@/pages/organizer/tabs/numberField';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { ResourceSection } from '@/pages/organizer/tabs/ResourceSection';
 
@@ -61,7 +61,7 @@ export function SessionsSection({
       description="Build your agenda. Only published sessions show on the public page."
       action={
         <Button size="sm" onClick={() => setCreating(true)}>
-          <Plus />
+          <Plus data-icon="inline-start" />
           Add session
         </Button>
       }
@@ -164,7 +164,7 @@ function SessionDialog({
     startsAt: toZonedInputValue(existing?.startsAt, timezone),
     endsAt: toZonedInputValue(existing?.endsAt, timezone),
     roomName: existing?.roomName ?? '',
-    capacity: String(existing?.capacity ?? 50),
+    capacity: String(existing?.capacity ?? DEFAULT_CAPACITY),
     status: existing?.status ?? 'DRAFT',
     speakerIds: existing?.speakers?.map((s) => s.id) ?? [],
   });
@@ -324,7 +324,7 @@ function SessionDialog({
             Cancel
           </Button>
           <Button onClick={() => void save()} disabled={busy}>
-            {busy ? <Spinner aria-hidden /> : null}
+            {busy ? <Spinner data-icon="inline-start" aria-hidden /> : null}
             {existing ? 'Save' : 'Add session'}
           </Button>
         </DialogFooter>

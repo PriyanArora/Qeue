@@ -52,7 +52,7 @@ export function SpeakersSection({
       description="Add the people presenting at your event, then assign them to sessions."
       action={
         <Button size="sm" onClick={() => setCreating(true)}>
-          <Plus />
+          <Plus data-icon="inline-start" />
           Add speaker
         </Button>
       }
@@ -198,7 +198,7 @@ function SpeakerDialog({
                 id="speaker-org"
                 value={form.organization}
                 onChange={(e) => setForm({ ...form, organization: e.target.value })}
-                placeholder="Qeue"
+                placeholder="qeue"
               />
             </Field>
           </div>
@@ -228,7 +228,7 @@ function SpeakerDialog({
             Cancel
           </Button>
           <Button onClick={() => void save()} disabled={busy}>
-            {busy ? <Spinner aria-hidden /> : null}
+            {busy ? <Spinner data-icon="inline-start" aria-hidden /> : null}
             {existing ? 'Save' : 'Add speaker'}
           </Button>
         </DialogFooter>

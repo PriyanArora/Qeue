@@ -21,7 +21,7 @@ describe('organizer event details', () => {
     const user = userEvent.setup();
     renderApp(detailsPath, organizer);
 
-    // 10:00 Halifax daylight time (UTC-3) is 13:00Z; the test clock runs in UTC, so a browser-zone parse would send 10:00Z.
+    // 10:00 Halifax daylight time (UTC-3) is 13:00Z, and a browser-zone parse under the UTC test clock would send 10:00Z.
     fireEvent.change(await screen.findByLabelText('Starts at'), { target: { value: '2099-06-20T10:00' } });
     await user.click(screen.getByRole('button', { name: 'Save changes' }));
 

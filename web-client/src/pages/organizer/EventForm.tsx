@@ -26,7 +26,9 @@ function guessTz(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 }
 
-/** Shared create/edit form. Calls onSubmit with a validated EventRequest. */
+const DEFAULT_EVENT_CAPACITY = 100;
+
+/** Create and edit form that calls onSubmit with a validated EventRequest. */
 export function EventForm({
   initial,
   submitLabel,
@@ -53,7 +55,7 @@ export function EventForm({
     timezone: tz,
     startsAt: toZonedInputValue(initial?.startsAt, tz),
     endsAt: toZonedInputValue(initial?.endsAt, tz),
-    capacity: initial?.capacity ? String(initial.capacity) : '100',
+    capacity: initial?.capacity ? String(initial.capacity) : String(DEFAULT_EVENT_CAPACITY),
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -179,7 +181,7 @@ export function EventForm({
         </CardHeader>
         <CardContent>
           <FieldGroup>
-            {field('title', 'Event title', text('title', 'Qeue Launch Night'))}
+            {field('title', 'Event title', text('title', 'qeue Launch Night'))}
             {field(
               'description',
               'Description',
@@ -266,7 +268,7 @@ export function EventForm({
                     }
                   >
                     {form.timezone || 'Select a timezone'}
-                    <ChevronsUpDown className="text-muted-foreground" />
+                    <ChevronsUpDown data-icon="inline-end" className="text-muted-foreground" />
                   </PopoverTrigger>
                   <PopoverContent align="start" className="w-(--anchor-width) p-0">
                     <Command>
@@ -338,7 +340,7 @@ export function EventForm({
           </Button>
         ) : null}
         <Button type="submit" disabled={busy}>
-          {busy ? <Spinner aria-hidden /> : null}
+          {busy ? <Spinner data-icon="inline-start" aria-hidden /> : null}
           {submitLabel}
         </Button>
       </div>

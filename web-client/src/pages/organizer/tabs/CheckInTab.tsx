@@ -66,7 +66,7 @@ export function CheckInTab() {
       setLast({ outcome, data: res, message });
       setLog((prev) => [{ outcome, email: res.attendeeEmail, message, at: res.checkedInAt }, ...prev].slice(0, LOG_LIMIT));
     } catch (err) {
-      // A 409 carries "Cancelled registrations cannot be checked in"; repeat scans are 200 with firstCheckIn false.
+      // A cancelled registration answers 409, a repeat scan answers 200 with firstCheckIn false.
       const message = errorMessage(err, 'Check-in failed.');
       const outcome: Outcome = 'ERROR';
       setLast({ outcome, message });
@@ -85,7 +85,7 @@ export function CheckInTab() {
           <CardTitle>Check-in</CardTitle>
           <CardDescription>Enter or scan an attendee's ticket code to check them in.</CardDescription>
         </CardHeader>
-        <CardContent className="space-y-5">
+        <CardContent className="flex flex-col gap-5">
           <form onSubmit={(e) => void submit(e)}>
             <Field>
               <FieldLabel htmlFor="ticket-code">Ticket code</FieldLabel>
@@ -102,7 +102,7 @@ export function CheckInTab() {
                   className="font-mono tracking-widest"
                 />
                 <Button type="submit" disabled={busy}>
-                  {busy ? <Spinner aria-hidden /> : <ScanLine />}
+                  {busy ? <Spinner data-icon="inline-start" aria-hidden /> : <ScanLine data-icon="inline-start" />}
                   Check in
                 </Button>
               </div>

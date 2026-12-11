@@ -23,7 +23,7 @@ import { ResourceSection } from '@/pages/organizer/tabs/ResourceSection';
 export function QuestionsSection() {
   const { event } = useEventContext();
   const { data, initialLoading, error, reload } = useApi((s) => organizerApi.questions(event.id, s), [event.id]);
-  // Setup is frozen at publish (ADR 0004); the API answers 409 after that.
+  // Setup locks once the event is published, the API then answers 409.
   const editable = event.status === 'DRAFT';
   const [editing, setEditing] = useState<RegistrationQuestion | null>(null);
   const [creating, setCreating] = useState(false);
@@ -53,7 +53,7 @@ export function QuestionsSection() {
       action={
         editable ? (
           <Button size="sm" onClick={() => setCreating(true)}>
-            <Plus />
+            <Plus data-icon="inline-start" />
             Add question
           </Button>
         ) : null
@@ -231,7 +231,7 @@ function QuestionDialog({
             Cancel
           </Button>
           <Button onClick={() => void save()} disabled={busy}>
-            {busy ? <Spinner aria-hidden /> : null}
+            {busy ? <Spinner data-icon="inline-start" aria-hidden /> : null}
             {existing ? 'Save' : 'Add question'}
           </Button>
         </DialogFooter>

@@ -126,13 +126,13 @@ export function EventManageLayout() {
               ) : null}
               {event.status === 'DRAFT' ? (
                 <Button onClick={() => setPublishOpen(true)}>
-                  <Send />
+                  <Send data-icon="inline-start" />
                   Publish
                 </Button>
               ) : null}
               {event.status !== 'CANCELLED' ? (
                 <Button variant="destructive" onClick={() => setCancelOpen(true)}>
-                  <Ban />
+                  <Ban data-icon="inline-start" />
                   Cancel event
                 </Button>
               ) : null}
