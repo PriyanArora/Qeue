@@ -23,7 +23,8 @@ import { ResourceSection } from '@/pages/organizer/tabs/ResourceSection';
 
 export function TypesSection() {
   const { event } = useEventContext();
-  const { data, isPending, error, refetch } = useQuery(eventQueries(event.id).types);
+  const listQuery = useQuery(eventQueries(event.id).types);
+  const { data } = listQuery;
   const editable = eventPermissions(event).canEditDetailsAndSetup;
   const [editing, setEditing] = useState<RegistrationType | null>(null);
   const [creating, setCreating] = useState(false);
@@ -43,9 +44,7 @@ export function TypesSection() {
           </Button>
         ) : null
       }
-      loading={isPending}
-      error={error}
-      onRetry={() => void refetch()}
+      query={listQuery}
       isEmpty={list.length === 0}
       emptyTitle="No registration types"
       emptyDescription="Add at least one type if you want attendees to choose one. Otherwise attendees register without choosing a type."

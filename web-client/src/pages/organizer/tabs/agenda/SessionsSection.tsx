@@ -26,7 +26,8 @@ const SESSION_STATUSES: SessionStatus[] = ['DRAFT', 'PUBLISHED', 'CANCELLED'];
 
 export function SessionsSection({ eventId, timezone, editable }: { eventId: string; timezone: string; editable: boolean }) {
   const queries = eventQueries(eventId);
-  const { data, isPending, error, refetch } = useQuery(queries.sessions);
+  const listQuery = useQuery(queries.sessions);
+  const { data } = listQuery;
   const { data: speakers = [] } = useQuery(queries.speakers);
   const [editing, setEditing] = useState<Session | null>(null);
   const [creating, setCreating] = useState(false);
@@ -46,9 +47,7 @@ export function SessionsSection({ eventId, timezone, editable }: { eventId: stri
           </Button>
         ) : null
       }
-      loading={isPending}
-      error={error}
-      onRetry={() => void refetch()}
+      query={listQuery}
       isEmpty={list.length === 0}
       emptyTitle="No sessions yet"
       emptyDescription="Add talks, workshops, and breaks to build your agenda."

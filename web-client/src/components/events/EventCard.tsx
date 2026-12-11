@@ -45,7 +45,7 @@ export function EventCard({ event }: { event: EventSummary }) {
   );
 }
 
-export function EventCardSkeleton() {
+function EventCardSkeleton() {
   return (
     <Card className="pt-0">
       <Skeleton className="aspect-video w-full rounded-b-none" />
@@ -58,5 +58,16 @@ export function EventCardSkeleton() {
         <Skeleton className="h-3 w-1/2" />
       </CardContent>
     </Card>
+  );
+}
+
+/** A grid of `count` card placeholders while events load. */
+export function EventCardGridSkeleton({ count }: { count: number }) {
+  return (
+    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {Array.from({ length: count }, (_, i) => (
+        <EventCardSkeleton key={i} />
+      ))}
+    </div>
   );
 }

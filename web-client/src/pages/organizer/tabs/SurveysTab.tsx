@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { Plus, Trash2, MessageSquareText, BarChart3, Star } from 'lucide-react';
 import { toast } from 'sonner';
 import { useQuery } from '@tanstack/react-query';
-import { api, client, errorMessage, PAGED_LIST } from '@/lib/api';
+import { api, client, PAGED_LIST } from '@/lib/api';
+import { QueryState } from '@/components/QueryState';
 import { eventQueries } from '@/pages/organizer/eventQueries';
 import { useSave } from '@/hooks/useSave';
 import type { Survey, SurveyQuestionRequest } from '@/lib/types';
@@ -10,9 +11,7 @@ import { QUESTION_TYPES, isKeyOf, questionTypeLabel, countLabel } from '@/lib/la
 import { formatDateTime } from '@/lib/datetime';
 import { eventPermissions } from '@/lib/eventPermissions';
 import { useEventContext } from '@/pages/organizer/eventContext';
-import { PageLoading } from '@/components/layout/Page';
 import { LoadMoreButton } from '@/components/LoadMoreButton';
-import { Alert, AlertAction, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -35,7 +34,8 @@ const RATING_MAX = 5;
 
 export function SurveysTab() {
   const { event } = useEventContext();
-  const { data, isPending, error, refetch } = useQuery(eventQueries(event.id).surveys);
+  const surveysQuery = useQuery(eventQueries(event.id).surveys);
+  const { data } = surveysQuery;
   const [creating, setCreating] = useState(false);
   const [submissionsFor, setSubmissionsFor] = useState<Survey | null>(null);
 
@@ -59,29 +59,24 @@ export function SurveysTab() {
         ) : null}
       </div>
 
-      {isPending ? (
-        <PageLoading />
-      ) : error ? (
-        <Alert variant="destructive">
-          <AlertTitle>{errorMessage(error, 'Something went wrong.')}</AlertTitle>
-          <AlertAction>
-            <Button size="xs" variant="outline" onClick={() => void refetch()}>Retry</Button>
-          </AlertAction>
-        </Alert>
-      ) : surveys.length === 0 ? (
-        <Empty>
-          <EmptyHeader>
-            <EmptyMedia variant="icon"><MessageSquareText /></EmptyMedia>
-            <EmptyTitle>No surveys yet</EmptyTitle>
-            <EmptyDescription>Create a survey to gather feedback after your event.</EmptyDescription>
-          </EmptyHeader>
-          {editable ? (
-            <EmptyContent>
-              <Button size="sm" onClick={() => setCreating(true)}>Create your first survey</Button>
-            </EmptyContent>
-          ) : null}
-        </Empty>
-      ) : (
+      <QueryState
+        query={surveysQuery}
+        isEmpty={surveys.length === 0}
+        empty={
+          <Empty>
+            <EmptyHeader>
+              <EmptyMedia variant="icon"><MessageSquareText /></EmptyMedia>
+              <EmptyTitle>No surveys yet</EmptyTitle>
+              <EmptyDescription>Create a survey to gather feedback after your event.</EmptyDescription>
+            </EmptyHeader>
+            {editable ? (
+              <EmptyContent>
+                <Button size="sm" onClick={() => setCreating(true)}>Create your first survey</Button>
+              </EmptyContent>
+            ) : null}
+          </Empty>
+        }
+      >
         <ItemGroup className="gap-3">
           {surveys.map((s) => (
             <Item key={s.id} variant="outline">
@@ -98,7 +93,7 @@ export function SurveysTab() {
             </Item>
           ))}
         </ItemGroup>
-      )}
+      </QueryState>
 
       {creating ? (
         <CreateSurveyDialog eventId={event.id} onClose={() => setCreating(false)} />
@@ -255,7 +250,7 @@ function SubmissionsDialog({
   const submissionsQuery = api.useInfiniteQuery('get', '/api/organizer/events/{eventId}/surveys/{surveyId}/responses', {
     params: { path: { eventId, surveyId: survey.id } },
   }, PAGED_LIST);
-  const { data, isPending, error, refetch } = submissionsQuery;
+  const { data } = submissionsQuery;
   const questionById = (id: string) => survey.questions.find((q) => q.id === id);
   const submissions = data?.pages.flatMap((page) => page.content) ?? [];
   const total = data?.pages[0]?.page.totalElements ?? 0;
@@ -271,24 +266,19 @@ function SubmissionsDialog({
           <DialogTitle>{survey.title}</DialogTitle>
           <DialogDescription>{countLabel(total, 'submission')}</DialogDescription>
         </DialogHeader>
-        {isPending ? (
-          <PageLoading />
-        ) : error ? (
-          <Alert variant="destructive">
-            <AlertTitle>{errorMessage(error, 'Something went wrong.')}</AlertTitle>
-            <AlertAction>
-              <Button size="xs" variant="outline" onClick={() => void refetch()}>Retry</Button>
-            </AlertAction>
-          </Alert>
-        ) : submissions.length === 0 ? (
-          <Empty>
-            <EmptyHeader>
-              <EmptyMedia variant="icon"><MessageSquareText /></EmptyMedia>
-              <EmptyTitle>No submissions yet</EmptyTitle>
-              <EmptyDescription>Submissions will appear here once attendees submit the survey.</EmptyDescription>
-            </EmptyHeader>
-          </Empty>
-        ) : (
+        <QueryState
+          query={submissionsQuery}
+          isEmpty={submissions.length === 0}
+          empty={
+            <Empty>
+              <EmptyHeader>
+                <EmptyMedia variant="icon"><MessageSquareText /></EmptyMedia>
+                <EmptyTitle>No submissions yet</EmptyTitle>
+                <EmptyDescription>Submissions will appear here once attendees submit the survey.</EmptyDescription>
+              </EmptyHeader>
+            </Empty>
+          }
+        >
           <ItemGroup className="gap-3">
             {submissions.map((sub) => (
               <Item key={sub.submissionId} variant="muted" className="flex-col items-stretch">
@@ -317,7 +307,7 @@ function SubmissionsDialog({
               </Item>
             ))}
           </ItemGroup>
-        )}
+        </QueryState>
         <LoadMoreButton query={submissionsQuery} />
       </DialogContent>
     </Dialog>

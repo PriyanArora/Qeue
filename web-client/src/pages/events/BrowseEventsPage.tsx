@@ -1,20 +1,20 @@
 import { useMemo, useState } from 'react';
-import { AlertCircle, CalendarX2, Search } from 'lucide-react';
-import { errorMessage, PAGED_LIST, publicApi } from '@/lib/api';
+import { CalendarX2, Search } from 'lucide-react';
+import { PAGED_LIST, publicApi } from '@/lib/api';
+import { QueryState } from '@/components/QueryState';
 import type { EventFormat } from '@/lib/types';
 import { EVENT_FORMATS, eventFormatLabel, isKeyOf, countLabel } from '@/lib/labels';
 import { Container, PageHeader } from '@/components/layout/Page';
 import { LoadMoreButton } from '@/components/LoadMoreButton';
-import { EventCard, EventCardSkeleton } from '@/components/events/EventCard';
-import { Alert, AlertAction, AlertTitle } from '@/components/ui/alert';
-import { Button } from '@/components/ui/button';
+import { EventCard, EventCardGridSkeleton } from '@/components/events/EventCard';
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 
+const LOADING_CARDS = 6;
+
 export function BrowseEventsPage() {
   const eventsQuery = publicApi.useInfiniteQuery('get', '/api/events', {}, PAGED_LIST);
-  const { isPending, error, refetch } = eventsQuery;
   const data = useMemo(() => eventsQuery.data?.pages.flatMap((page) => page.content), [eventsQuery.data]);
   const [query, setQuery] = useState('');
   const [format, setFormat] = useState<EventFormat | 'ALL'>('ALL');
@@ -88,49 +88,36 @@ export function BrowseEventsPage() {
         </NativeSelect>
       </div>
 
-      {isPending ? (
+      <QueryState
+        query={eventsQuery}
+        isEmpty={filtered.length === 0}
+        loading={<EventCardGridSkeleton count={LOADING_CARDS} />}
+        empty={
+          <Empty className="border">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <CalendarX2 />
+              </EmptyMedia>
+              <EmptyTitle>{data && data.length > 0 ? 'No events match your filters' : 'No published events yet'}</EmptyTitle>
+              <EmptyDescription>
+                {data && data.length > 0
+                  ? 'Try clearing your search or changing the format and category.'
+                  : 'Check back soon. Organizers are still preparing events.'}
+              </EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+        }
+      >
+        <p className="mb-4 text-sm text-muted-foreground">
+          {countLabel(filtered.length, 'event')}
+        </p>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {Array.from({ length: 6 }, (_, i) => (
-            <EventCardSkeleton key={i} />
+          {filtered.map((e) => (
+            <EventCard key={e.id} event={e} />
           ))}
         </div>
-      ) : error ? (
-        <Alert variant="destructive">
-          <AlertCircle />
-          <AlertTitle>{errorMessage(error, 'Something went wrong.')}</AlertTitle>
-          <AlertAction>
-            <Button variant="outline" size="xs" onClick={() => void refetch()}>
-              Retry
-            </Button>
-          </AlertAction>
-        </Alert>
-      ) : filtered.length === 0 ? (
-        <Empty className="border">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <CalendarX2 />
-            </EmptyMedia>
-            <EmptyTitle>{data && data.length > 0 ? 'No events match your filters' : 'No published events yet'}</EmptyTitle>
-            <EmptyDescription>
-              {data && data.length > 0
-                ? 'Try clearing your search or changing the format and category.'
-                : 'Check back soon. Organizers are still preparing events.'}
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
-      ) : (
-        <>
-          <p className="mb-4 text-sm text-muted-foreground">
-            {countLabel(filtered.length, 'event')}
-          </p>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {filtered.map((e) => (
-              <EventCard key={e.id} event={e} />
-            ))}
-          </div>
-          <LoadMoreButton query={eventsQuery} />
-        </>
-      )}
+        <LoadMoreButton query={eventsQuery} />
+      </QueryState>
     </Container>
   );
 }

@@ -24,7 +24,8 @@ import { ResourceSection } from '@/pages/organizer/tabs/ResourceSection';
 
 export function QuestionsSection() {
   const { event } = useEventContext();
-  const { data, isPending, error, refetch } = useQuery(eventQueries(event.id).questions);
+  const listQuery = useQuery(eventQueries(event.id).questions);
+  const { data } = listQuery;
   const editable = eventPermissions(event).canEditDetailsAndSetup;
   const [editing, setEditing] = useState<RegistrationQuestion | null>(null);
   const [creating, setCreating] = useState(false);
@@ -44,9 +45,7 @@ export function QuestionsSection() {
           </Button>
         ) : null
       }
-      loading={isPending}
-      error={error}
-      onRetry={() => void refetch()}
+      query={listQuery}
       isEmpty={list.length === 0}
       emptyTitle="No questions yet"
       emptyDescription="Add questions to gather dietary needs, t-shirt sizes, or anything else."

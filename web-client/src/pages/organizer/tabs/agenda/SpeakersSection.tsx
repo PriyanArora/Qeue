@@ -25,7 +25,8 @@ function speakerChanges(eventId: string) {
 }
 
 export function SpeakersSection({ eventId, editable }: { eventId: string; editable: boolean }) {
-  const { data, isPending, error, refetch } = useQuery(eventQueries(eventId).speakers);
+  const listQuery = useQuery(eventQueries(eventId).speakers);
+  const { data } = listQuery;
   const [editing, setEditing] = useState<Speaker | null>(null);
   const [creating, setCreating] = useState(false);
   const [removing, setRemoving] = useState<Speaker | null>(null);
@@ -42,9 +43,7 @@ export function SpeakersSection({ eventId, editable }: { eventId: string; editab
           </Button>
         ) : null
       }
-      loading={isPending}
-      error={error}
-      onRetry={() => void refetch()}
+      query={listQuery}
       isEmpty={(data ?? []).length === 0}
       emptyTitle="No speakers yet"
       emptyDescription="Add speakers to feature them on the public event page."

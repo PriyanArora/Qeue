@@ -1,6 +1,5 @@
 import { Link } from 'react-router';
 import {
-  AlertCircle,
   ArrowRight,
   BarChart3,
   Bell,
@@ -11,11 +10,11 @@ import {
   ScanLine,
   Ticket,
 } from 'lucide-react';
-import { errorMessage, publicApi } from '@/lib/api';
+import { publicApi } from '@/lib/api';
+import { QueryState } from '@/components/QueryState';
 import { Container } from '@/components/layout/Page';
-import { EventCard, EventCardSkeleton } from '@/components/events/EventCard';
-import { Alert, AlertAction, AlertTitle } from '@/components/ui/alert';
-import { Button, buttonVariants } from '@/components/ui/button';
+import { EventCard, EventCardGridSkeleton } from '@/components/events/EventCard';
+import { buttonVariants } from '@/components/ui/button';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Carousel, CarouselContent, CarouselItem, CarouselNext, CarouselPrevious } from '@/components/ui/carousel';
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
@@ -32,15 +31,13 @@ const FEATURES = [
   { icon: Bell, title: 'Notifications', desc: 'Templated emails fire on registration and check-in events.' },
 ];
 
+const LOADING_CARDS = 3;
 // The landing page shows the six soonest events
 const UPCOMING = { params: { query: { size: 6 } } };
 
 export function LandingPage() {
-  const { data: events, isPending, error, refetch } = publicApi.useQuery('get', '/api/events', UPCOMING);
-  const upcoming = (events?.content ?? [])
-    .slice()
-    .sort((a, b) => +new Date(a.startsAt) - +new Date(b.startsAt))
-    .slice(0, 6);
+  const eventsQuery = publicApi.useQuery('get', '/api/events', UPCOMING);
+  const upcoming = eventsQuery.data?.content ?? [];
 
   return (
     <>
@@ -74,35 +71,24 @@ export function LandingPage() {
               <ArrowRight />
             </Link>
           </div>
-          {isPending ? (
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {Array.from({ length: 3 }, (_, i) => (
-                <EventCardSkeleton key={i} />
-              ))}
-            </div>
-          ) : error ? (
-            <Alert variant="destructive">
-              <AlertCircle />
-              <AlertTitle>{errorMessage(error, 'Something went wrong.')}</AlertTitle>
-              <AlertAction>
-                <Button variant="outline" size="xs" onClick={() => void refetch()}>
-                  Retry
-                </Button>
-              </AlertAction>
-            </Alert>
-          ) : upcoming.length === 0 ? (
-            <Empty className="border">
-              <EmptyHeader>
-                <EmptyTitle>No published events yet</EmptyTitle>
-                <EmptyDescription>Once organizers publish events, they appear here for everyone to browse.</EmptyDescription>
-              </EmptyHeader>
-              <EmptyContent>
-                <Link to={PATHS.signup} className={buttonVariants({ size: 'sm' })}>
-                  Become an organizer
-                </Link>
-              </EmptyContent>
-            </Empty>
-          ) : (
+          <QueryState
+            query={eventsQuery}
+            isEmpty={upcoming.length === 0}
+            loading={<EventCardGridSkeleton count={LOADING_CARDS} />}
+            empty={
+              <Empty className="border">
+                <EmptyHeader>
+                  <EmptyTitle>No published events yet</EmptyTitle>
+                  <EmptyDescription>Once organizers publish events, they appear here for everyone to browse.</EmptyDescription>
+                </EmptyHeader>
+                <EmptyContent>
+                  <Link to={PATHS.signup} className={buttonVariants({ size: 'sm' })}>
+                    Become an organizer
+                  </Link>
+                </EmptyContent>
+              </Empty>
+            }
+          >
             <Carousel opts={{ align: 'start' }} className="mx-12">
               <CarouselContent>
                 {upcoming.map((e) => (
@@ -114,7 +100,7 @@ export function LandingPage() {
               <CarouselPrevious />
               <CarouselNext />
             </Carousel>
-          )}
+          </QueryState>
         </Container>
       </section>
 

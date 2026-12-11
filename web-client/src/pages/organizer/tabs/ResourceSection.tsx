@@ -1,19 +1,13 @@
 import type { ReactNode } from 'react';
-import { AlertCircle } from 'lucide-react';
-import { Alert, AlertAction, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Button } from '@/components/ui/button';
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
-import { PageLoading } from '@/components/layout/Page';
-import { errorMessage } from '@/lib/api';
+import { QueryState } from '@/components/QueryState';
 
 /** Titled list section with loading, error and empty states for an organizer resource. */
 export function ResourceSection({
   title,
   description,
   action,
-  loading,
-  error,
-  onRetry,
+  query,
   isEmpty,
   emptyTitle,
   emptyDescription,
@@ -23,9 +17,7 @@ export function ResourceSection({
   title: string;
   description: string;
   action?: ReactNode;
-  loading: boolean;
-  error: unknown;
-  onRetry: () => void;
+  query: Parameters<typeof QueryState>[0]['query'];
   isEmpty: boolean;
   emptyTitle: string;
   emptyDescription: string;
@@ -41,30 +33,21 @@ export function ResourceSection({
         </div>
         {action}
       </div>
-      {loading ? (
-        <PageLoading />
-      ) : error ? (
-        <Alert variant="destructive">
-          <AlertCircle />
-          <AlertTitle>Could not load {title.toLowerCase()}</AlertTitle>
-          <AlertDescription>{errorMessage(error, 'Something went wrong.')}</AlertDescription>
-          <AlertAction>
-            <Button variant="outline" size="xs" onClick={onRetry}>
-              Retry
-            </Button>
-          </AlertAction>
-        </Alert>
-      ) : isEmpty ? (
-        <Empty className="border border-dashed">
-          <EmptyHeader>
-            <EmptyTitle>{emptyTitle}</EmptyTitle>
-            <EmptyDescription>{emptyDescription}</EmptyDescription>
-          </EmptyHeader>
-          {emptyAction ? <EmptyContent>{emptyAction}</EmptyContent> : null}
-        </Empty>
-      ) : (
-        children
-      )}
+      <QueryState
+        query={query}
+        isEmpty={isEmpty}
+        empty={
+          <Empty className="border border-dashed">
+            <EmptyHeader>
+              <EmptyTitle>{emptyTitle}</EmptyTitle>
+              <EmptyDescription>{emptyDescription}</EmptyDescription>
+            </EmptyHeader>
+            {emptyAction ? <EmptyContent>{emptyAction}</EmptyContent> : null}
+          </Empty>
+        }
+      >
+        {children}
+      </QueryState>
     </section>
   );
 }

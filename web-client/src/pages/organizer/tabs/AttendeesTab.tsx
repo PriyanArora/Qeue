@@ -12,9 +12,8 @@ import type {
 import { checkInMeta, registrationStatusMeta, countLabel } from '@/lib/labels';
 import { formatDateTime } from '@/lib/datetime';
 import { useEventContext } from '@/pages/organizer/eventContext';
-import { PageLoading } from '@/components/layout/Page';
 import { LoadMoreButton } from '@/components/LoadMoreButton';
-import { Alert, AlertAction, AlertTitle } from '@/components/ui/alert';
+import { QueryState } from '@/components/QueryState';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -69,7 +68,7 @@ export function AttendeesTab() {
   const attendeesQuery = api.useInfiniteQuery('get', '/api/organizer/events/{eventId}/registrations', {
     params: { path: { eventId: event.id }, query: params },
   }, PAGED_LIST);
-  const { data, isPending, error, refetch } = attendeesQuery;
+  const { data } = attendeesQuery;
 
   const typeItems = useMemo(
     () => [{ value: null, label: 'All types' }, ...(types ?? []).map((t) => ({ value: t.id, label: t.name }))],
@@ -160,24 +159,19 @@ export function AttendeesTab() {
         </div>
       </div>
 
-      {isPending ? (
-        <PageLoading />
-      ) : error ? (
-        <Alert variant="destructive">
-          <AlertTitle>{errorMessage(error, 'Something went wrong.')}</AlertTitle>
-          <AlertAction>
-            <Button size="xs" variant="outline" onClick={() => void refetch()}>Retry</Button>
-          </AlertAction>
-        </Alert>
-      ) : rows.length === 0 ? (
-        <Empty>
-          <EmptyHeader>
-            <EmptyMedia variant="icon"><Users /></EmptyMedia>
-            <EmptyTitle>No attendees found</EmptyTitle>
-            <EmptyDescription>No registrations match your current filters.</EmptyDescription>
-          </EmptyHeader>
-        </Empty>
-      ) : (
+      <QueryState
+        query={attendeesQuery}
+        isEmpty={rows.length === 0}
+        empty={
+          <Empty>
+            <EmptyHeader>
+              <EmptyMedia variant="icon"><Users /></EmptyMedia>
+              <EmptyTitle>No attendees found</EmptyTitle>
+              <EmptyDescription>No registrations match your current filters.</EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+        }
+      >
         <Card className="py-0">
           <Table>
             <TableHeader>
@@ -211,7 +205,7 @@ export function AttendeesTab() {
             </TableBody>
           </Table>
         </Card>
-      )}
+      </QueryState>
 
       <LoadMoreButton query={attendeesQuery} />
       {rows.length > 0 ? <p className="text-xs text-muted-foreground">{countLabel(total, 'registration')}</p> : null}
