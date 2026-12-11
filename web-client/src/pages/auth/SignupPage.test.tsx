@@ -5,7 +5,7 @@ import { renderApp } from '@/test/app';
 import { mockApi } from '@/test/fetch';
 
 describe('signup', () => {
-  it('shows the password byte-limit error on the password field', async () => {
+  it("shows the server's password error on the password field (AUTH12)", async () => {
     mockApi({
       'POST /api/auth/register': () => ({
         status: 400,
@@ -13,7 +13,7 @@ describe('signup', () => {
           title: 'Bad Request',
           status: 400,
           detail: 'Validation failed',
-          fields: { passwordWithinBcryptLimit: 'Password must be 72 bytes or fewer' },
+          fields: { password: 'Password is too common' },
         },
       }),
     });
@@ -22,9 +22,9 @@ describe('signup', () => {
 
     await user.type(await screen.findByLabelText('Full name'), 'Jane Doe');
     await user.type(screen.getByLabelText('Email'), 'jane@example.com');
-    await user.type(screen.getByLabelText('Password'), 'é'.repeat(40));
+    await user.type(screen.getByLabelText('Password'), 'GOOGLE123GOOGLE');
     await user.click(screen.getByRole('button', { name: 'Create account' }));
 
-    expect(await screen.findByText('Password must be 72 bytes or fewer')).toBeInTheDocument();
+    expect(await screen.findByText('Password is too common')).toBeInTheDocument();
   });
 });

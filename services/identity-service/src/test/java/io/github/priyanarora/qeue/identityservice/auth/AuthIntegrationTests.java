@@ -11,7 +11,9 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -21,14 +23,20 @@ import org.springframework.security.oauth2.jwt.JwtIssuerValidator;
 import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -39,9 +47,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 class AuthIntegrationTests extends IdentityIntegrationTest {
     private static final String SEED_ORGANIZER = "organizer@qeue.local";
     private static final String SEED_PASSWORD = "LocalDevPassword1!";
+    private static final String LENGTH_MESSAGE = "Password must be between 15 and 64 characters";
     private static final String INSERT_USER = "insert into identity_users "
             + "(id, email, password_hash, display_name, role, created_at, updated_at) "
-            + "values (?, ?, 'hash', 'Direct Row', ?, now(), now())";
+            + "values (?, ?, '{bcrypt}hash', 'Direct Row', ?, now(), now())";
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -55,6 +64,26 @@ class AuthIntegrationTests extends IdentityIntegrationTest {
         String uniqueEmail = UUID.randomUUID() + email;
 
         assertThatThrownBy(() -> jdbc.update(INSERT_USER, UUID.randomUUID(), uniqueEmail, role))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void storedHashCarriesBcryptPrefix_AUTH23() throws Exception {
+        UUID userId = signUp(randomEmail("prefix"), "Prefix User", "ATTENDEE").userId();
+
+        String hash = jdbc.queryForObject("select password_hash from identity_users where id = ?",
+                String.class, userId);
+
+        assertThat(hash).startsWith("{bcrypt}$2");
+    }
+
+    @Test
+    void databaseRejectsUnprefixedHash_AUTH23() {
+        String insertUnprefixed = "insert into identity_users "
+                + "(id, email, password_hash, display_name, role, created_at, updated_at) "
+                + "values (?, ?, '$2a$10$abc', 'Direct Row', 'ATTENDEE', now(), now())";
+
+        assertThatThrownBy(() -> jdbc.update(insertUnprefixed, UUID.randomUUID(), randomEmail("unprefixed")))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 
@@ -121,26 +150,6 @@ class AuthIntegrationTests extends IdentityIntegrationTest {
     }
 
     @Test
-    void rejectsPasswordLongerThanBcryptLimit() throws Exception {
-        String request = objectMapper.writeValueAsString(Map.of(
-                "email", randomEmail("long-password"),
-                "password", "a".repeat(73),
-                "displayName", "Long Password User",
-                "role", "ATTENDEE"
-        ));
-
-        assertThat(mvc.perform(post("/api/auth/register")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(request)))
-                .hasStatus(HttpStatus.BAD_REQUEST)
-                .hasContentType(MediaType.APPLICATION_PROBLEM_JSON)
-                .bodyJson()
-                .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo("Validation failed"))
-                .hasPathSatisfying("$.fields.password",
-                        value -> assertThat(value).isEqualTo("Password must be between 8 and 72 characters"));
-    }
-
-    @Test
     void signUpRejectsNonAsciiEmail_AUTH12() throws Exception {
         assertThat(mvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -202,8 +211,8 @@ class AuthIntegrationTests extends IdentityIntegrationTest {
 
     @ParameterizedTest
     @CsvSource({
-            "7, 10, ATTENDEE, $.fields.password",
-            "8, 121, ATTENDEE, $.fields.displayName"
+            "14, 10, ATTENDEE, $.fields.password",
+            "15, 121, ATTENDEE, $.fields.displayName"
     })
     void rejectsPasswordUnderMinimumAndDisplayNameOverMaximum_AUTH12(int passwordLength,
                                                                       int displayNameLength,
@@ -239,24 +248,52 @@ class AuthIntegrationTests extends IdentityIntegrationTest {
                 .doesNotHavePath("$.fields");
     }
 
-    @Test
-    void rejectsNonAsciiPasswordOverBcryptByteLimit() throws Exception {
-        // 40 characters pass @Size but are 80 UTF-8 bytes.
-        String request = objectMapper.writeValueAsString(Map.of(
-                "email", randomEmail("byte-password"),
-                "password", "é".repeat(40),
-                "displayName", "Byte Password User",
-                "role", "ATTENDEE"
-        ));
+    static Stream<Arguments> passwordsBreakingOneRule() {
+        return Stream.of(
+                arguments("14 characters", "Tq7#mZp2Lw9!Rx", LENGTH_MESSAGE),
+                arguments("65 characters", "Tq7#mZp2Lw9!Rx4".repeat(4) + "Tq7#m", LENGTH_MESSAGE),
+                arguments("40 code points in 80 bytes", "é".repeat(40), "Password must be 72 bytes or fewer"),
+                arguments("common password in changed case", "GOOGLE123GOOGLE", "Password is too common"));
+    }
 
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("passwordsBreakingOneRule")
+    void rejectsShortLongOverByteLimitAndBlocklistedPasswords_AUTH12(String name, String password, String message)
+            throws Exception {
         assertThat(mvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(request)))
+                        .content(registerRequest(randomEmail("policy"), password))))
                 .hasStatus(HttpStatus.BAD_REQUEST)
                 .hasContentType(MediaType.APPLICATION_PROBLEM_JSON)
                 .bodyJson()
-                .hasPathSatisfying("$.fields.passwordWithinBcryptLimit",
-                        value -> assertThat(value).isEqualTo("Password must be 72 bytes or fewer"));
+                .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo("Validation failed"))
+                .hasPathSatisfying("$.fields.password", value -> assertThat(value).isEqualTo(message));
+    }
+
+    static Stream<Arguments> passwordsAtTheLimits() {
+        return Stream.of(
+                arguments("15 characters", "Tq7#mZp2Lw9!Rx4"),
+                arguments("64 characters", "Tq7#mZp2Lw9!Rx4".repeat(4) + "Tq7#"),
+                arguments("64 code points in exactly 72 bytes", "é".repeat(8) + "a".repeat(56)),
+                arguments("15 emoji in 60 bytes", "\uD83D\uDD12".repeat(15)));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("passwordsAtTheLimits")
+    void acceptsPasswordsAtTheLimits_AUTH12(String name, String password) throws Exception {
+        assertThat(mvc.perform(post("/api/auth/register")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(registerRequest(randomEmail("limit"), password))))
+                .hasStatus(HttpStatus.CREATED);
+    }
+
+    private String registerRequest(String email, String password) {
+        return objectMapper.writeValueAsString(Map.of(
+                "email", email,
+                "password", password,
+                "displayName", "Policy User",
+                "role", "ATTENDEE"
+        ));
     }
 
     @Test
@@ -279,6 +316,33 @@ class AuthIntegrationTests extends IdentityIntegrationTest {
                 .isEqualTo(objectMapper.readTree(wrongPasswordBody).get("detail"));
         // One BCrypt check per login: the wrong password and the unknown email.
         verify(passwordEncoder, times(2)).matches(any(), anyString());
+    }
+
+    @Test
+    void bcryptRunsOutsideTransaction_AUTH24() throws Exception {
+        List<Boolean> transactionOpen = new CopyOnWriteArrayList<>();
+        doAnswer(call -> {
+            transactionOpen.add(TransactionSynchronizationManager.isActualTransactionActive());
+            return call.callRealMethod();
+        }).when(passwordEncoder).encode(any());
+        doAnswer(call -> {
+            transactionOpen.add(TransactionSynchronizationManager.isActualTransactionActive());
+            return call.callRealMethod();
+        }).when(passwordEncoder).matches(any(), any());
+        String email = randomEmail("bcrypt");
+        signUp(email, "Bcrypt User", "ATTENDEE");
+
+        assertThat(mvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(loginRequest(email, PASSWORD))))
+                .hasStatusOk();
+        assertThat(mvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(loginRequest(email, "WrongPassword1!"))))
+                .hasStatus(HttpStatus.UNAUTHORIZED);
+
+        // Sign-up encodes once, each login matches once
+        assertThat(transactionOpen).containsExactly(false, false, false);
     }
 
     @Test

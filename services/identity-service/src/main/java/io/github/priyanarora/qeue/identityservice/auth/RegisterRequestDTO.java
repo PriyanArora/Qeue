@@ -1,17 +1,16 @@
 package io.github.priyanarora.qeue.identityservice.auth;
 
+import io.github.priyanarora.qeue.identityservice.account.PasswordPolicy;
 import io.github.priyanarora.qeue.identityservice.user.UserRole;
 
-import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import org.hibernate.validator.constraints.CodePointLength;
 
 import java.util.Locale;
-
-import static java.nio.charset.StandardCharsets.UTF_8;
 
 record RegisterRequestDTO(
         @NotBlank(message = "Email is required")
@@ -21,7 +20,8 @@ record RegisterRequestDTO(
         String email,
 
         @NotBlank(message = "Password is required")
-        @Size(min = 8, max = 72, message = "Password must be between 8 and 72 characters")
+        @CodePointLength(min = 15, max = 64, message = "Password must be between 15 and 64 characters")
+        @PasswordPolicy
         String password,
 
         @NotBlank(message = "Display name is required")
@@ -34,11 +34,5 @@ record RegisterRequestDTO(
     // Trims and lower-cases the email so checks, storage and login all see one form
     public RegisterRequestDTO {
         email = email == null ? null : email.trim().toLowerCase(Locale.ROOT);
-    }
-
-    // BCrypt rejects more than 72 bytes, and @Size counts characters.
-    @AssertTrue(message = "Password must be 72 bytes or fewer")
-    public boolean isPasswordWithinBcryptLimit() {
-        return password == null || password.getBytes(UTF_8).length <= 72;
     }
 }

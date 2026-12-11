@@ -4,6 +4,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.hibernate.exception.ConstraintViolationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.TransientDataAccessException;
 import org.springframework.http.HttpHeaders;
@@ -60,7 +61,9 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
     /** A lock wait, a statement or a pooled connection wait ran past its limit, so nothing changed. */
-    @ExceptionHandler({TransientDataAccessException.class, CannotCreateTransactionException.class})
+    // A repository call outside a transaction reports the pool wait as a resource failure
+    @ExceptionHandler({TransientDataAccessException.class, CannotCreateTransactionException.class,
+            DataAccessResourceFailureException.class})
     public ProblemDetail handleTransient(HttpServletRequest request) {
         log.warn("Busy action=transient_failure method={} path={}", request.getMethod(), request.getRequestURI());
         return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE,

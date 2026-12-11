@@ -46,9 +46,8 @@ export function SignupPage() {
       if (err instanceof ApiError) {
         setError(err.message);
 
-        // The UTF-8 byte-limit error arrives under its own key, so it is shown on the password field.
         if (err.fields) {
-          setFields({ password: err.fields.passwordWithinBcryptLimit, ...err.fields });
+          setFields(err.fields);
         }
       } else {
         setError('Could not create your account.');
@@ -135,10 +134,10 @@ export function SignupPage() {
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           aria-invalid={!!fields.password}
-          minLength={8}
+          minLength={15}
           required
         />
-        <FieldDescription>At least 8 characters.</FieldDescription>
+        <FieldDescription>15 to 64 characters. Common passwords are refused.</FieldDescription>
         <FieldError>{fields.password}</FieldError>
       </Field>
       <Button type="submit" size="lg" className="w-full" disabled={loading}>

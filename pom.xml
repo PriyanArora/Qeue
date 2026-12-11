@@ -21,6 +21,7 @@
         <spring-cloud.version>2026.0.0</spring-cloud.version>
         <maven-checkstyle-plugin.version>3.6.0</maven-checkstyle-plugin.version>
         <checkstyle.version>14.5.0</checkstyle.version>
+        <threeten-extra.version>1.11.0</threeten-extra.version>
     </properties>
 
     <modules>
@@ -45,6 +46,12 @@
                 <groupId>com.atlassian.oai</groupId>
                 <artifactId>openapi-request-validator-mockmvc</artifactId>
                 <version>3.0.0</version>
+            </dependency>
+            <dependency>
+                <!-- MutableClock lets identity tests move time. -->
+                <groupId>org.threeten</groupId>
+                <artifactId>threeten-extra</artifactId>
+                <version>${threeten-extra.version}</version>
             </dependency>
         </dependencies>
     </dependencyManagement>

@@ -19,6 +19,7 @@ import java.security.KeyFactory;
 import java.security.interfaces.RSAPrivateCrtKey;
 import java.security.interfaces.RSAPublicKey;
 import java.security.spec.RSAPublicKeySpec;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -34,8 +35,9 @@ public class TokenIssuer {
 
     private final JwtEncoder encoder;
     private final JwtProperties properties;
+    private final Clock clock;
 
-    public TokenIssuer(JwtProperties properties) throws IOException, GeneralSecurityException {
+    public TokenIssuer(JwtProperties properties, Clock clock) throws IOException, GeneralSecurityException {
         RSAPrivateCrtKey privateKey = readPrivateKey(properties);
 
         if (privateKey.getModulus().bitLength() < MIN_KEY_BITS) {
@@ -47,10 +49,11 @@ public class TokenIssuer {
         RSAPublicKey publicKey = (RSAPublicKey) KeyFactory.getInstance("RSA").generatePublic(publicSpec);
         this.encoder = NimbusJwtEncoder.withKeyPair(publicKey, privateKey).build();
         this.properties = properties;
+        this.clock = clock;
     }
 
     public Jwt issue(User user) {
-        Instant issuedAt = Instant.now();
+        Instant issuedAt = clock.instant();
         JwtClaimsSet claims = JwtClaimsSet.builder()
                 .issuer(properties.issuer())
                 .audience(List.of(properties.audience()))
