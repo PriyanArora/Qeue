@@ -26,7 +26,9 @@ import static io.github.priyanarora.qeue.gatewayservice.config.GatewayJwtPropert
 
 @Configuration
 class SecurityConfig {
-    private static final Set<String> ROLES = Set.of("ORGANIZER", "ATTENDEE");
+    private static final String ORGANIZER = "ORGANIZER";
+    private static final String ATTENDEE = "ATTENDEE";
+    private static final Set<String> ROLES = Set.of(ORGANIZER, ATTENDEE);
 
     // Boot adds this to its timestamp and audience checks, issuer-uri would switch it to OIDC discovery
     @Bean
@@ -71,11 +73,11 @@ class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/auth/me").authenticated()
                         .requestMatchers(HttpMethod.POST,
                                 "/api/events/{eventId}/registrations",
-                                "/api/events/{eventId}/surveys/{surveyId}/responses").hasRole("ATTENDEE")
-                        .requestMatchers(HttpMethod.DELETE, "/api/registrations/{registrationId}").hasRole("ATTENDEE")
+                                "/api/events/{eventId}/surveys/{surveyId}/responses").hasRole(ATTENDEE)
+                        .requestMatchers(HttpMethod.DELETE, "/api/registrations/{registrationId}").hasRole(ATTENDEE)
                         .requestMatchers(HttpMethod.GET,
                                 "/api/me/registrations",
-                                "/api/me/registrations/{registrationId}/ticket").hasRole("ATTENDEE")
+                                "/api/me/registrations/{registrationId}/ticket").hasRole(ATTENDEE)
                         .requestMatchers(HttpMethod.GET,
                                 "/api/organizer/events",
                                 "/api/organizer/events/{eventId}",
@@ -88,7 +90,7 @@ class SecurityConfig {
                                 "/api/organizer/events/{eventId}/registrations/{registrationId}",
                                 "/api/organizer/events/{eventId}/registrations/export.csv",
                                 "/api/organizer/events/{eventId}/analytics",
-                                "/api/organizer/events/{eventId}/surveys/{surveyId}/responses").hasRole("ORGANIZER")
+                                "/api/organizer/events/{eventId}/surveys/{surveyId}/responses").hasRole(ORGANIZER)
                         .requestMatchers(HttpMethod.POST,
                                 "/api/organizer/events",
                                 "/api/organizer/events/{eventId}/publish",
@@ -98,16 +100,16 @@ class SecurityConfig {
                                 "/api/organizer/events/{eventId}/speakers",
                                 "/api/organizer/events/{eventId}/sessions",
                                 "/api/organizer/events/{eventId}/surveys",
-                                "/api/organizer/events/{eventId}/check-in").hasRole("ORGANIZER")
+                                "/api/organizer/events/{eventId}/check-in").hasRole(ORGANIZER)
                         .requestMatchers(HttpMethod.PUT,
                                 "/api/organizer/events/{eventId}",
                                 "/api/organizer/events/{eventId}/registration-questions/{questionId}",
                                 "/api/organizer/events/{eventId}/registration-types/{typeId}",
                                 "/api/organizer/events/{eventId}/speakers/{speakerId}",
-                                "/api/organizer/events/{eventId}/sessions/{sessionId}").hasRole("ORGANIZER")
+                                "/api/organizer/events/{eventId}/sessions/{sessionId}").hasRole(ORGANIZER)
                         .requestMatchers(HttpMethod.DELETE,
                                 "/api/organizer/events/{eventId}/speakers/{speakerId}",
-                                "/api/organizer/events/{eventId}/sessions/{sessionId}").hasRole("ORGANIZER")
+                                "/api/organizer/events/{eventId}/sessions/{sessionId}").hasRole(ORGANIZER)
                         .anyRequest().denyAll())
                 .build();
     }
