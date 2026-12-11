@@ -86,6 +86,22 @@ class PagedListIntegrationTests extends RegistrationIntegrationTest {
                 .hasPathSatisfying("$.page.totalElements", value -> assertThat(value).isEqualTo(1));
     }
 
+    @Test
+    void blankAttendeeQueryMatchesEveryAttendee_CAP27() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        UUID organizerId = UUID.randomUUID();
+        inventoryRepository.saveAndFlush(inventory(eventId, organizerId, 5, 0, EventStatus.PUBLISHED));
+        registerAndReadId(eventId, UUID.randomUUID(), "first@example.com", "first-key");
+        registerAndReadId(eventId, UUID.randomUUID(), "second@example.com", "second-key");
+
+        assertThat(mvc.perform(get("/api/organizer/events/{eventId}/registrations", eventId)
+                        .headers(organizerHeaders(organizerId))
+                        .param("query", "   ")))
+                .hasStatusOk()
+                .bodyJson()
+                .hasPathSatisfying("$.page.totalElements", value -> assertThat(value).isEqualTo(2));
+    }
+
     private Fixture fixture() throws Exception {
         Fixture fixture = new Fixture(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
                 UUID.randomUUID() + "@example.com", UUID.randomUUID());

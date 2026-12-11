@@ -10,6 +10,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.io.BufferedWriter;
@@ -63,7 +64,7 @@ class OrganizerRegistrationService {
             String query,
             Pageable page) {
         EventInventory inventory = inventoryAccess.findOwned(organizerId, eventId);
-        String normalizedQuery = query == null ? "" : query.toLowerCase(Locale.ROOT);
+        String normalizedQuery = StringUtils.hasText(query) ? query.toLowerCase(Locale.ROOT) : "";
         Pageable newestFirst = PageRequest.of(page.getPageNumber(), page.getPageSize(),
                 RegistrationRepository.NEWEST_FIRST);
         Page<Registration> registrations = registrationRepository
