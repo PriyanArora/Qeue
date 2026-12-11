@@ -589,6 +589,21 @@ class RegistrationIntegrationTests extends RegistrationIntegrationTest {
         assertThat(inventoryRepository.findById(eventId).orElseThrow().getConfirmedCount()).isEqualTo(1);
     }
 
+    @Test
+    void registrationResponseCarriesEventTimezone_CAP29() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        UUID attendeeId = UUID.randomUUID();
+        eventInventoryConsumer.consumeEventMessage(eventMessage("EventPublished", eventId, "Zoned Lab", 10,
+                Map.of("timezone", "America/Halifax")), null);
+
+        assertThat(register(eventId, attendeeId, "zoned@example.com", "zoned-" + eventId, List.of()))
+                .hasStatus(HttpStatus.CREATED)
+                .bodyJson().extractingPath("$.timezone").isEqualTo("America/Halifax");
+        assertThat(mvc.perform(get("/api/me/registrations").headers(attendeeHeaders(attendeeId, "zoned@example.com"))))
+                .hasStatusOk()
+                .bodyJson().extractingPath("$.content[0].timezone").isEqualTo("America/Halifax");
+    }
+
     @ParameterizedTest
     @CsvSource({"YES_NO, banana", "YES_NO, yes", "RATING_1_TO_5, 6", "RATING_1_TO_5, banana"})
     void registrationAnswerOfWrongTypeIsRejected_CAP11(String questionType, String answer) throws Exception {

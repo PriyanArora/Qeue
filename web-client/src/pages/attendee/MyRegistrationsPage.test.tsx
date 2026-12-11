@@ -10,6 +10,7 @@ const registration: Registration = {
   eventId: event.id,
   eventTitle: event.title,
   startsAt: event.startsAt,
+  timezone: event.timezone,
   attendeeId: attendee.userId,
   attendeeEmail: attendee.email,
   attendeeDisplayNameSnapshot: attendee.displayName,
@@ -62,6 +63,15 @@ describe('my registrations', () => {
     expect(screen.queryByText(event.title)).not.toBeInTheDocument();
     release();
     expect(await screen.findByText('No registrations yet')).toBeInTheDocument();
+  });
+
+  // The test clock runs in UTC, so 10:00 proves the event's Halifax zone and not the browser zone (13:00)
+  it('myRegistrationsShowsEventZone (CAP29)', async () => {
+    mockApi({ 'GET /api/me/registrations?page=0': () => ({ body: pageOf([registration]) }) });
+    renderApp('/my/registrations', attendee);
+
+    expect(await screen.findByText(/10:00\sAM/)).toBeInTheDocument();
+    expect(screen.queryByText(/1:00\sPM/)).not.toBeInTheDocument();
   });
 
   it('cancels a registration with POST to its cancel route (CAP13)', async () => {

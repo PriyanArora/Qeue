@@ -20,6 +20,7 @@ final class RegistrationMapper {
                 registration.getEventId(),
                 inventory.getTitle(),
                 inventory.getStartsAt(),
+                inventory.getTimezone(),
                 registration.getAttendeeId(),
                 registration.getAttendeeEmail(),
                 registration.getAttendeeDisplayNameSnapshot(),
