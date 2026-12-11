@@ -24,7 +24,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/co
 import { useAuth } from '@/lib/auth';
 import { initials } from '@/lib/labels';
 import { Logo } from '@/components/layout/Logo';
-import { PATHS } from '@/paths';
+import { navLinks, PATHS } from '@/paths';
 import { cn } from 'cn';
 
 export function SiteHeader() {
@@ -33,11 +33,7 @@ export function SiteHeader() {
   const { pathname } = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  const navItems: [string, string][] = [
-    ['Browse events', PATHS.events],
-    ...(isAuthenticated && !isOrganizer ? [['My tickets', PATHS.myRegistrations] as [string, string]] : []),
-    ...(isOrganizer ? [['Organizer', PATHS.organizer] as [string, string]] : []),
-  ];
+  const navItems = navLinks(user?.role ?? null);
 
   const handleLogout = () => {
     logout();
@@ -52,7 +48,7 @@ export function SiteHeader() {
           <Logo />
           <NavigationMenu className="hidden md:flex">
             <NavigationMenuList>
-              {navItems.map(([label, to]) => (
+              {navItems.map(({ label, to }) => (
                 <NavigationMenuItem key={to}>
                   <NavigationMenuLink active={pathname.startsWith(to)} render={<NavLink to={to} />}>{label}</NavigationMenuLink>
                 </NavigationMenuItem>
@@ -81,7 +77,7 @@ export function SiteHeader() {
                   </DropdownMenuLabel>
                 </DropdownMenuGroup>
                 <DropdownMenuSeparator />
-                {navItems.map(([label, to]) => (
+                {navItems.map(({ label, to }) => (
                   <DropdownMenuItem key={to} render={<Link to={to} />}>
                     {label}
                   </DropdownMenuItem>
@@ -114,7 +110,7 @@ export function SiteHeader() {
               <SheetTitle>Menu</SheetTitle>
             </SheetHeader>
             <nav className="flex flex-col gap-1 px-4">
-              {navItems.map(([label, to]) => (
+              {navItems.map(({ label, to }) => (
                 <NavLink
                   key={to}
                   to={to}

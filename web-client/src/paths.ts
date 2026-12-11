@@ -44,6 +44,24 @@ export const GUARDED_PATHS = {
 
 export type GuardedPath = (typeof GUARDED_PATHS)[Role][number];
 
+interface NavItem {
+  label: string;
+  to: string;
+}
+
+const ROLE_NAV: Record<Role, NavItem[]> = {
+  ATTENDEE: [{ label: 'My tickets', to: PATHS.myRegistrations }],
+  ORGANIZER: [
+    { label: 'Organizer dashboard', to: PATHS.organizer },
+    { label: 'Create an event', to: PATHS.organizerNewEvent },
+  ],
+};
+
+/** The links the header, its mobile sheet and the footer show to `role`, or to a signed-out visitor. */
+export function navLinks(role: Role | null): NavItem[] {
+  return [{ label: 'Browse events', to: PATHS.events }, ...(role ? ROLE_NAV[role] : [])];
+}
+
 /** The organizer event tabs, each a child route of `PATHS.organizerEvent`, with `.` as the index tab. */
 export const EVENT_TABS = {
   overview: { to: '.', label: 'Overview', icon: LayoutDashboard },
