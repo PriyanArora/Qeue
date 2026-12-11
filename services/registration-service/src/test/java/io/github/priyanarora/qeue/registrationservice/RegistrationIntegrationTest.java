@@ -187,6 +187,11 @@ public abstract class RegistrationIntegrationTest {
                 .content(objectMapper.writeValueAsString(Map.of("ticketCode", ticketCode))));
     }
 
+    protected void endEvent(UUID eventId) {
+        jdbcTemplate.update("update event_inventory set starts_at = now() - interval '3 hours', "
+                + "ends_at = now() - interval '1 hour' where event_id = ?", eventId);
+    }
+
     protected void lockEvent(UUID eventId) {
         jdbcTemplate.queryForList("select event_id from event_inventory where event_id = ? for update", eventId);
     }

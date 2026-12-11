@@ -2,6 +2,7 @@ package io.github.priyanarora.qeue.registrationservice.ticket;
 
 import io.github.priyanarora.qeue.registrationservice.RegistrationIntegrationTest;
 import io.github.priyanarora.qeue.registrationservice.inventory.EventStatus;
+import io.github.priyanarora.qeue.registrationservice.registration.CheckInStatus;
 import io.github.priyanarora.qeue.registrationservice.registration.Registration;
 
 import org.junit.jupiter.api.Test;
@@ -192,6 +193,35 @@ class TicketIntegrationTests extends RegistrationIntegrationTest {
         assertThat(results).containsExactly("409 Checked-in registrations cannot be cancelled");
         assertThat(outboxRows(registrationId, "RegistrationCancelled")).isZero();
         assertThat(inventoryRepository.findById(eventId).orElseThrow().getConfirmedCount()).isEqualTo(1);
+    }
+
+    @Test
+    void endedEventRejectsCheckIn_TIX13() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        UUID organizerId = UUID.randomUUID();
+        UUID earlyId = UUID.randomUUID();
+        UUID lateId = UUID.randomUUID();
+        inventoryRepository.saveAndFlush(inventory(eventId, organizerId, 5, 0, EventStatus.PUBLISHED));
+        UUID early = registerAndReadId(eventId, earlyId, "ended-early@example.com", "ended-early");
+        UUID late = registerAndReadId(eventId, lateId, "ended-late@example.com", "ended-late");
+        String earlyCode = readTicketCode(early, earlyId, "ended-early@example.com");
+        String lateCode = readTicketCode(late, lateId, "ended-late@example.com");
+        assertThat(checkIn(organizerId, eventId, earlyCode)).hasStatusOk();
+        endEvent(eventId);
+
+        assertThat(checkIn(organizerId, eventId, lateCode))
+                .hasStatus(HttpStatus.CONFLICT)
+                .bodyJson()
+                .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo("Event has ended"));
+        assertThat(checkIn(organizerId, eventId, earlyCode))
+                .hasStatusOk()
+                .bodyJson()
+                .hasPathSatisfying("$.firstCheckIn", value -> assertThat(value).isEqualTo(false));
+
+        assertThat(registrationRepository.findById(late).orElseThrow().getCheckInStatus())
+                .isEqualTo(CheckInStatus.NOT_CHECKED_IN);
+        assertThat(outboxRows(late, "CheckInCompleted")).isZero();
+        assertThat(outboxRows(early, "CheckInCompleted")).isEqualTo(1);
     }
 
     @Test

@@ -1,5 +1,6 @@
 package io.github.priyanarora.qeue.registrationservice.registration;
 
+import io.github.priyanarora.qeue.registrationservice.inventory.EventInventory;
 import io.github.priyanarora.qeue.registrationservice.inventory.RegistrationTypeInventory;
 
 import jakarta.persistence.Column;
@@ -88,10 +89,12 @@ public class Registration {
     }
 
     /** The attendee cancels a CONFIRMED registration and gets whether it changed, so its seat is released once. */
-    public boolean cancel(Instant now) {
+    public boolean cancel(EventInventory event, Instant now) {
         if (status == RegistrationStatus.CANCELLED) {
             return false;
         }
+
+        event.requireNotEnded(now);
 
         if (checkInStatus == CheckInStatus.CHECKED_IN) {
             throw new ResponseStatusException(CONFLICT, "Checked-in registrations cannot be cancelled");
@@ -112,7 +115,7 @@ public class Registration {
     }
 
     /** Checks in a CONFIRMED registration and returns whether this was its first check-in. */
-    public boolean checkIn(Instant now) {
+    public boolean checkIn(EventInventory event, Instant now) {
         if (status != RegistrationStatus.CONFIRMED) {
             throw new ResponseStatusException(CONFLICT, "Cancelled registrations cannot be checked in");
         }
@@ -120,6 +123,8 @@ public class Registration {
         if (checkInStatus == CheckInStatus.CHECKED_IN) {
             return false;
         }
+
+        event.requireNotEnded(now);
 
         checkInStatus = CheckInStatus.CHECKED_IN;
         checkedInAt = now;

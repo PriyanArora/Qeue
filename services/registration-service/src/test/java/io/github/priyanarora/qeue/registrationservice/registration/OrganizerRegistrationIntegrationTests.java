@@ -1,6 +1,7 @@
 package io.github.priyanarora.qeue.registrationservice.registration;
 
 import io.github.priyanarora.qeue.registrationservice.RegistrationIntegrationTest;
+import io.github.priyanarora.qeue.registrationservice.inventory.EventInventory;
 import io.github.priyanarora.qeue.registrationservice.inventory.EventStatus;
 import io.github.priyanarora.qeue.registrationservice.inventory.RegistrationTypeInventory;
 
@@ -54,7 +55,8 @@ class OrganizerRegistrationIntegrationTests extends RegistrationIntegrationTest 
         UUID eventId = UUID.randomUUID();
         UUID organizerId = UUID.randomUUID();
         UUID questionId = UUID.randomUUID();
-        inventoryRepository.saveAndFlush(inventory(eventId, organizerId, 5, 0, EventStatus.PUBLISHED));
+        EventInventory event = inventoryRepository.saveAndFlush(inventory(eventId, organizerId, 5, 0,
+                EventStatus.PUBLISHED));
         transactionTemplate.executeWithoutResult(status -> questionInventoryRepository.insertIfAbsent(questionId,
                 eventId, false, "TEXT"));
 
@@ -65,7 +67,7 @@ class OrganizerRegistrationIntegrationTests extends RegistrationIntegrationTest 
                 "answerText", "Vegetarian"
         )))).hasStatus(HttpStatus.CREATED);
         Registration cancelled = registration(eventId, attendee("beta@example.com"), "cancelled-key", Optional.empty());
-        cancelled.cancel(Instant.now());
+        cancelled.cancel(event, Instant.now());
         registrationRepository.saveAndFlush(cancelled);
         UUID typeId = UUID.randomUUID();
         RegistrationTypeInventory vip = typeInventoryRepository.saveAndFlush(typeInventory(eventId, typeId, "VIP", 5));

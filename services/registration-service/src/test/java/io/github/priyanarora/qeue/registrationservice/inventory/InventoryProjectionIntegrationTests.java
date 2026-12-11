@@ -334,4 +334,25 @@ class InventoryProjectionIntegrationTests extends RegistrationIntegrationTest {
                 .hasPathSatisfying("$.status", value -> assertThat(value).isEqualTo("CANCELLED"));
         assertThat(outboxRows(checkedIn, "RegistrationCancelled")).isEqualTo(1);
     }
+
+    @Test
+    void lateEventCancelledStillCancelsAfterTheEnd_CXL14() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        inventoryRepository.saveAndFlush(inventory(eventId, UUID.randomUUID(), 5, 0, EventStatus.PUBLISHED));
+        UUID first = registerAndReadId(eventId, UUID.randomUUID(), "late-one@example.com", "late-one");
+        UUID second = registerAndReadId(eventId, UUID.randomUUID(), "late-two@example.com", "late-two");
+        endEvent(eventId);
+
+        eventInventoryConsumer.consumeEventMessage(cancelledMessage(eventId));
+
+        assertThat(inventoryRepository.findById(eventId).orElseThrow().getConfirmedCount()).isZero();
+        assertThat(registrationRepository.findAllById(List.of(first, second)))
+                .extracting(Registration::getStatus)
+                .containsOnly(RegistrationStatus.CANCELLED);
+
+        for (UUID registrationId : List.of(first, second)) {
+            String payload = outboxMessage(registrationId, "RegistrationCancelled").orElseThrow().getPayloadJson();
+            assertThat(objectMapper.readTree(payload).get("reason").asText()).isEqualTo("EVENT_CANCELLED");
+        }
+    }
 }

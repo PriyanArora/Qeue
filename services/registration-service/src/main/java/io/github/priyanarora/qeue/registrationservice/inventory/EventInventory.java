@@ -128,6 +128,13 @@ public class EventInventory {
         }
     }
 
+    /** Nothing about the event changes once its end has passed. */
+    public void requireNotEnded(Instant now) {
+        if (!endsAt.isAfter(now)) {
+            throw new ResponseStatusException(CONFLICT, "Event has ended");
+        }
+    }
+
     public void takeSeat() {
         if (seatsLeft() <= 0) {
             throw new ResponseStatusException(CONFLICT, "Event is sold out");
