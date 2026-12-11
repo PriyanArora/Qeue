@@ -143,6 +143,6 @@ describe('event registration', () => {
     await user.click(screen.getByRole('button', { name: 'Confirm registration' }));
 
     expect(await screen.findByText("You're registered!")).toBeInTheDocument();
-    expect(screen.queryByRole('listitem', { name: /registered/i })).not.toBeInTheDocument();
+    expect(screen.getAllByText(/registered!/)).toHaveLength(1);
   });
 });
