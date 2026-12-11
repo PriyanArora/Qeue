@@ -25,7 +25,7 @@ import java.sql.Connection;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
-import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -48,7 +48,7 @@ class GlobalExceptionHandlerTests extends IdentityIntegrationTest {
 
     @Test
     void unexpectedErrorReturnsProblem_ERR8() {
-        MvcTestResult result = throwing(user -> { }).get().uri("/boom").exchange();
+        MvcTestResult result = throwing(() -> user(validEmail(), "Valid Row")).get().uri("/boom").exchange();
 
         assertThat(result)
                 .hasStatus(HttpStatus.INTERNAL_SERVER_ERROR)
@@ -58,17 +58,25 @@ class GlobalExceptionHandlerTests extends IdentityIntegrationTest {
         assertMatchesDefaultProblem(result.getResponse());
     }
 
-    static Stream<Named<Consumer<User>>> invalidUsers() {
+    static Stream<Named<Supplier<User>>> invalidUsers() {
         return Stream.of(
                 Named.of("CHECK: mixed-case email",
-                        user -> user.setEmail("Mixed-" + UUID.randomUUID() + "@Example.com")),
-                Named.of("NOT NULL: no display name", user -> user.setDisplayName(null)));
+                        () -> user("Mixed-" + UUID.randomUUID() + "@Example.com", "Invalid Row")),
+                Named.of("NOT NULL: no display name", () -> user(validEmail(), null)));
+    }
+
+    private static User user(String email, String displayName) {
+        return new User(email, "hash", displayName, UserRole.ATTENDEE);
+    }
+
+    private static String validEmail() {
+        return "valid-" + UUID.randomUUID() + "@example.com";
     }
 
     @ParameterizedTest
     @MethodSource("invalidUsers")
-    void checkViolationIsServerErrorNotConflict_ERR3(Consumer<User> breakUser) {
-        assertThat(throwing(breakUser).post().uri("/save-invalid").exchange())
+    void checkViolationIsServerErrorNotConflict_ERR3(Supplier<User> invalidUser) {
+        assertThat(throwing(invalidUser).post().uri("/save-invalid").exchange())
                 .hasStatus(HttpStatus.INTERNAL_SERVER_ERROR)
                 .bodyJson()
                 .extractingPath("$.detail").isEqualTo("Unexpected server error");
@@ -109,19 +117,19 @@ class GlobalExceptionHandlerTests extends IdentityIntegrationTest {
                 .extractingPath("$.detail").isEqualTo(BUSY);
     }
 
-    private MockMvcTester throwing(Consumer<User> breakUser) {
-        return MockMvcTester.of(List.of(new ThrowingController(users, breakUser)),
+    private MockMvcTester throwing(Supplier<User> invalidUser) {
+        return MockMvcTester.of(List.of(new ThrowingController(users, invalidUser)),
                 builder -> builder.setControllerAdvice(new GlobalExceptionHandler()).build());
     }
 
     @RestController
     static class ThrowingController {
         private final UserRepository users;
-        private final Consumer<User> breakUser;
+        private final Supplier<User> invalidUser;
 
-        ThrowingController(UserRepository users, Consumer<User> breakUser) {
+        ThrowingController(UserRepository users, Supplier<User> invalidUser) {
             this.users = users;
-            this.breakUser = breakUser;
+            this.invalidUser = invalidUser;
         }
 
         @GetMapping("/boom")
@@ -131,13 +139,7 @@ class GlobalExceptionHandlerTests extends IdentityIntegrationTest {
 
         @PostMapping("/save-invalid")
         void saveInvalid() {
-            User user = new User();
-            user.setEmail("valid-" + UUID.randomUUID() + "@example.com");
-            user.setPasswordHash("hash");
-            user.setDisplayName("Invalid Row");
-            user.setRole(UserRole.ATTENDEE);
-            breakUser.accept(user);
-            users.save(user);
+            users.save(invalidUser.get());
         }
     }
 

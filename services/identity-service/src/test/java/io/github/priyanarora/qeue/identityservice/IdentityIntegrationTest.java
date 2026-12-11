@@ -7,6 +7,7 @@ import com.atlassian.oai.validator.model.Response;
 import com.atlassian.oai.validator.report.LevelResolver;
 import com.atlassian.oai.validator.report.ValidationReport;
 import com.atlassian.oai.validator.whitelist.ValidationErrorsWhitelist;
+import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.micrometer.metrics.test.autoconfigure.AutoConfigureMetrics;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -21,15 +22,19 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
+import org.threeten.extra.MutableClock;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
 
@@ -75,6 +80,8 @@ public abstract class IdentityIntegrationTest {
                                     (message, operation, request, response) -> request.getPath().startsWith(ACTUATOR))))
             .build();
     protected static final String PASSWORD = "ValidPassword1!";
+    // The one clock every identity bean reads, moved by tests and reset before each
+    protected static final MutableClock CLOCK = MutableClock.epochUTC();
 
     /** Checks every MockMvc response against the identity contract. */
     @TestConfiguration(proxyBeanMethods = false)
@@ -93,6 +100,18 @@ public abstract class IdentityIntegrationTest {
 
     @MockitoSpyBean
     protected PasswordEncoder passwordEncoder;
+
+    @TestBean
+    private Clock clock;
+
+    static Clock clock() {
+        return CLOCK;
+    }
+
+    @BeforeEach
+    void resetClock() {
+        CLOCK.setInstant(Instant.now());
+    }
 
     // Goes through the base64: mapping in application.properties, as Compose and k8s set it
     @DynamicPropertySource

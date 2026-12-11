@@ -12,6 +12,7 @@ import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -25,6 +26,7 @@ class TokenIssuerTests {
 
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
             .withUserConfiguration(Config.class)
+            .withBean(Clock.class, Clock::systemUTC)
             .withPropertyValues(
                     "identity.jwt.issuer=qeue-identity",
                     "identity.jwt.audience=qeue-gateway",

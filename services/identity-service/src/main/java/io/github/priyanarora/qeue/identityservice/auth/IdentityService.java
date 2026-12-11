@@ -37,11 +37,8 @@ class IdentityService {
 
     @Transactional
     public AuthResponseDTO register(RegisterRequestDTO request) {
-        User user = new User();
-        user.setEmail(request.email());
-        user.setPasswordHash(passwordEncoder.encode(request.password()));
-        user.setDisplayName(request.displayName().trim());
-        user.setRole(request.role());
+        User user = new User(request.email(), passwordEncoder.encode(request.password()),
+                request.displayName().trim(), request.role());
 
         // saveAndFlush so a duplicate email fails here as a 409 from the handler, not at commit
         return toAuthResponse(userRepository.saveAndFlush(user));
