@@ -2,12 +2,12 @@ import { useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { AlertCircle, CheckCircle2, MessageSquareText } from 'lucide-react';
 import { toast } from 'sonner';
-import { eventsApi, registrationsApi, errorMessage } from '../lib/api';
-import { useApi } from '../hooks/useApi';
-import { useAuth } from '../lib/auth';
-import type { SurveyAnswer } from '../lib/types';
-import { Container, PageHeader, PageLoading } from '../components/layout/Page';
-import { QuestionField } from '../components/events/QuestionField';
+import { eventsApi, registrationsApi, errorMessage } from '@/lib/api';
+import { useApi } from '@/hooks/useApi';
+import { useAuth } from '@/lib/auth';
+import type { SurveyAnswer } from '@/lib/types';
+import { Container, PageHeader, PageLoading } from '@/components/layout/Page';
+import { QuestionField } from '@/pages/events/QuestionField';
 import { Alert, AlertAction, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -19,24 +19,41 @@ export function EventSurveyPage() {
   const navigate = useNavigate();
   const { isAuthenticated, isAttendee } = useAuth();
 
-  const { data: survey, initialLoading, error, errorStatus, reload } = useApi((s) => eventsApi.activeSurvey(eventId, s), [eventId]);
+  const surveyLoad = useApi((s) => eventsApi.activeSurvey(eventId, s), [eventId]);
+  const eventLoad = useApi((s) => eventsApi.get(eventId, s), [eventId]);
+  const { data: survey } = surveyLoad;
+  const { data: event } = eventLoad;
+  const loads = [surveyLoad, eventLoad];
+  const initialLoading = loads.some((l) => l.initialLoading);
+  // A 404 from either load means no open survey, so it shows the empty state.
+  const failed = loads.find((l) => l.error && l.errorStatus !== 404);
+
+  const reload = () => {
+    for (const l of loads) {
+      if (l.error) {
+        l.reload();
+      }
+    }
+  };
+
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState(false);
 
-  if (initialLoading) return <PageLoading label="Loading survey…" />;
+  if (initialLoading) {
+    return <PageLoading label="Loading survey…" />;
+  }
 
   const eventPath = `/events/${eventId}`;
 
-  // The API answers 404 when no survey is open; anything else is a real failure.
-  if (error && errorStatus !== 404) {
+  if (failed) {
     return (
       <Container size="md">
         <Alert variant="destructive">
           <AlertCircle />
           <AlertTitle>Could not load the survey</AlertTitle>
-          <AlertDescription>{error}</AlertDescription>
+          <AlertDescription>{failed.error}</AlertDescription>
           <AlertAction>
             <Button variant="outline" size="xs" onClick={reload}>
               Retry
@@ -47,7 +64,7 @@ export function EventSurveyPage() {
     );
   }
 
-  if (!survey) {
+  if (!survey || !event) {
     return (
       <Container size="md">
         <Empty className="border">
@@ -78,7 +95,7 @@ export function EventSurveyPage() {
             <EmptyMedia variant="icon">
               <CheckCircle2 />
             </EmptyMedia>
-            <EmptyTitle className="text-xl">Thank you!</EmptyTitle>
+            <EmptyTitle>Thank you!</EmptyTitle>
             <EmptyDescription>Your feedback has been recorded.</EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
@@ -95,29 +112,42 @@ export function EventSurveyPage() {
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+
     if (!isAuthenticated) {
-      navigate('/login', { state: { from: `${eventPath}/survey` } });
+      void navigate('/login', { state: { from: `${eventPath}/survey` } });
       return;
     }
+
     const errs: Record<string, string> = {};
+
     for (const q of questions) {
-      if (q.required && !(answers[q.id] ?? '').trim()) errs[q.id] = 'This question is required.';
+      if (q.required && !(answers[q.id] ?? '').trim()) {
+        errs[q.id] = 'This question is required.';
+      }
     }
+
     setFieldErrors(errs);
-    if (Object.keys(errs).length > 0) return;
+
+    if (Object.keys(errs).length > 0) {
+      return;
+    }
 
     setSubmitting(true);
+
     try {
       const answerList: SurveyAnswer[] = questions.flatMap<SurveyAnswer>((q) => {
         const raw = (answers[q.id] ?? '').trim();
-        if (!raw) return [];
+
+        if (!raw) {
+          return [];
+        }
+
         return q.questionType === 'RATING_1_TO_5'
           ? [{ questionId: q.id, ratingValue: Number(raw) }]
           : [{ questionId: q.id, answerText: raw }];
       });
       await registrationsApi.submitSurvey(eventId, survey.id, { answers: answerList });
       setDone(true);
-      toast.success('Thanks for your feedback!');
     } catch (err) {
       toast.error(errorMessage(err, 'Could not submit your response.'));
     } finally {
@@ -131,13 +161,13 @@ export function EventSurveyPage() {
       <PageHeader
         breadcrumbs={[
           { label: 'Events', to: '/events' },
-          { label: 'Event', to: eventPath },
+          { label: event.title, to: eventPath },
           { label: 'Survey' },
         ]}
         title={survey.title}
         description="Help the organizer improve future events. It only takes a minute."
       />
-      <form onSubmit={submit} noValidate>
+      <form onSubmit={(e) => void submit(e)} noValidate>
         <Card>
           <CardContent className="flex flex-col gap-6">
             {questions.map((q) => (
@@ -159,7 +189,7 @@ export function EventSurveyPage() {
             <p className="mr-4 self-center text-sm text-muted-foreground">Sign in as an attendee to submit feedback.</p>
           ) : null}
           <Button type="submit" size="lg" disabled={submitting || (isAuthenticated && !isAttendee)}>
-            {submitting ? <Spinner aria-hidden /> : null}
+            {submitting ? <Spinner data-icon="inline-start" aria-hidden /> : null}
             {isAuthenticated ? 'Submit feedback' : 'Sign in to submit'}
           </Button>
         </div>

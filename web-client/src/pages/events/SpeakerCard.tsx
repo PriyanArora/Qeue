@@ -1,5 +1,5 @@
-import { initials } from '../../lib/format';
-import type { Speaker } from '../../lib/types';
+import { initials } from '@/lib/labels';
+import type { Speaker } from '@/lib/types';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Item, ItemContent, ItemDescription, ItemMedia, ItemTitle } from '@/components/ui/item';
 

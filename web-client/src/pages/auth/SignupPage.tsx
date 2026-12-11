@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { AlertCircleIcon, CalendarCogIcon, TicketIcon } from 'lucide-react';
-import { AuthShell } from './AuthShell';
+import { AuthShell } from '@/pages/auth/AuthShell';
 import { Alert, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
@@ -18,9 +18,9 @@ import {
 import { Input } from '@/components/ui/input';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Spinner } from '@/components/ui/spinner';
-import { useAuth } from '../../lib/auth';
-import { ApiError } from '../../lib/api';
-import type { Role } from '../../lib/types';
+import { useAuth } from '@/lib/auth';
+import { ApiError } from '@/lib/api';
+import type { Role } from '@/lib/types';
 
 export function SignupPage() {
   const { register } = useAuth();
@@ -39,14 +39,18 @@ export function SignupPage() {
     setError(null);
     setFields({});
     setLoading(true);
+
     try {
       const user = await register({ email, password, displayName, role });
-      navigate(user.role === 'ORGANIZER' ? '/organizer' : '/events', { replace: true });
+      void navigate(user.role === 'ORGANIZER' ? '/organizer' : '/events', { replace: true });
     } catch (err) {
       if (err instanceof ApiError) {
         setError(err.message);
-        // The UTF-8 byte-limit error arrives under its own key; show it on the password field.
-        if (err.fields) setFields({ password: err.fields.passwordWithinBcryptLimit, ...err.fields });
+
+        // The UTF-8 byte-limit error arrives under its own key, so it is shown on the password field.
+        if (err.fields) {
+          setFields({ password: err.fields.passwordWithinBcryptLimit, ...err.fields });
+        }
       } else {
         setError('Could not create your account.');
       }
@@ -68,7 +72,7 @@ export function SignupPage() {
       }
     >
       <title>Sign up | qeue</title>
-      <form onSubmit={submit}>
+      <form onSubmit={(e) => void submit(e)}>
         <FieldGroup>
           {error ? (
             <Alert variant="destructive">
@@ -151,7 +155,7 @@ export function SignupPage() {
             <FieldError>{fields.password}</FieldError>
           </Field>
           <Button type="submit" size="lg" className="w-full" disabled={loading}>
-            {loading ? <Spinner aria-hidden /> : null}
+            {loading ? <Spinner data-icon="inline-start" aria-hidden /> : null}
             Create account
           </Button>
         </FieldGroup>

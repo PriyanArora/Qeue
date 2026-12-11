@@ -1,16 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Search, Download, Users, Eye } from 'lucide-react';
 import { toast } from 'sonner';
-import { organizerApi, errorMessage } from '../../../lib/api';
-import { useApi } from '../../../hooks/useApi';
+import { organizerApi, errorMessage } from '@/lib/api';
+import { useApi } from '@/hooks/useApi';
 import type {
   Registration,
   RegistrationListParams,
   RegistrationStatus,
-} from '../../../lib/types';
-import { checkInMeta, formatDateTime, registrationStatusMeta } from '../../../lib/format';
-import { useEventContext } from '../eventContext';
-import { PageLoading } from '../../../components/layout/Page';
+} from '@/lib/types';
+import { checkInMeta, registrationStatusMeta, countLabel } from '@/lib/labels';
+import { formatDateTime } from '@/lib/datetime';
+import { useEventContext } from '@/pages/organizer/eventContext';
+import { PageLoading } from '@/components/layout/Page';
 import { Alert, AlertAction, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -39,10 +40,11 @@ const SORTS: { value: Sort; label: string }[] = [
   { value: 'statusDesc', label: 'Status Z–A' },
 ];
 
+const REGISTRATION_STATUSES: RegistrationStatus[] = ['CONFIRMED', 'CANCELLED'];
+
 const STATUSES: { value: RegistrationStatus | null; label: string }[] = [
   { value: null, label: 'All statuses' },
-  { value: 'CONFIRMED', label: 'Confirmed' },
-  { value: 'CANCELLED', label: 'Cancelled' },
+  ...REGISTRATION_STATUSES.map((value) => ({ value, label: registrationStatusMeta[value].label })),
 ];
 
 const SEARCH_DEBOUNCE_MS = 300;
@@ -92,6 +94,7 @@ export function AttendeesTab() {
 
   const exportCsv = async () => {
     setExporting(true);
+
     try {
       const blob = await organizerApi.exportRegistrationsCsv(event.id);
       const url = URL.createObjectURL(blob);
@@ -113,7 +116,7 @@ export function AttendeesTab() {
   const rows = data ?? [];
 
   return (
-    <div className="space-y-5">
+    <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h2 className="text-lg font-semibold tracking-tight">Attendees</h2>
@@ -121,8 +124,8 @@ export function AttendeesTab() {
             Everyone registered for this event. Filter, search, and export the list.
           </p>
         </div>
-        <Button size="sm" variant="outline" onClick={exportCsv} disabled={exporting}>
-          {exporting ? <Spinner aria-hidden /> : <Download />}
+        <Button size="sm" variant="outline" onClick={() => void exportCsv()} disabled={exporting}>
+          {exporting ? <Spinner data-icon="inline-start" aria-hidden /> : <Download data-icon="inline-start" />}
           Export CSV
         </Button>
       </div>
@@ -160,7 +163,11 @@ export function AttendeesTab() {
               ))}
             </SelectContent>
           </Select>
-          <Select items={SORTS} value={sort} onValueChange={(v) => { if (v) setSort(v); }}>
+          <Select items={SORTS} value={sort} onValueChange={(v) => {
+            if (v) {
+              setSort(v);
+            }
+          }}>
             <SelectTrigger aria-label="Sort">
               <SelectValue />
             </SelectTrigger>
@@ -226,9 +233,13 @@ export function AttendeesTab() {
         </Card>
       )}
 
-      {rows.length > 0 ? <p className="text-xs text-muted-foreground">{rows.length} registration(s)</p> : null}
+      {rows.length > 0 ? <p className="text-xs text-muted-foreground">{countLabel(rows.length, 'registration')}</p> : null}
 
-      <Sheet open={detail !== null} onOpenChange={(open) => { if (!open) setDetail(null); }}>
+      <Sheet open={detail !== null} onOpenChange={(open) => {
+        if (!open) {
+          setDetail(null);
+        }
+      }}>
         <SheetContent>
           {detail ? <RegistrationDetail registration={detail} questionText={questionText} /> : null}
         </SheetContent>
@@ -252,7 +263,7 @@ function RegistrationDetail({
         <SheetTitle>Registration detail</SheetTitle>
         <SheetDescription>{registration.attendeeEmail}</SheetDescription>
       </SheetHeader>
-      <div className="space-y-4 px-4">
+      <div className="flex flex-col gap-4 px-4">
         <dl className="grid grid-cols-2 gap-3">
           <Info label="Name">{registration.attendeeDisplayNameSnapshot}</Info>
           <Info label="Email">{registration.attendeeEmail}</Info>
@@ -272,7 +283,7 @@ function RegistrationDetail({
         {registration.answers.length > 0 ? (
           <div>
             <p className="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">Answers</p>
-            <ul className="space-y-2">
+            <ul className="flex flex-col gap-2">
               {registration.answers.map((a) => (
                 <li key={a.questionId} className="rounded-lg bg-muted/50 px-3 py-2">
                   <p className="text-xs text-muted-foreground">{questionText.get(a.questionId) ?? 'Question'}</p>

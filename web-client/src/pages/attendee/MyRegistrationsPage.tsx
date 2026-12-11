@@ -8,16 +8,11 @@ import {
   MessageSquareTextIcon,
   TicketIcon,
 } from 'lucide-react';
-import { registrationsApi, errorMessage } from '../../lib/api';
-import { useApi } from '../../hooks/useApi';
-import type { Registration } from '../../lib/types';
-import {
-  checkInMeta,
-  formatDate,
-  formatTime,
-  hasStarted,
-  registrationStatusMeta,
-} from '../../lib/format';
+import { registrationsApi, errorMessage } from '@/lib/api';
+import { useApi } from '@/hooks/useApi';
+import type { Registration } from '@/lib/types';
+import { checkInMeta, registrationStatusMeta } from '@/lib/labels';
+import { formatDate, formatTime, hasStarted } from '@/lib/datetime';
 import { Container, PageHeader, PageLoading } from '@/components/layout/Page';
 import { Alert, AlertAction, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -38,8 +33,8 @@ import {
   ItemGroup,
   ItemTitle,
 } from '@/components/ui/item';
-import { ConfirmDialog } from '../../components/organizer/ConfirmDialog';
-import { TicketModal } from '../../components/events/TicketModal';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { TicketModal } from '@/pages/attendee/TicketModal';
 
 export function MyRegistrationsPage() {
   const { data, initialLoading, error, reload, setData } = useApi((s) => registrationsApi.mine(s), []);
@@ -55,8 +50,12 @@ export function MyRegistrationsPage() {
   }, [data]);
 
   const doCancel = async () => {
-    if (!cancelFor) return;
+    if (!cancelFor) {
+      return;
+    }
+
     const target = cancelFor;
+
     try {
       const updated = await registrationsApi.cancel(target.registrationId);
       setData((prev) =>
@@ -112,7 +111,7 @@ export function MyRegistrationsPage() {
           </EmptyContent>
         </Empty>
       ) : (
-        <div className="space-y-10">
+        <div className="flex flex-col gap-10">
           <RegSection title="Upcoming" regs={upcoming} onTicket={setTicketFor} onCancel={setCancelFor} />
           <RegSection title="Past" regs={past} onTicket={setTicketFor} onCancel={setCancelFor} past />
         </div>
@@ -146,7 +145,10 @@ function RegSection({
   onCancel: (r: Registration) => void;
   past?: boolean;
 }) {
-  if (regs.length === 0) return null;
+  if (regs.length === 0) {
+    return null;
+  }
+
   return (
     <section>
       <h2 className="mb-4 flex items-center gap-2 text-sm font-medium text-muted-foreground">
@@ -180,7 +182,7 @@ function RegSection({
               <ItemActions>
                 {!cancelled ? (
                   <Button size="sm" onClick={() => onTicket(r)}>
-                    <TicketIcon />
+                    <TicketIcon data-icon="inline-start" />
                     Ticket
                   </Button>
                 ) : null}
@@ -191,7 +193,7 @@ function RegSection({
                   </Link>
                 ) : !cancelled ? (
                   <Button size="sm" variant="destructive" onClick={() => onCancel(r)}>
-                    <BanIcon />
+                    <BanIcon data-icon="inline-start" />
                     Cancel
                   </Button>
                 ) : null}

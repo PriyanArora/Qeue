@@ -9,7 +9,7 @@ const apiProxy = { '/api': { target: 'http://localhost:8080', changeOrigin: true
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   resolve: {
-    alias: { '@': path.resolve(__dirname, './src') },
+    alias: { '@': path.resolve(import.meta.dirname, './src') },
   },
   server: { proxy: apiProxy },
   preview: { proxy: apiProxy },

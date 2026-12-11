@@ -1,21 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ApiError, errorMessage } from '../lib/api';
+import { ApiError, errorMessage } from '@/lib/api';
 
 interface AsyncState<T> {
   data: T | null;
   error: string | null;
-  /** HTTP status of the failed call; 0 for network errors, null when it was not an ApiError. */
+  /** HTTP status of the failed call, 0 for network errors, null when it was not an ApiError. */
   errorStatus: number | null;
-  /** True only until the first result arrives; refetches keep showing the previous data. */
+  /** True only until the first result arrives, refetches keep showing the previous data. */
   initialLoading: boolean;
   reload: () => void;
   setData: (updater: T | ((prev: T | null) => T)) => void;
 }
 
-/**
- * Runs `fn` on mount and whenever `deps` change, exposing loading/error/data.
- * `fn` receives an AbortSignal so in-flight requests are cancelled on unmount.
- */
+/** Runs `fn` on mount and on each `deps` change, aborting the in-flight call on unmount. */
 export function useApi<T>(
   fn: (signal: AbortSignal) => Promise<T>,
   deps: unknown[] = [],
@@ -46,7 +43,10 @@ export function useApi<T>(
         }
       })
       .catch((err) => {
-        if (controller.signal.aborted || (err as Error).name === 'AbortError') return;
+        if (controller.signal.aborted || (err as Error).name === 'AbortError') {
+          return;
+        }
+
         setError(errorMessage(err, 'Something went wrong.'));
         setErrorStatus(err instanceof ApiError ? err.status : null);
         setLoading(false);

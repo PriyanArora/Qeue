@@ -16,8 +16,9 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Spinner } from '@/components/ui/spinner';
 import { Textarea } from '@/components/ui/textarea';
-import type { EventDetail, EventRequest } from '../../lib/types';
-import { EVENT_FORMATS, eventFormatLabel, fromZonedInputValue, isKeyOf, toZonedInputValue } from '../../lib/format';
+import type { EventDetail, EventRequest } from '@/lib/types';
+import { EVENT_FORMATS, eventFormatLabel, isKeyOf } from '@/lib/labels';
+import { fromZonedInputValue, toZonedInputValue } from '@/lib/datetime';
 
 const TIMEZONES = Intl.supportedValuesOf('timeZone');
 
@@ -25,7 +26,9 @@ function guessTz(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 }
 
-/** Shared create/edit form. Calls onSubmit with a validated EventRequest. */
+const DEFAULT_EVENT_CAPACITY = 100;
+
+/** Create and edit form that calls onSubmit with a validated EventRequest. */
 export function EventForm({
   initial,
   submitLabel,
@@ -52,7 +55,7 @@ export function EventForm({
     timezone: tz,
     startsAt: toZonedInputValue(initial?.startsAt, tz),
     endsAt: toZonedInputValue(initial?.endsAt, tz),
-    capacity: initial?.capacity ? String(initial.capacity) : '100',
+    capacity: initial?.capacity ? String(initial.capacity) : String(DEFAULT_EVENT_CAPACITY),
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -63,21 +66,59 @@ export function EventForm({
 
   const validate = (): EventRequest | null => {
     const e: Record<string, string> = {};
-    if (!form.title.trim()) e.title = 'Title is required.';
-    if (!form.description.trim()) e.description = 'Description is required.';
-    if (!form.category.trim()) e.category = 'Category is required.';
-    if (!form.venueName.trim()) e.venueName = 'Venue name is required.';
-    if (!form.venueCity.trim()) e.venueCity = 'City is required.';
-    if (!form.venueAddress.trim()) e.venueAddress = 'Address is required.';
-    if (!form.timezone) e.timezone = 'Timezone is required.';
-    if (!form.startsAt) e.startsAt = 'Start time is required.';
-    if (!form.endsAt) e.endsAt = 'End time is required.';
-    if (form.startsAt && form.endsAt && new Date(form.endsAt) <= new Date(form.startsAt))
+
+    if (!form.title.trim()) {
+      e.title = 'Title is required.';
+    }
+
+    if (!form.description.trim()) {
+      e.description = 'Description is required.';
+    }
+
+    if (!form.category.trim()) {
+      e.category = 'Category is required.';
+    }
+
+    if (!form.venueName.trim()) {
+      e.venueName = 'Venue name is required.';
+    }
+
+    if (!form.venueCity.trim()) {
+      e.venueCity = 'City is required.';
+    }
+
+    if (!form.venueAddress.trim()) {
+      e.venueAddress = 'Address is required.';
+    }
+
+    if (!form.timezone) {
+      e.timezone = 'Timezone is required.';
+    }
+
+    if (!form.startsAt) {
+      e.startsAt = 'Start time is required.';
+    }
+
+    if (!form.endsAt) {
+      e.endsAt = 'End time is required.';
+    }
+
+    if (form.startsAt && form.endsAt && new Date(form.endsAt) <= new Date(form.startsAt)) {
       e.endsAt = 'End must be after start.';
+    }
+
     const capacity = Number(form.capacity);
-    if (!Number.isInteger(capacity) || capacity < 1) e.capacity = 'Capacity must be at least 1.';
+
+    if (!Number.isInteger(capacity) || capacity < 1) {
+      e.capacity = 'Capacity must be at least 1.';
+    }
+
     setErrors(e);
-    if (Object.keys(e).length > 0) return null;
+
+    if (Object.keys(e).length > 0) {
+      return null;
+    }
+
     return {
       title: form.title.trim(),
       description: form.description.trim(),
@@ -97,8 +138,13 @@ export function EventForm({
   const submit = async (ev: FormEvent) => {
     ev.preventDefault();
     const body = validate();
-    if (!body) return;
+
+    if (!body) {
+      return;
+    }
+
     setBusy(true);
+
     try {
       await onSubmit(body);
     } finally {
@@ -128,14 +174,14 @@ export function EventForm({
   );
 
   return (
-    <form onSubmit={submit} className="flex flex-col gap-6">
+    <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-6">
       <Card>
         <CardHeader>
           <CardTitle>Basics</CardTitle>
         </CardHeader>
         <CardContent>
           <FieldGroup>
-            {field('title', 'Event title', text('title', 'Qeue Launch Night'))}
+            {field('title', 'Event title', text('title', 'qeue Launch Night'))}
             {field(
               'description',
               'Description',
@@ -222,7 +268,7 @@ export function EventForm({
                     }
                   >
                     {form.timezone || 'Select a timezone'}
-                    <ChevronsUpDown className="text-muted-foreground" />
+                    <ChevronsUpDown data-icon="inline-end" className="text-muted-foreground" />
                   </PopoverTrigger>
                   <PopoverContent align="start" className="w-(--anchor-width) p-0">
                     <Command>
@@ -294,7 +340,7 @@ export function EventForm({
           </Button>
         ) : null}
         <Button type="submit" disabled={busy}>
-          {busy ? <Spinner aria-hidden /> : null}
+          {busy ? <Spinner data-icon="inline-start" aria-hidden /> : null}
           {submitLabel}
         </Button>
       </div>

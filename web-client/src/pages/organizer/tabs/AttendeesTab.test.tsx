@@ -1,8 +1,9 @@
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import type { Registration, RegistrationQuestion } from '../../../lib/types';
-import { event, mockApi, organizer, renderApp } from '../../../test/app';
+import type { Registration, RegistrationQuestion } from '@/lib/types';
+import { event, organizer, renderApp } from '@/test/app';
+import { mockApi } from '@/test/fetch';
 
 const question: RegistrationQuestion = {
   id: 'q1',
@@ -33,7 +34,6 @@ const registration: Registration = {
 describe('attendees tab', () => {
   it('labels each answer with its question text', async () => {
     mockApi({
-      'GET /api/auth/me': () => ({ body: organizer }),
       [`GET /api/organizer/events/${event.id}`]: () => ({ body: event }),
       [`GET /api/organizer/events/${event.id}/registration-types`]: () => ({ body: [] }),
       [`GET /api/organizer/events/${event.id}/registration-questions`]: () => ({ body: [question] }),

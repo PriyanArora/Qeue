@@ -5,11 +5,12 @@ import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
-import { organizerApi } from '../../lib/api';
-import { useApi } from '../../hooks/useApi';
-import { useAuth } from '../../lib/auth';
-import { eventFormatLabel, eventStatusMeta, formatDate, formatTime } from '../../lib/format';
-import { Container, PageHeader, PageLoading } from '../../components/layout/Page';
+import { organizerApi } from '@/lib/api';
+import { useApi } from '@/hooks/useApi';
+import { useAuth } from '@/lib/auth';
+import { eventFormatLabel, eventStatusMeta } from '@/lib/labels';
+import { formatDate, formatTime } from '@/lib/datetime';
+import { Container, PageHeader, PageLoading } from '@/components/layout/Page';
 
 export function OrganizerDashboardPage() {
   const { user } = useAuth();
@@ -43,7 +44,7 @@ export function OrganizerDashboardPage() {
           <Card key={label} size="sm">
             <CardHeader>
               <CardDescription>{label}</CardDescription>
-              <CardTitle className="text-2xl tabular-nums">{value}</CardTitle>
+              <CardTitle className="tabular-nums">{value}</CardTitle>
             </CardHeader>
           </Card>
         ))}

@@ -1,14 +1,15 @@
 import type { ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { AlertCircle, ArrowRight, Building2, ClipboardList, Ticket } from 'lucide-react';
-import { eventsApi } from '../lib/api';
-import { useApi } from '../hooks/useApi';
-import { useAuth } from '../lib/auth';
-import { eventFormatLabel, eventStatusMeta, formatDate, formatDateTime, formatTime, hasStarted } from '../lib/format';
-import { Container, PageLoading } from '../components/layout/Page';
-import { EventBanner } from '../components/events/EventBanner';
-import { SpeakerCard } from '../components/events/SpeakerCard';
-import { AgendaList } from '../components/events/AgendaList';
+import { eventsApi } from '@/lib/api';
+import { useApi } from '@/hooks/useApi';
+import { useAuth } from '@/lib/auth';
+import { eventFormatLabel, eventStatusMeta } from '@/lib/labels';
+import { formatDate, formatDateTime, formatTime, hasStarted } from '@/lib/datetime';
+import { Container, PageLoading } from '@/components/layout/Page';
+import { EventBanner } from '@/components/events/EventBanner';
+import { SpeakerCard } from '@/pages/events/SpeakerCard';
+import { AgendaList } from '@/pages/events/AgendaList';
 import { Alert, AlertAction, AlertTitle } from '@/components/ui/alert';
 import { AspectRatio } from '@/components/ui/aspect-ratio';
 import { Badge } from '@/components/ui/badge';
@@ -28,7 +29,10 @@ export function EventDetailPage() {
   const { data: sessions } = useApi((s) => eventsApi.sessions(eventId, s), [eventId]);
   const { data: types } = useApi((s) => eventsApi.types(eventId, s), [eventId]);
 
-  if (initialLoading) return <PageLoading label="Loading event…" />;
+  if (initialLoading) {
+    return <PageLoading label="Loading event…" />;
+  }
+
   if (error || !event) {
     return (
       <Container>
@@ -53,15 +57,18 @@ export function EventDetailPage() {
   const registerPath = `/events/${eventId}/register`;
 
   const onRegister = () => {
-    if (isAuthenticated) navigate(registerPath);
-    else navigate('/login', { state: { from: registerPath } });
+    if (isAuthenticated) {
+      void navigate(registerPath);
+    } else {
+      void navigate('/login', { state: { from: registerPath } });
+    }
   };
 
   return (
     <Container>
       <title>{`${event.title} | qeue`}</title>
       <AspectRatio ratio={21 / 8} className="overflow-hidden rounded-xl">
-        <EventBanner event={event} rounded="rounded-none" />
+        <EventBanner event={event} />
       </AspectRatio>
       <div className="mt-6 flex flex-wrap items-center gap-2">
         <Badge variant="secondary">{event.category}</Badge>
@@ -170,7 +177,7 @@ export function EventDetailPage() {
                 <>
                   <Button size="lg" onClick={onRegister}>
                     Sign in to register
-                    <ArrowRight />
+                    <ArrowRight data-icon="inline-end" />
                   </Button>
                   <p className="text-center text-xs text-muted-foreground">
                     New here?{' '}
@@ -181,7 +188,7 @@ export function EventDetailPage() {
                 </>
               ) : isAttendee ? (
                 <Button size="lg" onClick={onRegister}>
-                  <Ticket />
+                  <Ticket data-icon="inline-start" />
                   Register for this event
                 </Button>
               ) : (

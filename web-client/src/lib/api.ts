@@ -23,17 +23,23 @@ import type {
   SurveySubmissionRequest,
   Ticket,
   User,
-} from './types';
+} from '@/lib/types';
 
-const TOKEN_KEY = 'qeue.token';
+export const TOKEN_KEY = 'qeue.token';
+
+/** Window event fired after a 401 clears the stored token. */
+export const UNAUTHORIZED_EVENT = 'qeue:unauthorized';
 
 export function getToken(): string | null {
   return localStorage.getItem(TOKEN_KEY);
 }
 
 export function setToken(token: string | null): void {
-  if (token) localStorage.setItem(TOKEN_KEY, token);
-  else localStorage.removeItem(TOKEN_KEY);
+  if (token) {
+    localStorage.setItem(TOKEN_KEY, token);
+  } else {
+    localStorage.removeItem(TOKEN_KEY);
+  }
 }
 
 /** Error thrown for non-2xx responses, carrying the ProblemDetail `detail` and `fields`. */
@@ -49,7 +55,7 @@ export class ApiError extends Error {
   }
 }
 
-/** RFC 9457 error body from the gateway and services; `fields` maps form field to message. */
+/** RFC 9457 error body from the gateway and services, where `fields` maps form field to message. */
 interface ProblemDetail {
   detail?: string;
   fields?: Record<string, string>;
@@ -66,12 +72,19 @@ interface RequestOptions {
 async function request<T>(url: string, options: RequestOptions = {}): Promise<T> {
   const { method = 'GET', body, auth = true, signal, responseType = 'json' } = options;
   const headers: Record<string, string> = {};
-  if (body !== undefined) headers['Content-Type'] = 'application/json';
+
+  if (body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+  }
 
   const token = getToken();
-  if (auth && token) headers['Authorization'] = `Bearer ${token}`;
+
+  if (auth && token) {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
 
   let response: Response;
+
   try {
     response = await fetch(url, {
       method,
@@ -80,12 +93,20 @@ async function request<T>(url: string, options: RequestOptions = {}): Promise<T>
       signal,
     });
   } catch (err) {
-    if ((err as Error).name === 'AbortError') throw err;
+    if ((err as Error).name === 'AbortError') {
+      throw err;
+    }
+
     throw new ApiError(0, 'Network error. Is the gateway running?');
   }
 
-  if (response.status === 204) return undefined as T;
-  if (responseType === 'blob' && response.ok) return (await response.blob()) as T;
+  if (response.status === 204) {
+    return undefined as T;
+  }
+
+  if (responseType === 'blob' && response.ok) {
+    return (await response.blob()) as T;
+  }
 
   const text = await response.text();
   const data = text ? parseJsonResponse(text, response) : null;
@@ -95,8 +116,9 @@ async function request<T>(url: string, options: RequestOptions = {}): Promise<T>
     // flips to logged-out instead of every call failing 401 until a reload.
     if (response.status === 401 && auth && token) {
       setToken(null);
-      window.dispatchEvent(new Event('qeue:unauthorized'));
+      window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
     }
+
     const problem: ProblemDetail = data && typeof data === 'object' ? data : {};
     throw new ApiError(
       response.status,
@@ -123,6 +145,7 @@ function parseJsonResponse(text: string, response: Response): unknown {
         'Unexpected response from API. Check the /api proxy configuration.',
       );
     }
+
     return text;
   }
 }
@@ -153,7 +176,11 @@ function path(strings: TemplateStringsArray, ...params: string[]): string {
 
 function qs(params: Record<string, string | undefined>): string {
   const entries = Object.entries(params).filter(([, v]) => v != null && v !== '');
-  if (entries.length === 0) return '';
+
+  if (entries.length === 0) {
+    return '';
+  }
+
   return '?' + new URLSearchParams(entries as [string, string][]).toString();
 }
 

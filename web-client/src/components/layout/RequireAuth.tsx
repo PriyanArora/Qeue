@@ -1,14 +1,16 @@
 import { Navigate, Outlet, useLocation } from 'react-router';
-import { useAuth } from '../../lib/auth';
-import type { Role } from '../../lib/types';
-import { PageLoading } from './Page';
+import { useAuth } from '@/lib/auth';
+import type { Role } from '@/lib/types';
+import { PageLoading } from '@/components/layout/Page';
 
 /** Guards routes by authentication and (optionally) a required role. */
 export function RequireAuth({ role }: { role?: Role }) {
   const { isAuthenticated, user, loading } = useAuth();
   const location = useLocation();
 
-  if (loading) return <PageLoading label="Checking your session…" />;
+  if (loading) {
+    return <PageLoading label="Checking your session…" />;
+  }
 
   if (!isAuthenticated) {
     return <Navigate to="/login" state={{ from: location.pathname + location.search }} replace />;

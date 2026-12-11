@@ -1,30 +1,30 @@
 import { lazy } from 'react';
 import { Routes, Route, Navigate } from 'react-router';
-import { AppLayout } from './components/layout/AppLayout';
-import { RequireAuth } from './components/layout/RequireAuth';
-import { LandingPage } from './pages/LandingPage';
-import { BrowseEventsPage } from './pages/BrowseEventsPage';
-import { LoginPage } from './pages/auth/LoginPage';
-import { SignupPage } from './pages/auth/SignupPage';
-import { EventCreatePage } from './pages/organizer/EventCreatePage';
-import { OrganizerDashboardPage } from './pages/organizer/OrganizerDashboardPage';
-import { OverviewTab } from './pages/organizer/tabs/OverviewTab';
-import { EventEditTab } from './pages/organizer/tabs/EventEditTab';
-import { CheckInTab } from './pages/organizer/tabs/CheckInTab';
-import { AnalyticsTab } from './pages/organizer/tabs/AnalyticsTab';
-import { ForbiddenPage, NotFoundPage } from './pages/StatusPages';
+import { AppLayout } from '@/components/layout/AppLayout';
+import { RequireAuth } from '@/components/layout/RequireAuth';
+import { LandingPage } from '@/pages/LandingPage';
+import { BrowseEventsPage } from '@/pages/events/BrowseEventsPage';
+import { LoginPage } from '@/pages/auth/LoginPage';
+import { SignupPage } from '@/pages/auth/SignupPage';
+import { EventCreatePage } from '@/pages/organizer/EventCreatePage';
+import { OrganizerDashboardPage } from '@/pages/organizer/OrganizerDashboardPage';
+import { OverviewTab } from '@/pages/organizer/tabs/OverviewTab';
+import { EventEditTab } from '@/pages/organizer/tabs/EventEditTab';
+import { CheckInTab } from '@/pages/organizer/tabs/CheckInTab';
+import { AnalyticsTab } from '@/pages/organizer/tabs/AnalyticsTab';
+import { ForbiddenPage, NotFoundPage } from '@/pages/StatusPages';
 
-const EventDetailPage = lazy(() => import('./pages/EventDetailPage').then((m) => ({ default: m.EventDetailPage })));
-const EventRegisterPage = lazy(() => import('./pages/EventRegisterPage').then((m) => ({ default: m.EventRegisterPage })));
-const EventSurveyPage = lazy(() => import('./pages/EventSurveyPage').then((m) => ({ default: m.EventSurveyPage })));
+const EventDetailPage = lazy(() => import('@/pages/events/EventDetailPage').then((m) => ({ default: m.EventDetailPage })));
+const EventRegisterPage = lazy(() => import('@/pages/events/EventRegisterPage').then((m) => ({ default: m.EventRegisterPage })));
+const EventSurveyPage = lazy(() => import('@/pages/events/EventSurveyPage').then((m) => ({ default: m.EventSurveyPage })));
 
-const MyRegistrationsPage = lazy(() => import('./pages/attendee/MyRegistrationsPage').then((m) => ({ default: m.MyRegistrationsPage })));
+const MyRegistrationsPage = lazy(() => import('@/pages/attendee/MyRegistrationsPage').then((m) => ({ default: m.MyRegistrationsPage })));
 
-const EventManageLayout = lazy(() => import('./pages/organizer/EventManageLayout').then((m) => ({ default: m.EventManageLayout })));
-const RegistrationTab = lazy(() => import('./pages/organizer/tabs/RegistrationTab').then((m) => ({ default: m.RegistrationTab })));
-const AgendaTab = lazy(() => import('./pages/organizer/tabs/AgendaTab').then((m) => ({ default: m.AgendaTab })));
-const AttendeesTab = lazy(() => import('./pages/organizer/tabs/AttendeesTab').then((m) => ({ default: m.AttendeesTab })));
-const SurveysTab = lazy(() => import('./pages/organizer/tabs/SurveysTab').then((m) => ({ default: m.SurveysTab })));
+const EventManageLayout = lazy(() => import('@/pages/organizer/EventManageLayout').then((m) => ({ default: m.EventManageLayout })));
+const RegistrationTab = lazy(() => import('@/pages/organizer/tabs/registration/RegistrationTab').then((m) => ({ default: m.RegistrationTab })));
+const AgendaTab = lazy(() => import('@/pages/organizer/tabs/agenda/AgendaTab').then((m) => ({ default: m.AgendaTab })));
+const AttendeesTab = lazy(() => import('@/pages/organizer/tabs/AttendeesTab').then((m) => ({ default: m.AttendeesTab })));
+const SurveysTab = lazy(() => import('@/pages/organizer/tabs/SurveysTab').then((m) => ({ default: m.SurveysTab })));
 
 export function App() {
   return (

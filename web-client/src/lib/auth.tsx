@@ -7,8 +7,8 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { authApi, getToken, setToken } from './api';
-import type { AuthResponse, Role, User } from './types';
+import { authApi, getToken, setToken, UNAUTHORIZED_EVENT } from '@/lib/api';
+import type { AuthResponse, Role, User } from '@/lib/types';
 
 function toUser({ userId, email, displayName, role }: AuthResponse): User {
   return { userId, email, displayName, role };
@@ -37,20 +37,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Only a stored token needs the /me round trip before the UI knows who is signed in.
   const [loading, setLoading] = useState(() => getToken() !== null);
 
-  // On mount, if a token is present, hydrate the user from /api/auth/me.
   useEffect(() => {
     const controller = new AbortController();
-    if (!getToken()) return;
+
+    if (!getToken()) {
+      return;
+    }
+
     authApi
       .me(controller.signal)
       .then(setUser)
       .catch((err: unknown) => {
-        // Ignore aborts (StrictMode double-mount / unmount). A 401 already cleared the token in api.ts.
-        if (controller.signal.aborted || (err as Error)?.name === 'AbortError') return;
+        // Aborts come from unmounting, and a 401 already cleared the token in api.ts.
+        if (controller.signal.aborted || (err as Error)?.name === 'AbortError') {
+          return;
+        }
+
         setUser(null);
       })
       .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
       });
     return () => controller.abort();
   }, []);
@@ -58,8 +66,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // api.ts fires this after clearing an expired/rejected token on a 401.
   useEffect(() => {
     const onUnauthorized = () => setUser(null);
-    window.addEventListener('qeue:unauthorized', onUnauthorized);
-    return () => window.removeEventListener('qeue:unauthorized', onUnauthorized);
+    window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
+    return () => window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
   }, []);
 
   const login = useCallback(async (email: string, password: string) => {
@@ -105,6 +113,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
 export function useAuth(): AuthState {
   const ctx = useContext(AuthContext);
-  if (!ctx) throw new Error('useAuth must be used within AuthProvider');
+
+  if (!ctx) {
+    throw new Error('useAuth must be used within AuthProvider');
+  }
+
   return ctx;
 }

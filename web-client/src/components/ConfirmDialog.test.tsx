@@ -1,11 +1,12 @@
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
-import { ConfirmDialog } from './ConfirmDialog';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 
 describe('ConfirmDialog', () => {
   it('stays open and busy until the confirm request settles, then closes', async () => {
     let finish = () => {};
+
     const onConfirm = () => new Promise<void>((resolve) => (finish = resolve));
     const onClose = vi.fn();
     render(

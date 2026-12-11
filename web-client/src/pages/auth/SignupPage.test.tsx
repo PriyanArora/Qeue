@@ -1,7 +1,8 @@
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { mockApi, renderApp } from '../../test/app';
+import { renderApp } from '@/test/app';
+import { mockApi } from '@/test/fetch';
 
 describe('signup', () => {
   it('shows the password byte-limit error on the password field', async () => {

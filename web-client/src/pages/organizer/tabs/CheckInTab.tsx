@@ -1,9 +1,9 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { ScanLine, CheckCircle2, XCircle, AlertTriangle } from 'lucide-react';
-import { organizerApi, errorMessage } from '../../../lib/api';
-import type { CheckInResponse } from '../../../lib/types';
-import { formatTime } from '../../../lib/format';
-import { useEventContext } from '../eventContext';
+import { organizerApi, errorMessage } from '@/lib/api';
+import type { CheckInResponse } from '@/lib/types';
+import { formatTime } from '@/lib/datetime';
+import { useEventContext } from '@/pages/organizer/eventContext';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -30,8 +30,14 @@ interface LogEntry {
 const LOG_LIMIT = 12;
 
 function OutcomeIcon({ outcome }: { outcome: Outcome }) {
-  if (outcome === 'CHECKED_IN') return <CheckCircle2 />;
-  if (outcome === 'ALREADY') return <AlertTriangle />;
+  if (outcome === 'CHECKED_IN') {
+    return <CheckCircle2 />;
+  }
+
+  if (outcome === 'ALREADY') {
+    return <AlertTriangle />;
+  }
+
   return <XCircle />;
 }
 
@@ -46,8 +52,13 @@ export function CheckInTab() {
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     const ticketCode = code.trim();
-    if (!ticketCode) return;
+
+    if (!ticketCode) {
+      return;
+    }
+
     setBusy(true);
+
     try {
       const res = await organizerApi.checkIn(event.id, ticketCode);
       const outcome: Outcome = res.firstCheckIn ? 'CHECKED_IN' : 'ALREADY';
@@ -55,7 +66,7 @@ export function CheckInTab() {
       setLast({ outcome, data: res, message });
       setLog((prev) => [{ outcome, email: res.attendeeEmail, message, at: res.checkedInAt }, ...prev].slice(0, LOG_LIMIT));
     } catch (err) {
-      // A 409 carries "Cancelled registrations cannot be checked in"; repeat scans are 200 with firstCheckIn false.
+      // A cancelled registration answers 409, a repeat scan answers 200 with firstCheckIn false.
       const message = errorMessage(err, 'Check-in failed.');
       const outcome: Outcome = 'ERROR';
       setLast({ outcome, message });
@@ -74,8 +85,8 @@ export function CheckInTab() {
           <CardTitle>Check-in</CardTitle>
           <CardDescription>Enter or scan an attendee's ticket code to check them in.</CardDescription>
         </CardHeader>
-        <CardContent className="space-y-5">
-          <form onSubmit={submit}>
+        <CardContent className="flex flex-col gap-5">
+          <form onSubmit={(e) => void submit(e)}>
             <Field>
               <FieldLabel htmlFor="ticket-code">Ticket code</FieldLabel>
               <div className="flex gap-2">
@@ -85,12 +96,13 @@ export function CheckInTab() {
                   value={code}
                   onChange={(e) => setCode(e.target.value.toUpperCase())}
                   placeholder="K7QM2XWJ4RT5HN3B"
+                  // eslint-disable-next-line jsx-a11y-x/no-autofocus -- staff scan tickets straight into this field
                   autoFocus
                   autoComplete="off"
                   className="font-mono tracking-widest"
                 />
                 <Button type="submit" disabled={busy}>
-                  {busy ? <Spinner aria-hidden /> : <ScanLine />}
+                  {busy ? <Spinner data-icon="inline-start" aria-hidden /> : <ScanLine data-icon="inline-start" />}
                   Check in
                 </Button>
               </div>

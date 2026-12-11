@@ -3,7 +3,7 @@ import { AlertCircle } from 'lucide-react';
 import { Alert, AlertAction, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
-import { PageLoading } from '../layout/Page';
+import { PageLoading } from '@/components/layout/Page';
 
 /** Titled list section with loading, error and empty states for an organizer resource. */
 export function ResourceSection({

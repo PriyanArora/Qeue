@@ -1,10 +1,12 @@
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import type { Survey } from '../lib/types';
-import { attendee, event, mockApi, organizer, renderApp } from '../test/app';
+import type { Survey } from '@/lib/types';
+import { attendee, event, organizer, renderApp } from '@/test/app';
+import { mockApi } from '@/test/fetch';
 
 const path = `/events/${event.id}/survey`;
 const apiPath = `GET /api/events/${event.id}/surveys/active`;
+const eventRoute = { [`GET /api/events/${event.id}`]: () => ({ body: event }) };
 
 const survey: Survey = {
   id: 's1',
@@ -15,14 +17,22 @@ const survey: Survey = {
 
 describe('event survey page', () => {
   it('shows the empty state when no survey is open (404)', async () => {
-    mockApi({ [apiPath]: () => ({ status: 404, body: { status: 404, detail: 'No active survey.' } }) });
+    mockApi({ ...eventRoute, [apiPath]: () => ({ status: 404, body: { status: 404, detail: 'No active survey.' } }) });
+    renderApp(path);
+
+    expect(await screen.findByText('No active survey')).toBeInTheDocument();
+  });
+
+  it('shows the empty state when the event is not public (404)', async () => {
+    const notFound = () => ({ status: 404, body: { status: 404, detail: 'Event not found.' } });
+    mockApi({ [`GET /api/events/${event.id}`]: notFound, [apiPath]: notFound });
     renderApp(path);
 
     expect(await screen.findByText('No active survey')).toBeInTheDocument();
   });
 
   it('shows an error with Retry, not the empty state, when the server fails', async () => {
-    mockApi({ [apiPath]: () => ({ status: 500, body: { status: 500, detail: 'Database is down.' } }) });
+    mockApi({ ...eventRoute, [apiPath]: () => ({ status: 500, body: { status: 500, detail: 'Database is down.' } }) });
     renderApp(path);
 
     expect(await screen.findByText('Database is down.')).toBeInTheDocument();
@@ -31,7 +41,7 @@ describe('event survey page', () => {
   });
 
   it('disables submit for a signed-in organizer and says why', async () => {
-    mockApi({ 'GET /api/auth/me': () => ({ body: organizer }), [apiPath]: () => ({ body: survey }) });
+    mockApi({ ...eventRoute, [apiPath]: () => ({ body: survey }) });
     renderApp(path, organizer);
 
     expect(await screen.findByText('Sign in as an attendee to submit feedback.')).toBeInTheDocument();
@@ -39,9 +49,17 @@ describe('event survey page', () => {
   });
 
   it('keeps submit enabled for an attendee', async () => {
-    mockApi({ 'GET /api/auth/me': () => ({ body: attendee }), [apiPath]: () => ({ body: survey }) });
+    mockApi({ ...eventRoute, [apiPath]: () => ({ body: survey }) });
     renderApp(path, attendee);
 
     expect(await screen.findByRole('button', { name: 'Submit feedback' })).toBeEnabled();
+  });
+
+  it('shows the event title in the survey breadcrumb', async () => {
+    mockApi({ ...eventRoute, [apiPath]: () => ({ body: survey }) });
+    renderApp(path, attendee);
+
+    const breadcrumb = await screen.findByRole('navigation', { name: 'breadcrumb' });
+    expect(within(breadcrumb).getByRole('link', { name: event.title })).toHaveAttribute('href', `/events/${event.id}`);
   });
 });

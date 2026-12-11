@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
-import { organizerApi, ApiError } from '../../lib/api';
-import type { EventRequest } from '../../lib/types';
-import { Container, PageHeader } from '../../components/layout/Page';
-import { EventForm } from '../../components/organizer/EventForm';
+import { organizerApi, ApiError } from '@/lib/api';
+import type { EventRequest } from '@/lib/types';
+import { Container, PageHeader } from '@/components/layout/Page';
+import { EventForm } from '@/pages/organizer/EventForm';
 
 export function EventCreatePage() {
   const navigate = useNavigate();
@@ -12,14 +12,18 @@ export function EventCreatePage() {
 
   const create = async (body: EventRequest) => {
     setServerErrors({});
+
     try {
       const created = await organizerApi.createEvent(body);
       toast.success('Event created as a draft.');
-      navigate(`/organizer/events/${created.id}`);
+      void navigate(`/organizer/events/${created.id}`);
     } catch (err) {
       if (err instanceof ApiError) {
         toast.error(err.message);
-        if (err.fields) setServerErrors(err.fields);
+
+        if (err.fields) {
+          setServerErrors(err.fields);
+        }
       } else {
         toast.error('Could not create the event.');
       }
@@ -37,7 +41,7 @@ export function EventCreatePage() {
       <EventForm
         submitLabel="Create event"
         onSubmit={create}
-        onCancel={() => navigate('/organizer')}
+        onCancel={() => void navigate('/organizer')}
         serverErrors={serverErrors}
       />
     </Container>

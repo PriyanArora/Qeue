@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fromZonedInputValue, toZonedInputValue } from './format';
+import { fromZonedInputValue, toZonedInputValue } from '@/lib/datetime';
 
 describe('datetime-local round-trip in the event timezone', () => {
   const instant = '2026-06-20T18:00:00.000Z';

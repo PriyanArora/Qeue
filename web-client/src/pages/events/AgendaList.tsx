@@ -1,15 +1,22 @@
 import { MapPin, Mic } from 'lucide-react';
-import type { Session } from '../../lib/types';
-import { formatDate, formatTime } from '../../lib/format';
+import type { Session } from '@/lib/types';
+import { formatDate, formatTime } from '@/lib/datetime';
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from '@/components/ui/item';
 
 /** Sessions grouped by day, sorted chronologically. */
 export function AgendaList({ sessions, timezone }: { sessions: Session[]; timezone?: string }) {
   const sorted = sessions.slice().sort((a, b) => +new Date(a.startsAt) - +new Date(b.startsAt));
   const days = new Map<string, Session[]>();
+
   for (const s of sorted) {
     const day = formatDate(s.startsAt, timezone);
-    days.set(day, [...(days.get(day) ?? []), s]);
+    const daySessions = days.get(day);
+
+    if (daySessions) {
+      daySessions.push(s);
+    } else {
+      days.set(day, [s]);
+    }
   }
 
   return (

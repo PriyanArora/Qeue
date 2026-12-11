@@ -19,11 +19,12 @@ import { Alert, AlertAction, AlertDescription, AlertTitle } from '@/components/u
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { organizerApi, errorMessage } from '../../lib/api';
-import { useApi } from '../../hooks/useApi';
-import { eventFormatLabel, eventStatusMeta, formatDate, formatTime } from '../../lib/format';
-import { Container, Breadcrumbs, PageLoading } from '../../components/layout/Page';
-import { ConfirmDialog } from '../../components/organizer/ConfirmDialog';
+import { organizerApi, errorMessage } from '@/lib/api';
+import { useApi } from '@/hooks/useApi';
+import { eventFormatLabel, eventStatusMeta } from '@/lib/labels';
+import { formatDate, formatTime } from '@/lib/datetime';
+import { Container, Breadcrumbs, PageLoading } from '@/components/layout/Page';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 
 const TABS = [
   { to: '.', label: 'Overview', icon: LayoutDashboard },
@@ -49,11 +50,16 @@ export function EventManageLayout() {
   // A failed background refetch keeps the page on screen and only warns.
   const loaded = event !== null;
   useEffect(() => {
-    if (error && loaded) toast.error(error);
+    if (error && loaded) {
+      toast.error(error);
+    }
   }, [error, loaded]);
 
-  if (initialLoading) return <PageLoading label="Loading event…" />;
-  if (!event)
+  if (initialLoading) {
+    return <PageLoading label="Loading event…" />;
+  }
+
+  if (!event) {
     return (
       <Container>
         <Alert variant="destructive">
@@ -68,6 +74,7 @@ export function EventManageLayout() {
         </Alert>
       </Container>
     );
+  }
 
   const publish = async () => {
     try {
@@ -78,6 +85,7 @@ export function EventManageLayout() {
       toast.error(errorMessage(err, 'Could not publish.'));
     }
   };
+
   const cancelEvent = async () => {
     try {
       await organizerApi.cancel(eventId);
@@ -119,13 +127,13 @@ export function EventManageLayout() {
               ) : null}
               {event.status === 'DRAFT' ? (
                 <Button onClick={() => setPublishOpen(true)}>
-                  <Send />
+                  <Send data-icon="inline-start" />
                   Publish
                 </Button>
               ) : null}
               {event.status !== 'CANCELLED' ? (
                 <Button variant="destructive" onClick={() => setCancelOpen(true)}>
-                  <Ban />
+                  <Ban data-icon="inline-start" />
                   Cancel event
                 </Button>
               ) : null}

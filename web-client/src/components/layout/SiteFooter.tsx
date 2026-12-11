@@ -1,6 +1,6 @@
 import { Link } from 'react-router';
 import { Separator } from '@/components/ui/separator';
-import { Logo } from './Logo';
+import { Logo } from '@/components/layout/Logo';
 
 const COLUMNS: { title: string; links: [string, string][] }[] = [
   {
@@ -37,7 +37,7 @@ export function SiteFooter() {
             {COLUMNS.map(({ title, links }) => (
               <div key={title}>
                 <h4 className="text-sm font-medium">{title}</h4>
-                <ul className="mt-3 space-y-2">
+                <ul className="mt-3 flex flex-col gap-2">
                   {links.map(([label, to]) => (
                     <li key={to}>
                       <Link to={to} className="text-sm text-muted-foreground hover:text-foreground">

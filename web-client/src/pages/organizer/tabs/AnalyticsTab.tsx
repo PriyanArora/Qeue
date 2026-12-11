@@ -1,7 +1,7 @@
-import { organizerApi } from '../../../lib/api';
-import { useApi } from '../../../hooks/useApi';
-import { useEventContext } from '../eventContext';
-import { PageLoading } from '../../../components/layout/Page';
+import { organizerApi } from '@/lib/api';
+import { useApi } from '@/hooks/useApi';
+import { useEventContext } from '@/pages/organizer/eventContext';
+import { PageLoading } from '@/components/layout/Page';
 import { Alert, AlertAction, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -12,7 +12,10 @@ export function AnalyticsTab() {
   const { event } = useEventContext();
   const { data, initialLoading, error, reload } = useApi((s) => organizerApi.analytics(event.id, s), [event.id]);
 
-  if (initialLoading) return <PageLoading />;
+  if (initialLoading) {
+    return <PageLoading />;
+  }
+
   if (error || !data) {
     return (
       <Alert variant="destructive">
@@ -38,7 +41,7 @@ export function AnalyticsTab() {
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="flex flex-col gap-6">
       <div>
         <h2 className="text-lg font-semibold tracking-tight">Analytics</h2>
         <p className="text-sm text-muted-foreground">Live registration and attendance metrics for this event.</p>
@@ -49,7 +52,7 @@ export function AnalyticsTab() {
           <Card key={s.label} size="sm">
             <CardHeader>
               <CardDescription>{s.label}</CardDescription>
-              <CardTitle className="text-2xl tabular-nums">{s.value}</CardTitle>
+              <CardTitle className="tabular-nums">{s.value}</CardTitle>
             </CardHeader>
           </Card>
         ))}
@@ -61,7 +64,7 @@ export function AnalyticsTab() {
             <CardTitle>Attendance</CardTitle>
             <CardDescription>Seats filled and attendees checked in.</CardDescription>
           </CardHeader>
-          <CardContent className="space-y-6">
+          <CardContent className="flex flex-col gap-6">
             <Progress value={fillPct}>
               <ProgressLabel>Capacity utilization</ProgressLabel>
               <ProgressValue />
@@ -95,7 +98,7 @@ export function AnalyticsTab() {
                 </EmptyHeader>
               </Empty>
             ) : (
-              <div className="space-y-4">
+              <div className="flex flex-col gap-4">
                 {data.registrationTypeBreakdown.map((t) => (
                   <Progress key={t.registrationTypeName} value={Math.round((t.confirmedCount / maxType) * 100)}>
                     <ProgressLabel>{t.registrationTypeName}</ProgressLabel>

@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { AlertCircleIcon, CheckIcon, CopyIcon, TicketIcon } from 'lucide-react';
-import { registrationsApi } from '../../lib/api';
-import { useApi } from '../../hooks/useApi';
-import type { Registration } from '../../lib/types';
-import { formatDateTime } from '../../lib/format';
+import { toast } from 'sonner';
+import { registrationsApi } from '@/lib/api';
+import { useApi } from '@/hooks/useApi';
+import type { Registration } from '@/lib/types';
+import { formatDateTime } from '@/lib/datetime';
 import { PageLoading } from '@/components/layout/Page';
 import { Alert, AlertTitle } from '@/components/ui/alert';
 import {
@@ -22,7 +23,7 @@ import {
 } from '@/components/ui/input-group';
 import { Item, ItemContent, ItemDescription, ItemMedia, ItemTitle } from '@/components/ui/item';
 
-/** Shows the ticket code of a confirmed registration; the code is the same on every view. */
+/** Shows the ticket code of a confirmed registration, the same code on every view. */
 export function TicketModal({
   registration,
   open,
@@ -33,7 +34,11 @@ export function TicketModal({
   onClose: () => void;
 }) {
   return (
-    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+    <Dialog open={open} onOpenChange={(next) => {
+      if (!next) {
+        onClose();
+      }
+    }}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Your ticket</DialogTitle>
@@ -53,10 +58,16 @@ function TicketBody({ registration }: { registration: Registration }) {
   const [copied, setCopied] = useState(false);
 
   const copy = () => {
-    if (!ticket) return;
-    navigator.clipboard?.writeText(ticket.ticketCode);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1800);
+    if (!ticket) {
+      return;
+    }
+
+    const showCopied = () => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    };
+
+    navigator.clipboard.writeText(ticket.ticketCode).then(showCopied, () => toast.error('Could not copy. Select the code instead.'));
   };
 
   return (

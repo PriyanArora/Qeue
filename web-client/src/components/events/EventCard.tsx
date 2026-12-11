@@ -1,12 +1,13 @@
 import { Link } from 'react-router';
 import { CalendarDays, MapPin, Users } from 'lucide-react';
-import type { EventSummary } from '../../lib/types';
-import { eventFormatLabel, formatDate, formatTime } from '../../lib/format';
+import type { EventSummary } from '@/lib/types';
+import { eventFormatLabel } from '@/lib/labels';
+import { formatDate, formatTime } from '@/lib/datetime';
 import { AspectRatio } from '@/components/ui/aspect-ratio';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
-import { EventBanner } from './EventBanner';
+import { EventBanner } from '@/components/events/EventBanner';
 
 export function EventCard({ event }: { event: EventSummary }) {
   const location =
@@ -15,7 +16,7 @@ export function EventCard({ event }: { event: EventSummary }) {
     <Link to={`/events/${event.id}`} className="block rounded-xl focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
       <Card className="h-full pt-0 transition-colors hover:bg-muted/40">
         <AspectRatio ratio={16 / 9}>
-          <EventBanner event={event} rounded="rounded-t-xl" />
+          <EventBanner event={event} className="rounded-t-xl" />
           <Badge variant="secondary" className="absolute top-3 right-3">
             {eventFormatLabel[event.eventFormat]}
           </Badge>

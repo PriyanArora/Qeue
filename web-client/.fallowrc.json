@@ -1,4 +1,5 @@
 {
-  "ignorePatterns": ["src/components/ui/**", "src/lib/api-types.ts"],
-  "ignoreDependencies": ["shadcn", "@base-ui/react", "class-variance-authority", "cmdk", "embla-carousel-react"]
+  "ignorePatterns": ["src/lib/api-types.ts"],
+  "ignoreExports": [{ "file": "src/components/ui/**", "exports": ["*"] }],
+  "ignoreDependencies": ["shadcn"]
 }

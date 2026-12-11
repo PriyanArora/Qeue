@@ -2,12 +2,12 @@ import { useMemo, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router';
 import { AlertCircle, CheckCircle2, Ticket } from 'lucide-react';
 import { toast } from 'sonner';
-import { eventsApi, registrationsApi, ApiError, errorMessage } from '../lib/api';
-import { useApi } from '../hooks/useApi';
-import { formatDate, formatTime, hasStarted, idempotencyKey } from '../lib/format';
-import type { RegistrationAnswer } from '../lib/types';
-import { Container, PageHeader, PageLoading } from '../components/layout/Page';
-import { QuestionField } from '../components/events/QuestionField';
+import { eventsApi, registrationsApi, ApiError, errorMessage } from '@/lib/api';
+import { useApi } from '@/hooks/useApi';
+import { formatDate, formatTime, hasStarted } from '@/lib/datetime';
+import type { RegistrationAnswer } from '@/lib/types';
+import { Container, PageHeader, PageLoading } from '@/components/layout/Page';
+import { QuestionField } from '@/pages/events/QuestionField';
 import { Alert, AlertAction, AlertTitle } from '@/components/ui/alert';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -25,6 +25,10 @@ import {
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Spinner } from '@/components/ui/spinner';
 
+function idempotencyKey(): string {
+  return `reg-${crypto.randomUUID()}`;
+}
+
 export function EventRegisterPage() {
   const { eventId = '' } = useParams();
 
@@ -38,7 +42,14 @@ export function EventRegisterPage() {
   const loads = [eventLoad, typesLoad, questionsLoad];
   const initialLoading = loads.some((l) => l.initialLoading);
   const error = loads.find((l) => l.error)?.error ?? null;
-  const reload = () => loads.forEach((l) => l.error && l.reload());
+
+  const reload = () => {
+    for (const l of loads) {
+      if (l.error) {
+        l.reload();
+      }
+    }
+  };
 
   const activeTypes = useMemo(
     () => (types ?? []).filter((t) => t.active).sort((a, b) => a.sortOrder - b.sortOrder),
@@ -54,10 +65,13 @@ export function EventRegisterPage() {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState(false);
-  // One key per form mount, so a retried submit replays the same registration (CAP-8).
+  // One key per form mount, so a retried submit replays the same registration.
   const [registrationKey] = useState(idempotencyKey);
 
-  if (initialLoading) return <PageLoading label="Loading registration…" />;
+  if (initialLoading) {
+    return <PageLoading label="Loading registration…" />;
+  }
+
   if (error || !event || !types || !questions) {
     return (
       <Container>
@@ -77,6 +91,7 @@ export function EventRegisterPage() {
   const eventPath = `/events/${eventId}`;
 
   const cancelled = event.status === 'CANCELLED';
+
   if (cancelled || hasStarted(event.startsAt)) {
     return (
       <Container size="md">
@@ -110,9 +125,9 @@ export function EventRegisterPage() {
             <EmptyMedia variant="icon">
               <CheckCircle2 />
             </EmptyMedia>
-            <EmptyTitle className="text-xl">You're registered!</EmptyTitle>
+            <EmptyTitle>You're registered!</EmptyTitle>
             <EmptyDescription>
-              You're confirmed for {event.title}. Your ticket is available in your tickets.
+              You're confirmed for {event.title}. Your ticket is in My registrations.
             </EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
@@ -131,18 +146,30 @@ export function EventRegisterPage() {
 
   const validate = (): boolean => {
     const errs: Record<string, string> = {};
-    if (activeTypes.length > 0 && !typeId) errs.type = 'Please choose a registration type.';
-    for (const q of activeQuestions) {
-      if (q.required && !(answers[q.id] ?? '').trim()) errs[q.id] = 'This question is required.';
+
+    if (activeTypes.length > 0 && !typeId) {
+      errs.type = 'Please choose a registration type.';
     }
+
+    for (const q of activeQuestions) {
+      if (q.required && !(answers[q.id] ?? '').trim()) {
+        errs[q.id] = 'This question is required.';
+      }
+    }
+
     setFieldErrors(errs);
     return Object.keys(errs).length === 0;
   };
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!validate()) return;
+
+    if (!validate()) {
+      return;
+    }
+
     setSubmitting(true);
+
     try {
       const answerList: RegistrationAnswer[] = activeQuestions
         .flatMap((q) => {
@@ -155,10 +182,12 @@ export function EventRegisterPage() {
         answers: answerList,
       });
       setDone(true);
-      toast.success("You're registered! Your ticket is ready.");
     } catch (err) {
       toast.error(errorMessage(err, 'Could not complete registration.'));
-      if (err instanceof ApiError && err.fields) setFieldErrors(err.fields);
+
+      if (err instanceof ApiError && err.fields) {
+        setFieldErrors(err.fields);
+      }
     } finally {
       setSubmitting(false);
     }
@@ -177,7 +206,7 @@ export function EventRegisterPage() {
         description={`${formatDate(event.startsAt, event.timezone)} · ${formatTime(event.startsAt, event.timezone)}`}
       />
 
-      <form onSubmit={submit} noValidate className="flex flex-col gap-6">
+      <form onSubmit={(e) => void submit(e)} noValidate className="flex flex-col gap-6">
         {activeTypes.length > 0 ? (
           <Card>
             <CardContent>
@@ -232,7 +261,7 @@ export function EventRegisterPage() {
             Cancel
           </Link>
           <Button type="submit" size="lg" disabled={submitting}>
-            {submitting ? <Spinner aria-hidden /> : <Ticket />}
+            {submitting ? <Spinner data-icon="inline-start" aria-hidden /> : <Ticket data-icon="inline-start" />}
             Confirm registration
           </Button>
         </div>

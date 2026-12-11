@@ -1,282 +1,29 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { Clock, MapPin, Pencil, Plus, Trash2 } from 'lucide-react';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
-import {
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemDescription,
-  ItemGroup,
-  ItemMedia,
-  ItemTitle,
-} from '@/components/ui/item';
+import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@/components/ui/item';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Spinner } from '@/components/ui/spinner';
 import { Textarea } from '@/components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
-import { organizerApi, errorMessage } from '../../../lib/api';
-import { useApi } from '../../../hooks/useApi';
-import { useSave } from '../../../hooks/useSave';
-import type { EventStatus, Session, SessionRequest, Speaker, SpeakerRequest } from '../../../lib/types';
-import {
-  eventStatusMeta,
-  formatDate,
-  formatTime,
-  fromZonedInputValue,
-  initials,
-  isKeyOf,
-  parseWholeNumber,
-  toZonedInputValue,
-} from '../../../lib/format';
-import { useEventContext } from '../eventContext';
-import { ConfirmDialog } from '../../../components/organizer/ConfirmDialog';
-import { ResourceSection } from '../../../components/organizer/ResourceSection';
+import { organizerApi, errorMessage } from '@/lib/api';
+import { useApi } from '@/hooks/useApi';
+import { useSave } from '@/pages/organizer/tabs/useSave';
+import type { EventStatus, Session, SessionRequest, Speaker } from '@/lib/types';
+import { eventStatusMeta, isKeyOf } from '@/lib/labels';
+import { formatDate, formatTime, fromZonedInputValue, toZonedInputValue } from '@/lib/datetime';
+import { DEFAULT_CAPACITY, parseWholeNumber } from '@/pages/organizer/tabs/numberField';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { ResourceSection } from '@/pages/organizer/tabs/ResourceSection';
 
 const SESSION_STATUSES: EventStatus[] = ['DRAFT', 'PUBLISHED', 'CANCELLED'];
 
-export function AgendaTab() {
-  const { event } = useEventContext();
-  const speakersState = useApi((s) => organizerApi.speakers(event.id, s), [event.id]);
-  const sessionsState = useApi((s) => organizerApi.sessions(event.id, s), [event.id]);
-
-  return (
-    <div className="flex flex-col gap-12">
-      <SpeakersSection eventId={event.id} state={speakersState} onChange={() => sessionsState.reload()} />
-      <SessionsSection
-        eventId={event.id}
-        timezone={event.timezone}
-        state={sessionsState}
-        speakers={speakersState.data ?? []}
-      />
-    </div>
-  );
-}
-
-/* ------------------------------------------------------------------ speakers */
-function SpeakersSection({
-  eventId,
-  state,
-  onChange,
-}: {
-  eventId: string;
-  state: ReturnType<typeof useApi<Speaker[]>>;
-  onChange: () => void;
-}) {
-  const { data, initialLoading, error, reload } = state;
-  const [editing, setEditing] = useState<Speaker | null>(null);
-  const [creating, setCreating] = useState(false);
-  const [removing, setRemoving] = useState<Speaker | null>(null);
-
-  const remove = async () => {
-    if (!removing) return;
-    try {
-      await organizerApi.deleteSpeaker(eventId, removing.id);
-      toast.success('Speaker removed.');
-      reload();
-      onChange();
-    } catch (err) {
-      toast.error(errorMessage(err, 'Could not remove speaker.'));
-    }
-  };
-
-  return (
-    <ResourceSection
-      title="Speakers"
-      description="Add the people presenting at your event, then assign them to sessions."
-      action={
-        <Button size="sm" onClick={() => setCreating(true)}>
-          <Plus />
-          Add speaker
-        </Button>
-      }
-      loading={initialLoading}
-      error={error}
-      onRetry={reload}
-      isEmpty={(data ?? []).length === 0}
-      emptyTitle="No speakers yet"
-      emptyDescription="Add speakers to feature them on the public event page."
-      emptyAction={
-        <Button size="sm" onClick={() => setCreating(true)}>
-          Add your first speaker
-        </Button>
-      }
-    >
-      <ItemGroup className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-        {(data ?? []).map((sp) => (
-          <Item key={sp.id} variant="outline" className="items-start">
-            <ItemMedia>
-              <Avatar size="lg">
-                {sp.photoUrl ? <AvatarImage src={sp.photoUrl} alt="" /> : null}
-                <AvatarFallback>{initials(sp.name)}</AvatarFallback>
-              </Avatar>
-            </ItemMedia>
-            <ItemContent>
-              <ItemTitle>{sp.name}</ItemTitle>
-              <ItemDescription>{[sp.title, sp.organization].filter(Boolean).join(' · ')}</ItemDescription>
-              {sp.bio ? <ItemDescription className="line-clamp-2">{sp.bio}</ItemDescription> : null}
-            </ItemContent>
-            <ItemActions>
-              <Button variant="ghost" size="icon-sm" aria-label={`Edit ${sp.name}`} onClick={() => setEditing(sp)}>
-                <Pencil />
-              </Button>
-              <Button variant="ghost" size="icon-sm" aria-label={`Remove ${sp.name}`} onClick={() => setRemoving(sp)}>
-                <Trash2 />
-              </Button>
-            </ItemActions>
-          </Item>
-        ))}
-      </ItemGroup>
-
-      {creating || editing ? (
-        <SpeakerDialog
-          eventId={eventId}
-          existing={editing}
-          onClose={() => {
-            setCreating(false);
-            setEditing(null);
-          }}
-          onSaved={() => {
-            reload();
-            onChange();
-          }}
-        />
-      ) : null}
-      <ConfirmDialog
-        open={!!removing}
-        onClose={() => setRemoving(null)}
-        onConfirm={remove}
-        title="Remove speaker?"
-        message={`${removing?.name} will be removed and unassigned from any sessions.`}
-        confirmLabel="Remove speaker"
-        destructive
-      />
-    </ResourceSection>
-  );
-}
-
-function SpeakerDialog({
-  eventId,
-  existing,
-  onClose,
-  onSaved,
-}: {
-  eventId: string;
-  existing: Speaker | null;
-  onClose: () => void;
-  onSaved: () => void;
-}) {
-  const [form, setForm] = useState<SpeakerRequest>({
-    name: existing?.name ?? '',
-    title: existing?.title ?? '',
-    organization: existing?.organization ?? '',
-    bio: existing?.bio ?? '',
-    photoUrl: existing?.photoUrl ?? '',
-  });
-  const { busy, run } = useSave(
-    () => {
-      const payload = { ...form, photoUrl: form.photoUrl?.trim() || undefined };
-      return existing
-        ? organizerApi.updateSpeaker(eventId, existing.id, payload)
-        : organizerApi.createSpeaker(eventId, payload);
-    },
-    existing ? 'Speaker updated.' : 'Speaker added.',
-    'Could not save speaker.',
-  );
-
-  const save = async () => {
-    if (!form.name.trim()) return toast.error('Name is required.');
-    if (await run()) {
-      onSaved();
-      onClose();
-    }
-  };
-
-  return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{existing ? 'Edit speaker' : 'New speaker'}</DialogTitle>
-        </DialogHeader>
-        <FieldGroup>
-          <Field>
-            <FieldLabel htmlFor="speaker-name">Name</FieldLabel>
-            <Input
-              id="speaker-name"
-              value={form.name}
-              onChange={(e) => setForm({ ...form, name: e.target.value })}
-              placeholder="Ada Lovelace"
-              required
-            />
-          </Field>
-          <div className="grid grid-cols-2 gap-4">
-            <Field>
-              <FieldLabel htmlFor="speaker-title">Title</FieldLabel>
-              <Input
-                id="speaker-title"
-                value={form.title}
-                onChange={(e) => setForm({ ...form, title: e.target.value })}
-                placeholder="Principal Engineer"
-              />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="speaker-org">Organization</FieldLabel>
-              <Input
-                id="speaker-org"
-                value={form.organization}
-                onChange={(e) => setForm({ ...form, organization: e.target.value })}
-                placeholder="Qeue"
-              />
-            </Field>
-          </div>
-          <Field>
-            <FieldLabel htmlFor="speaker-photo">Photo URL</FieldLabel>
-            <Input
-              id="speaker-photo"
-              value={form.photoUrl ?? ''}
-              onChange={(e) => setForm({ ...form, photoUrl: e.target.value })}
-              placeholder="https://…"
-            />
-            <FieldDescription>Optional. Initials are shown if blank.</FieldDescription>
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="speaker-bio">Bio</FieldLabel>
-            <Textarea
-              id="speaker-bio"
-              rows={3}
-              value={form.bio}
-              onChange={(e) => setForm({ ...form, bio: e.target.value })}
-              placeholder="A short bio…"
-            />
-          </Field>
-        </FieldGroup>
-        <DialogFooter>
-          <Button variant="ghost" onClick={onClose} disabled={busy}>
-            Cancel
-          </Button>
-          <Button onClick={save} disabled={busy}>
-            {busy ? <Spinner aria-hidden /> : null}
-            {existing ? 'Save' : 'Add speaker'}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-/* ------------------------------------------------------------------ sessions */
-function SessionsSection({
+export function SessionsSection({
   eventId,
   timezone,
   state,
@@ -295,7 +42,10 @@ function SessionsSection({
   const list = (data ?? []).slice().sort((a, b) => +new Date(a.startsAt) - +new Date(b.startsAt));
 
   const remove = async () => {
-    if (!removing) return;
+    if (!removing) {
+      return;
+    }
+
     try {
       await organizerApi.deleteSession(eventId, removing.id);
       toast.success('Session removed.');
@@ -311,7 +61,7 @@ function SessionsSection({
       description="Build your agenda. Only published sessions show on the public page."
       action={
         <Button size="sm" onClick={() => setCreating(true)}>
-          <Plus />
+          <Plus data-icon="inline-start" />
           Add session
         </Button>
       }
@@ -414,7 +164,7 @@ function SessionDialog({
     startsAt: toZonedInputValue(existing?.startsAt, timezone),
     endsAt: toZonedInputValue(existing?.endsAt, timezone),
     roomName: existing?.roomName ?? '',
-    capacity: String(existing?.capacity ?? 50),
+    capacity: String(existing?.capacity ?? DEFAULT_CAPACITY),
     status: existing?.status ?? 'DRAFT',
     speakerIds: existing?.speakers?.map((s) => s.id) ?? [],
   });
@@ -439,10 +189,22 @@ function SessionDialog({
   );
 
   const save = async () => {
-    if (!form.title.trim()) return toast.error('Title is required.');
-    if (!form.startsAt || !form.endsAt) return toast.error('Start and end times are required.');
-    if (new Date(form.endsAt) <= new Date(form.startsAt)) return toast.error('End must be after start.');
-    if (parseWholeNumber(form.capacity, 1) === null) return toast.error('Capacity must be a whole number, 1 or more.');
+    if (!form.title.trim()) {
+      return toast.error('Title is required.');
+    }
+
+    if (!form.startsAt || !form.endsAt) {
+      return toast.error('Start and end times are required.');
+    }
+
+    if (new Date(form.endsAt) <= new Date(form.startsAt)) {
+      return toast.error('End must be after start.');
+    }
+
+    if (parseWholeNumber(form.capacity, 1) === null) {
+      return toast.error('Capacity must be a whole number, 1 or more.');
+    }
+
     if (await run()) {
       onSaved();
       onClose();
@@ -450,7 +212,11 @@ function SessionDialog({
   };
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    <Dialog open onOpenChange={(open) => {
+      if (!open) {
+        onClose();
+      }
+    }}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{existing ? 'Edit session' : 'New session'}</DialogTitle>
@@ -557,8 +323,8 @@ function SessionDialog({
           <Button variant="ghost" onClick={onClose} disabled={busy}>
             Cancel
           </Button>
-          <Button onClick={save} disabled={busy}>
-            {busy ? <Spinner aria-hidden /> : null}
+          <Button onClick={() => void save()} disabled={busy}>
+            {busy ? <Spinner data-icon="inline-start" aria-hidden /> : null}
             {existing ? 'Save' : 'Add session'}
           </Button>
         </DialogFooter>

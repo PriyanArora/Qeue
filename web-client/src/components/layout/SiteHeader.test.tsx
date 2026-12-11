@@ -1,6 +1,7 @@
 import { screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { mockApi, renderApp } from '../../test/app';
+import { renderApp } from '@/test/app';
+import { mockApi } from '@/test/fetch';
 
 describe('site header', () => {
   it('marks the nav link of the current page as active', async () => {

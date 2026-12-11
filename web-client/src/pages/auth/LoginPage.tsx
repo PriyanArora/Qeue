@@ -1,15 +1,15 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { AlertCircleIcon } from 'lucide-react';
-import { AuthShell } from './AuthShell';
+import { AuthShell } from '@/pages/auth/AuthShell';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
-import { useAuth } from '../../lib/auth';
-import { errorMessage } from '../../lib/api';
-import type { Role } from '../../lib/types';
+import { useAuth } from '@/lib/auth';
+import { errorMessage } from '@/lib/api';
+import type { Role } from '@/lib/types';
 
 interface LocationState {
   from?: string;
@@ -38,9 +38,10 @@ export function LoginPage() {
     e.preventDefault();
     setError(null);
     setLoading(true);
+
     try {
       const user = await login(email, password);
-      navigate(destinationAfterLogin(user.role, from), { replace: true });
+      void navigate(destinationAfterLogin(user.role, from), { replace: true });
     } catch (err) {
       setError(errorMessage(err, 'Could not sign in.'));
     } finally {
@@ -53,7 +54,7 @@ export function LoginPage() {
       title="Welcome back"
       subtitle={
         <>
-          New to Qeue?{' '}
+          New to qeue?{' '}
           <Link to="/signup" className="underline underline-offset-4 hover:text-foreground">
             Create an account
           </Link>
@@ -61,7 +62,7 @@ export function LoginPage() {
       }
     >
       <title>Sign in | qeue</title>
-      <form onSubmit={submit}>
+      <form onSubmit={(e) => void submit(e)}>
         <FieldGroup>
           {error ? (
             <Alert variant="destructive">
@@ -94,7 +95,7 @@ export function LoginPage() {
             />
           </Field>
           <Button type="submit" size="lg" className="w-full" disabled={loading}>
-            {loading ? <Spinner aria-hidden /> : null}
+            {loading ? <Spinner data-icon="inline-start" aria-hidden /> : null}
             Sign in
           </Button>
         </FieldGroup>
