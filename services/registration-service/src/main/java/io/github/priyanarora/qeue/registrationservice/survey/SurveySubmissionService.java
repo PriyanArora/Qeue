@@ -118,7 +118,7 @@ class SurveySubmissionService {
 
     /** Loads every submission's answers in one query, not one per row. */
     private List<SurveySubmissionResponseDTO> toResponses(List<SurveySubmission> submissions) {
-        Map<UUID, List<SurveyAnswerDTO>> answers = surveyAnswerRepository
+        Map<UUID, List<SurveyAnswerResponseDTO>> answers = surveyAnswerRepository
                 .findBySubmissionIdIn(submissions.stream().map(SurveySubmission::getId).toList())
                 .stream()
                 .collect(Collectors.groupingBy(SurveyAnswer::getSubmissionId,

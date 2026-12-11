@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import { eventsApi, registrationsApi, ApiError, errorMessage } from '@/lib/api';
 import { useApi } from '@/hooks/useApi';
 import { formatDate, formatTime, hasStarted } from '@/lib/datetime';
-import type { RegistrationAnswer } from '@/lib/types';
+import type { RegistrationAnswerRequest } from '@/lib/types';
 import { Container, PageHeader, PageLoading } from '@/components/layout/Page';
 import { QuestionField } from '@/pages/events/QuestionField';
 import { Alert, AlertAction, AlertTitle } from '@/components/ui/alert';
@@ -171,7 +171,7 @@ export function EventRegisterPage() {
     setSubmitting(true);
 
     try {
-      const answerList: RegistrationAnswer[] = activeQuestions
+      const answerList: RegistrationAnswerRequest[] = activeQuestions
         .flatMap((q) => {
           const answerText = (answers[q.id] ?? '').trim();
           return answerText ? [{ questionId: q.id, answerText }] : [];

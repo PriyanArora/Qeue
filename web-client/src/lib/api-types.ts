@@ -63,8 +63,7 @@ export interface components {
             /** @description 8 to 72 characters and at most 72 UTF-8 bytes (BCrypt limit). */
             password: string;
             displayName: string;
-            /** @enum {string} */
-            role: "ORGANIZER" | "ATTENDEE";
+            role: components["schemas"]["Role"];
         };
         LoginRequest: {
             /**
@@ -80,10 +79,9 @@ export interface components {
             /** Format: email */
             email: string;
             displayName: string;
-            /** @enum {string} */
-            role: "ORGANIZER" | "ATTENDEE";
-            /** @example Bearer */
-            tokenType: string;
+            role: components["schemas"]["Role"];
+            /** @constant */
+            tokenType: "Bearer";
             /** @description RS256 JWT with claims iss, aud, sub (userId), email, name (displayName), role, iat, exp. */
             accessToken: string;
             /** Format: date-time */
@@ -95,9 +93,10 @@ export interface components {
             /** Format: email */
             email: string;
             displayName: string;
-            /** @enum {string} */
-            role: "ORGANIZER" | "ATTENDEE";
+            role: components["schemas"]["Role"];
         };
+        /** @enum {string} */
+        Role: "ORGANIZER" | "ATTENDEE";
         /** @description RFC 9457 problem detail. `type` is omitted, which means `about:blank`. `fields` appears only on validation errors. */
         ProblemDetail: {
             type?: string;
@@ -105,26 +104,37 @@ export interface components {
             status: number;
             detail?: string;
             instance?: string;
+            /** @description One message per invalid field, keyed by the field's JSON path in the request, for example `answers[2].answerText`. */
             fields?: {
                 [key: string]: string;
             };
         };
     };
     responses: {
-        /** @description Bad request. */
-        BadRequest: {
+        /** @description Any other error, as a problem detail. */
+        Problem: {
             headers: {
+                "X-Request-ID": components["headers"]["RequestId"];
                 [name: string]: unknown;
             };
             content: {
                 "application/problem+json": components["schemas"]["ProblemDetail"];
             };
         };
-        /** @description Authentication failed. */
-        Unauthorized: {
+        /** @description Bad request. */
+        BadRequest: {
             headers: {
-                /** @description The gateway's challenge: `Bearer` when no token was sent, `Bearer error="invalid_token"` for a bad or expired token. */
-                "WWW-Authenticate"?: string;
+                "X-Request-ID": components["headers"]["RequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["ProblemDetail"];
+            };
+        };
+        /** @description Conflict with the current state, for example a taken email, or an event that is no longer a draft, is cancelled or has already started. */
+        Conflict: {
+            headers: {
+                "X-Request-ID": components["headers"]["RequestId"];
                 [name: string]: unknown;
             };
             content: {
@@ -134,6 +144,7 @@ export interface components {
         /** @description nginx throttled this client IP. */
         TooManyRequests: {
             headers: {
+                "X-Request-ID": components["headers"]["RequestId"];
                 [name: string]: unknown;
             };
             content: {
@@ -143,15 +154,19 @@ export interface components {
         /** @description The gateway could not reach this service. */
         BadGateway: {
             headers: {
+                "X-Request-ID": components["headers"]["RequestId"];
                 [name: string]: unknown;
             };
             content: {
                 "application/problem+json": components["schemas"]["ProblemDetail"];
             };
         };
-        /** @description Conflict. */
-        Conflict: {
+        /** @description Authentication failed. The gateway answers a missing, invalid or expired bearer token, and identity answers wrong sign-in details. */
+        Unauthorized: {
             headers: {
+                "X-Request-ID": components["headers"]["RequestId"];
+                /** @description The gateway's challenge: `Bearer` when no token was sent, `Bearer error="invalid_token"` for a bad or expired token. */
+                "WWW-Authenticate"?: string;
                 [name: string]: unknown;
             };
             content: {
@@ -161,7 +176,10 @@ export interface components {
     };
     parameters: never;
     requestBodies: never;
-    headers: never;
+    headers: {
+        /** @description The request id. A client may send its own safe id, and the gateway returns the id it used. */
+        RequestId: string;
+    };
     pathItems: never;
 }
 export type $defs = Record<string, never>;
@@ -192,6 +210,7 @@ export interface operations {
             409: components["responses"]["Conflict"];
             429: components["responses"]["TooManyRequests"];
             502: components["responses"]["BadGateway"];
+            default: components["responses"]["Problem"];
         };
     };
     login: {
@@ -220,6 +239,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             429: components["responses"]["TooManyRequests"];
             502: components["responses"]["BadGateway"];
+            default: components["responses"]["Problem"];
         };
     };
     me: {
@@ -242,6 +262,7 @@ export interface operations {
             };
             401: components["responses"]["Unauthorized"];
             502: components["responses"]["BadGateway"];
+            default: components["responses"]["Problem"];
         };
     };
 }
@@ -577,8 +598,7 @@ export interface components {
         EventRequest: {
             title: string;
             description: string;
-            /** @enum {string} */
-            eventFormat: "IN_PERSON" | "ONLINE" | "HYBRID";
+            eventFormat: components["schemas"]["EventFormat"];
             category: string;
             bannerImageUrl?: string | null;
             venueName: string;
@@ -602,8 +622,7 @@ export interface components {
             /** Format: uuid */
             id: string;
             title: string;
-            /** @enum {string} */
-            eventFormat: "IN_PERSON" | "ONLINE" | "HYBRID";
+            eventFormat: components["schemas"]["EventFormat"];
             category: string;
             bannerImageUrl?: string | null;
             venueName: string;
@@ -615,15 +634,13 @@ export interface components {
             /** Format: date-time */
             endsAt: string;
             capacity: number;
-            /** @enum {string} */
-            status: "DRAFT" | "PUBLISHED" | "CANCELLED";
+            status: components["schemas"]["EventStatus"];
         };
         EventDetail: {
             /** Format: uuid */
             id: string;
             title: string;
-            /** @enum {string} */
-            eventFormat: "IN_PERSON" | "ONLINE" | "HYBRID";
+            eventFormat: components["schemas"]["EventFormat"];
             category: string;
             bannerImageUrl?: string | null;
             venueName: string;
@@ -635,8 +652,7 @@ export interface components {
             /** Format: date-time */
             endsAt: string;
             capacity: number;
-            /** @enum {string} */
-            status: "DRAFT" | "PUBLISHED" | "CANCELLED";
+            status: components["schemas"]["EventStatus"];
             description: string;
             /** Format: date-time */
             createdAt: string;
@@ -645,8 +661,7 @@ export interface components {
         };
         RegistrationQuestionRequest: {
             questionText: string;
-            /** @enum {string} */
-            questionType: "TEXT" | "LONG_TEXT" | "YES_NO" | "RATING_1_TO_5";
+            questionType: components["schemas"]["QuestionType"];
             required: boolean;
             sortOrder: number;
             active: boolean;
@@ -657,8 +672,7 @@ export interface components {
             /** Format: uuid */
             eventId: string;
             questionText: string;
-            /** @enum {string} */
-            questionType: "TEXT" | "LONG_TEXT" | "YES_NO" | "RATING_1_TO_5";
+            questionType: components["schemas"]["QuestionType"];
             required: boolean;
             sortOrder: number;
             active: boolean;
@@ -714,8 +728,7 @@ export interface components {
             endsAt: string;
             roomName: string;
             capacity: number;
-            /** @enum {string} */
-            status: "DRAFT" | "PUBLISHED" | "CANCELLED";
+            status: components["schemas"]["SessionStatus"];
             speakerIds?: string[];
         };
         Session: {
@@ -731,8 +744,7 @@ export interface components {
             endsAt: string;
             roomName: string;
             capacity: number;
-            /** @enum {string} */
-            status: "DRAFT" | "PUBLISHED" | "CANCELLED";
+            status: components["schemas"]["SessionStatus"];
             speakers: components["schemas"]["Speaker"][];
         };
         SurveyRequest: {
@@ -741,8 +753,7 @@ export interface components {
         };
         SurveyQuestionRequest: {
             questionText: string;
-            /** @enum {string} */
-            questionType: "TEXT" | "LONG_TEXT" | "YES_NO" | "RATING_1_TO_5";
+            questionType: components["schemas"]["QuestionType"];
             required: boolean;
             sortOrder: number;
         };
@@ -761,8 +772,7 @@ export interface components {
             /** Format: uuid */
             surveyId: string;
             questionText: string;
-            /** @enum {string} */
-            questionType: "TEXT" | "LONG_TEXT" | "YES_NO" | "RATING_1_TO_5";
+            questionType: components["schemas"]["QuestionType"];
             required: boolean;
             sortOrder: number;
         };
@@ -773,10 +783,19 @@ export interface components {
             status: number;
             detail?: string;
             instance?: string;
+            /** @description One message per invalid field, keyed by the field's JSON path in the request, for example `answers[2].answerText`. */
             fields?: {
                 [key: string]: string;
             };
         };
+        /** @enum {string} */
+        EventFormat: "IN_PERSON" | "ONLINE" | "HYBRID";
+        /** @enum {string} */
+        EventStatus: "DRAFT" | "PUBLISHED" | "CANCELLED";
+        /** @enum {string} */
+        QuestionType: "TEXT" | "LONG_TEXT" | "YES_NO" | "RATING_1_TO_5";
+        /** @enum {string} */
+        SessionStatus: "DRAFT" | "PUBLISHED" | "CANCELLED";
     };
     responses: {
         /** @description Event. */
@@ -860,29 +879,10 @@ export interface components {
                 "application/json": components["schemas"]["Session"][];
             };
         };
-        /** @description Bad request. */
-        BadRequest: {
+        /** @description Any other error, as a problem detail. */
+        Problem: {
             headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/problem+json": components["schemas"]["ProblemDetail"];
-            };
-        };
-        /** @description Missing, invalid or expired bearer token (the gateway answers). */
-        Unauthorized: {
-            headers: {
-                /** @description The gateway's challenge: `Bearer` when no token was sent, `Bearer error="invalid_token"` for a bad or expired token. */
-                "WWW-Authenticate"?: string;
-                [name: string]: unknown;
-            };
-            content: {
-                "application/problem+json": components["schemas"]["ProblemDetail"];
-            };
-        };
-        /** @description nginx throttled this client IP. */
-        TooManyRequests: {
-            headers: {
+                "X-Request-ID": components["headers"]["RequestId"];
                 [name: string]: unknown;
             };
             content: {
@@ -892,15 +892,7 @@ export interface components {
         /** @description The gateway could not reach this service. */
         BadGateway: {
             headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/problem+json": components["schemas"]["ProblemDetail"];
-            };
-        };
-        /** @description Forbidden. */
-        Forbidden: {
-            headers: {
+                "X-Request-ID": components["headers"]["RequestId"];
                 [name: string]: unknown;
             };
             content: {
@@ -910,24 +902,69 @@ export interface components {
         /** @description Not found. */
         NotFound: {
             headers: {
+                "X-Request-ID": components["headers"]["RequestId"];
                 [name: string]: unknown;
             };
             content: {
                 "application/problem+json": components["schemas"]["ProblemDetail"];
             };
         };
-        /** @description Conflict, for example the event is no longer a draft, is cancelled, or has already started. */
+        /** @description Authentication failed. The gateway answers a missing, invalid or expired bearer token, and identity answers wrong sign-in details. */
+        Unauthorized: {
+            headers: {
+                "X-Request-ID": components["headers"]["RequestId"];
+                /** @description The gateway's challenge: `Bearer` when no token was sent, `Bearer error="invalid_token"` for a bad or expired token. */
+                "WWW-Authenticate"?: string;
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["ProblemDetail"];
+            };
+        };
+        /** @description Forbidden. */
+        Forbidden: {
+            headers: {
+                "X-Request-ID": components["headers"]["RequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["ProblemDetail"];
+            };
+        };
+        /** @description Bad request. */
+        BadRequest: {
+            headers: {
+                "X-Request-ID": components["headers"]["RequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["ProblemDetail"];
+            };
+        };
+        /** @description nginx throttled this client IP. */
+        TooManyRequests: {
+            headers: {
+                "X-Request-ID": components["headers"]["RequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["ProblemDetail"];
+            };
+        };
+        /** @description Conflict with the current state, for example a taken email, or an event that is no longer a draft, is cancelled or has already started. */
         Conflict: {
             headers: {
+                "X-Request-ID": components["headers"]["RequestId"];
                 [name: string]: unknown;
             };
             content: {
                 "application/problem+json": components["schemas"]["ProblemDetail"];
             };
         };
-        /** @description The event's row lock timed out; nothing changed, retry (CAP-7). */
+        /** @description The event's row lock timed out. Nothing changed, so retry. */
         ServiceUnavailable: {
             headers: {
+                "X-Request-ID": components["headers"]["RequestId"];
                 [name: string]: unknown;
             };
             content: {
@@ -936,11 +973,11 @@ export interface components {
         };
     };
     parameters: {
-        EventId: string;
         QuestionId: string;
         TypeId: string;
         SpeakerId: string;
         SessionId: string;
+        EventId: string;
     };
     requestBodies: {
         EventRequest: {
@@ -974,7 +1011,10 @@ export interface components {
             };
         };
     };
-    headers: never;
+    headers: {
+        /** @description The request id. A client may send its own safe id, and the gateway returns the id it used. */
+        RequestId: string;
+    };
     pathItems: never;
 }
 export type $defs = Record<string, never>;
@@ -998,6 +1038,7 @@ export interface operations {
                 };
             };
             502: components["responses"]["BadGateway"];
+            default: components["responses"]["Problem"];
         };
     };
     getPublishedEvent: {
@@ -1022,6 +1063,7 @@ export interface operations {
             };
             404: components["responses"]["NotFound"];
             502: components["responses"]["BadGateway"];
+            default: components["responses"]["Problem"];
         };
     };
     listPublicRegistrationQuestions: {
@@ -1038,6 +1080,7 @@ export interface operations {
             200: components["responses"]["RegistrationQuestions"];
             404: components["responses"]["NotFound"];
             502: components["responses"]["BadGateway"];
+            default: components["responses"]["Problem"];
         };
     };
     listPublicRegistrationTypes: {
@@ -1054,6 +1097,7 @@ export interface operations {
             200: components["responses"]["RegistrationTypes"];
             404: components["responses"]["NotFound"];
             502: components["responses"]["BadGateway"];
+            default: components["responses"]["Problem"];
         };
     };
     listPublicSpeakers: {
@@ -1070,6 +1114,7 @@ export interface operations {
             200: components["responses"]["Speakers"];
             404: components["responses"]["NotFound"];
             502: components["responses"]["BadGateway"];
+            default: components["responses"]["Problem"];
         };
     };
     listPublicSessions: {
@@ -1086,6 +1131,7 @@ export interface operations {
             200: components["responses"]["Sessions"];
             404: components["responses"]["NotFound"];
             502: components["responses"]["BadGateway"];
+            default: components["responses"]["Problem"];
         };
     };
     getActiveSurvey: {
@@ -1110,6 +1156,7 @@ export interface operations {
             };
             404: components["responses"]["NotFound"];
             502: components["responses"]["BadGateway"];
+            default: components["responses"]["Problem"];
         };
     };
     listOrganizerEvents: {
@@ -1133,6 +1180,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             502: components["responses"]["BadGateway"];
+            default: components["responses"]["Problem"];
         };
     };
     createEvent: {
@@ -1150,6 +1198,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             429: components["responses"]["TooManyRequests"];
             502: components["responses"]["BadGateway"];
+            default: components["responses"]["Problem"];
         };
     };
     getOrganizerEvent: {
@@ -1168,6 +1217,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             502: components["responses"]["BadGateway"];
+            default: components["responses"]["Problem"];
         };
     };
     updateEvent: {
@@ -1190,6 +1240,7 @@ export interface operations {
             429: components["responses"]["TooManyRequests"];
             502: components["responses"]["BadGateway"];
             503: components["responses"]["ServiceUnavailable"];
+            default: components["responses"]["Problem"];
         };
     };
     publishEvent: {
@@ -1211,6 +1262,7 @@ export interface operations {
             429: components["responses"]["TooManyRequests"];
             502: components["responses"]["BadGateway"];
             503: components["responses"]["ServiceUnavailable"];
+            default: components["responses"]["Problem"];
         };
     };
     cancelEvent: {
@@ -1232,6 +1284,7 @@ export interface operations {
             429: components["responses"]["TooManyRequests"];
             502: components["responses"]["BadGateway"];
             503: components["responses"]["ServiceUnavailable"];
+            default: components["responses"]["Problem"];
         };
     };
     listOrganizerRegistrationQuestions: {
@@ -1250,6 +1303,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             502: components["responses"]["BadGateway"];
+            default: components["responses"]["Problem"];
         };
     };
     createRegistrationQuestion: {
@@ -1272,6 +1326,7 @@ export interface operations {
             429: components["responses"]["TooManyRequests"];
             502: components["responses"]["BadGateway"];
             503: components["responses"]["ServiceUnavailable"];
+            default: components["responses"]["Problem"];
         };
     };
     updateRegistrationQuestion: {
@@ -1295,6 +1350,7 @@ export interface operations {
             429: components["responses"]["TooManyRequests"];
             502: components["responses"]["BadGateway"];
             503: components["responses"]["ServiceUnavailable"];
+            default: components["responses"]["Problem"];
         };
     };
     listOrganizerRegistrationTypes: {
@@ -1313,6 +1369,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             502: components["responses"]["BadGateway"];
+            default: components["responses"]["Problem"];
         };
     };
     createRegistrationType: {
@@ -1335,6 +1392,7 @@ export interface operations {
             429: components["responses"]["TooManyRequests"];
             502: components["responses"]["BadGateway"];
             503: components["responses"]["ServiceUnavailable"];
+            default: components["responses"]["Problem"];
         };
     };
     updateRegistrationType: {
@@ -1358,6 +1416,7 @@ export interface operations {
             429: components["responses"]["TooManyRequests"];
             502: components["responses"]["BadGateway"];
             503: components["responses"]["ServiceUnavailable"];
+            default: components["responses"]["Problem"];
         };
     };
     listOrganizerSpeakers: {
@@ -1376,6 +1435,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             502: components["responses"]["BadGateway"];
+            default: components["responses"]["Problem"];
         };
     };
     createSpeaker: {
@@ -1398,6 +1458,7 @@ export interface operations {
             429: components["responses"]["TooManyRequests"];
             502: components["responses"]["BadGateway"];
             503: components["responses"]["ServiceUnavailable"];
+            default: components["responses"]["Problem"];
         };
     };
     updateSpeaker: {
@@ -1421,6 +1482,7 @@ export interface operations {
             429: components["responses"]["TooManyRequests"];
             502: components["responses"]["BadGateway"];
             503: components["responses"]["ServiceUnavailable"];
+            default: components["responses"]["Problem"];
         };
     };
     deleteSpeaker: {
@@ -1449,6 +1511,7 @@ export interface operations {
             429: components["responses"]["TooManyRequests"];
             502: components["responses"]["BadGateway"];
             503: components["responses"]["ServiceUnavailable"];
+            default: components["responses"]["Problem"];
         };
     };
     listOrganizerSessions: {
@@ -1467,6 +1530,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             502: components["responses"]["BadGateway"];
+            default: components["responses"]["Problem"];
         };
     };
     createSession: {
@@ -1489,6 +1553,7 @@ export interface operations {
             429: components["responses"]["TooManyRequests"];
             502: components["responses"]["BadGateway"];
             503: components["responses"]["ServiceUnavailable"];
+            default: components["responses"]["Problem"];
         };
     };
     updateSession: {
@@ -1512,6 +1577,7 @@ export interface operations {
             429: components["responses"]["TooManyRequests"];
             502: components["responses"]["BadGateway"];
             503: components["responses"]["ServiceUnavailable"];
+            default: components["responses"]["Problem"];
         };
     };
     deleteSession: {
@@ -1540,6 +1606,7 @@ export interface operations {
             429: components["responses"]["TooManyRequests"];
             502: components["responses"]["BadGateway"];
             503: components["responses"]["ServiceUnavailable"];
+            default: components["responses"]["Problem"];
         };
     };
     listSurveys: {
@@ -1566,6 +1633,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             502: components["responses"]["BadGateway"];
+            default: components["responses"]["Problem"];
         };
     };
     createSurvey: {
@@ -1596,6 +1664,7 @@ export interface operations {
             429: components["responses"]["TooManyRequests"];
             502: components["responses"]["BadGateway"];
             503: components["responses"]["ServiceUnavailable"];
+            default: components["responses"]["Problem"];
         };
     };
 }
@@ -1619,7 +1688,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/registrations/{registrationId}": {
+    "/api/registrations/{registrationId}/cancel": {
         parameters: {
             query?: never;
             header?: never;
@@ -1628,8 +1697,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post?: never;
-        delete: operations["cancelRegistration"];
+        post: operations["cancelRegistration"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1658,7 +1727,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["issueTicket"];
+        get: operations["getTicket"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1787,13 +1856,19 @@ export interface components {
             idempotencyKey: string;
             /** Format: uuid */
             registrationTypeId?: string | null;
-            answers?: components["schemas"]["RegistrationAnswer"][];
+            answers?: components["schemas"]["RegistrationAnswerRequest"][];
         };
-        RegistrationAnswer: {
+        RegistrationAnswerRequest: {
             /** Format: uuid */
             questionId: string;
             /** @description Blank is stored and returned as null. */
             answerText?: string | null;
+        };
+        RegistrationAnswer: {
+            /** Format: uuid */
+            questionId: string;
+            /** @description Null when the attendee left the answer blank. */
+            answerText: string | null;
         };
         Registration: {
             /** Format: uuid */
@@ -1812,10 +1887,8 @@ export interface components {
             /** Format: uuid */
             registrationTypeId?: string | null;
             registrationTypeNameSnapshot?: string | null;
-            /** @enum {string} */
-            status: "CONFIRMED" | "CANCELLED";
-            /** @enum {string} */
-            checkInStatus: "NOT_CHECKED_IN" | "CHECKED_IN";
+            status: components["schemas"]["RegistrationStatus"];
+            checkInStatus: components["schemas"]["CheckInStatus"];
             /** Format: date-time */
             createdAt: string;
             /** Format: date-time */
@@ -1860,13 +1933,19 @@ export interface components {
             confirmedCount: number;
         };
         SurveySubmissionRequest: {
-            answers: components["schemas"]["SurveyAnswer"][];
+            answers: components["schemas"]["SurveyAnswerRequest"][];
         };
-        SurveyAnswer: {
+        SurveyAnswerRequest: {
             /** Format: uuid */
             questionId: string;
             answerText?: string | null;
             ratingValue?: number | null;
+        };
+        SurveyAnswer: {
+            /** Format: uuid */
+            questionId: string;
+            answerText: string | null;
+            ratingValue: number | null;
         };
         SurveySubmission: {
             /** Format: uuid */
@@ -1888,10 +1967,15 @@ export interface components {
             status: number;
             detail?: string;
             instance?: string;
+            /** @description One message per invalid field, keyed by the field's JSON path in the request, for example `answers[2].answerText`. */
             fields?: {
                 [key: string]: string;
             };
         };
+        /** @enum {string} */
+        RegistrationStatus: "CONFIRMED" | "CANCELLED";
+        /** @enum {string} */
+        CheckInStatus: "NOT_CHECKED_IN" | "CHECKED_IN";
     };
     responses: {
         /** @description Registration. */
@@ -1903,38 +1987,32 @@ export interface components {
                 "application/json": components["schemas"]["Registration"];
             };
         };
+        /** @description Any other error, as a problem detail. */
+        Problem: {
+            headers: {
+                "X-Request-ID": components["headers"]["RequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["ProblemDetail"];
+            };
+        };
         /** @description Bad request. */
         BadRequest: {
             headers: {
+                "X-Request-ID": components["headers"]["RequestId"];
                 [name: string]: unknown;
             };
             content: {
                 "application/problem+json": components["schemas"]["ProblemDetail"];
             };
         };
-        /** @description Missing, invalid or expired bearer token (the gateway answers). */
+        /** @description Authentication failed. The gateway answers a missing, invalid or expired bearer token, and identity answers wrong sign-in details. */
         Unauthorized: {
             headers: {
+                "X-Request-ID": components["headers"]["RequestId"];
                 /** @description The gateway's challenge: `Bearer` when no token was sent, `Bearer error="invalid_token"` for a bad or expired token. */
                 "WWW-Authenticate"?: string;
-                [name: string]: unknown;
-            };
-            content: {
-                "application/problem+json": components["schemas"]["ProblemDetail"];
-            };
-        };
-        /** @description nginx throttled this client IP. */
-        TooManyRequests: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                "application/problem+json": components["schemas"]["ProblemDetail"];
-            };
-        };
-        /** @description The gateway could not reach this service. */
-        BadGateway: {
-            headers: {
                 [name: string]: unknown;
             };
             content: {
@@ -1944,6 +2022,7 @@ export interface components {
         /** @description Forbidden. */
         Forbidden: {
             headers: {
+                "X-Request-ID": components["headers"]["RequestId"];
                 [name: string]: unknown;
             };
             content: {
@@ -1953,24 +2032,47 @@ export interface components {
         /** @description Not found. */
         NotFound: {
             headers: {
+                "X-Request-ID": components["headers"]["RequestId"];
                 [name: string]: unknown;
             };
             content: {
                 "application/problem+json": components["schemas"]["ProblemDetail"];
             };
         };
-        /** @description Conflict. */
+        /** @description Conflict with the current state, for example a taken email, or an event that is no longer a draft, is cancelled or has already started. */
         Conflict: {
             headers: {
+                "X-Request-ID": components["headers"]["RequestId"];
                 [name: string]: unknown;
             };
             content: {
                 "application/problem+json": components["schemas"]["ProblemDetail"];
             };
         };
-        /** @description The event's row lock timed out; nothing changed, retry (CAP-7). */
+        /** @description nginx throttled this client IP. */
+        TooManyRequests: {
+            headers: {
+                "X-Request-ID": components["headers"]["RequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["ProblemDetail"];
+            };
+        };
+        /** @description The gateway could not reach this service. */
+        BadGateway: {
+            headers: {
+                "X-Request-ID": components["headers"]["RequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["ProblemDetail"];
+            };
+        };
+        /** @description The event's row lock timed out. Nothing changed, so retry. */
         ServiceUnavailable: {
             headers: {
+                "X-Request-ID": components["headers"]["RequestId"];
                 [name: string]: unknown;
             };
             content: {
@@ -1979,12 +2081,15 @@ export interface components {
         };
     };
     parameters: {
-        EventId: string;
         RegistrationId: string;
         SurveyId: string;
+        EventId: string;
     };
     requestBodies: never;
-    headers: never;
+    headers: {
+        /** @description The request id. A client may send its own safe id, and the gateway returns the id it used. */
+        RequestId: string;
+    };
     pathItems: never;
 }
 export type $defs = Record<string, never>;
@@ -2014,6 +2119,7 @@ export interface operations {
             429: components["responses"]["TooManyRequests"];
             502: components["responses"]["BadGateway"];
             503: components["responses"]["ServiceUnavailable"];
+            default: components["responses"]["Problem"];
         };
     };
     cancelRegistration: {
@@ -2035,6 +2141,7 @@ export interface operations {
             429: components["responses"]["TooManyRequests"];
             502: components["responses"]["BadGateway"];
             503: components["responses"]["ServiceUnavailable"];
+            default: components["responses"]["Problem"];
         };
     };
     listMyRegistrations: {
@@ -2058,9 +2165,10 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             502: components["responses"]["BadGateway"];
+            default: components["responses"]["Problem"];
         };
     };
-    issueTicket: {
+    getTicket: {
         parameters: {
             query?: never;
             header?: never;
@@ -2086,12 +2194,13 @@ export interface operations {
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
             502: components["responses"]["BadGateway"];
+            default: components["responses"]["Problem"];
         };
     };
     listOrganizerRegistrations: {
         parameters: {
             query?: {
-                status?: "CONFIRMED" | "CANCELLED";
+                status?: components["schemas"]["RegistrationStatus"];
                 registrationTypeId?: string;
                 query?: string;
                 sort?: "createdAtAsc" | "createdAtDesc" | "emailAsc" | "emailDesc" | "statusAsc" | "statusDesc";
@@ -2118,6 +2227,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             502: components["responses"]["BadGateway"];
+            default: components["responses"]["Problem"];
         };
     };
     getOrganizerRegistration: {
@@ -2145,6 +2255,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             502: components["responses"]["BadGateway"];
+            default: components["responses"]["Problem"];
         };
     };
     exportOrganizerRegistrations: {
@@ -2172,6 +2283,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             502: components["responses"]["BadGateway"];
+            default: components["responses"]["Problem"];
         };
     };
     checkIn: {
@@ -2206,6 +2318,7 @@ export interface operations {
             429: components["responses"]["TooManyRequests"];
             502: components["responses"]["BadGateway"];
             503: components["responses"]["ServiceUnavailable"];
+            default: components["responses"]["Problem"];
         };
     };
     eventAnalytics: {
@@ -2232,6 +2345,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             502: components["responses"]["BadGateway"];
+            default: components["responses"]["Problem"];
         };
     };
     submitSurvey: {
@@ -2266,6 +2380,7 @@ export interface operations {
             409: components["responses"]["Conflict"];
             429: components["responses"]["TooManyRequests"];
             502: components["responses"]["BadGateway"];
+            default: components["responses"]["Problem"];
         };
     };
     listSurveyResponses: {
@@ -2293,6 +2408,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             502: components["responses"]["BadGateway"];
+            default: components["responses"]["Problem"];
         };
     };
 }

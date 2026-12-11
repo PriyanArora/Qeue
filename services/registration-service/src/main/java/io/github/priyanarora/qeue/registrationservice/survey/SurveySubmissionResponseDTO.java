@@ -10,6 +10,6 @@ record SurveySubmissionResponseDTO(
         UUID eventId,
         UUID attendeeId,
         Instant submittedAt,
-        List<SurveyAnswerDTO> answers
+        List<SurveyAnswerResponseDTO> answers
 ) {
 }

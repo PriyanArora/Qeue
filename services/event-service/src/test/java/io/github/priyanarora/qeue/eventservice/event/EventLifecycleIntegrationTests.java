@@ -32,11 +32,29 @@ class EventLifecycleIntegrationTests extends EventIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(eventRequest("Valid Draft Event", 50))))
                 .hasStatus(HttpStatus.CREATED)
-                .matches(MATCHES_CONTRACT)
                 .bodyJson()
                 .hasPathSatisfying("$.title", value -> assertThat(value).isEqualTo("Valid Draft Event"))
                 .hasPathSatisfying("$.status", value -> assertThat(value).isEqualTo("DRAFT"))
                 .doesNotHavePath("$.organizerId");
+    }
+
+    @Test
+    void listOrganizerEventsShowsOnlyOwnEvents_ERR8() throws Exception {
+        UUID organizerId = UUID.randomUUID();
+        createDraftEvent("Someone Else's Event " + UUID.randomUUID(), 20);
+        assertThat(mvc.perform(post("/api/organizer/events")
+                        .headers(organizerHeaders(organizerId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(eventRequest("Own Event", 30))))
+                .hasStatus(HttpStatus.CREATED);
+
+        assertThat(mvc.perform(get("/api/organizer/events")
+                        .headers(organizerHeaders(organizerId))))
+                .hasStatusOk()
+                .bodyJson()
+                .hasPathSatisfying("$.length()", value -> assertThat(value).isEqualTo(1))
+                .hasPathSatisfying("$[0].title", value -> assertThat(value).isEqualTo("Own Event"))
+                .hasPathSatisfying("$[0].status", value -> assertThat(value).isEqualTo("DRAFT"));
     }
 
     @Test
@@ -150,14 +168,12 @@ class EventLifecycleIntegrationTests extends EventIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(eventRequest(title, 30))))
                 .hasStatus(HttpStatus.CREATED)
-                .matches(MATCHES_CONTRACT)
                 .actual().getResponse().getContentAsString();
         String eventId = objectMapper.readTree(response).get("id").asText();
 
         assertThat(mvc.perform(get("/api/organizer/events/{eventId}", eventId)
                         .headers(organizerHeaders())))
                 .hasStatusOk()
-                .matches(MATCHES_CONTRACT)
                 .bodyJson()
                 .hasPathSatisfying("$.title", value -> assertThat(value).isEqualTo(title))
                 .hasPathSatisfying("$.status", value -> assertThat(value).isEqualTo("DRAFT"));
@@ -171,7 +187,6 @@ class EventLifecycleIntegrationTests extends EventIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(eventRequest(title, 30))))
                 .hasStatus(HttpStatus.CREATED)
-                .matches(MATCHES_CONTRACT)
                 .actual().getResponse().getContentAsString();
 
         String eventId = objectMapper.readTree(response).get("id").asText();
@@ -179,13 +194,11 @@ class EventLifecycleIntegrationTests extends EventIntegrationTest {
         assertThat(mvc.perform(post("/api/organizer/events/{eventId}/publish", eventId)
                         .headers(organizerHeaders())))
                 .hasStatusOk()
-                .matches(MATCHES_CONTRACT)
                 .bodyJson()
                 .hasPathSatisfying("$.status", value -> assertThat(value).isEqualTo("PUBLISHED"));
 
         assertThat(mvc.perform(get("/api/events")))
                 .hasStatusOk()
-                .matches(MATCHES_CONTRACT)
                 .bodyJson()
                 .hasPathSatisfying("$[*].title", value -> assertThat(value).asArray().contains(title));
 
@@ -195,13 +208,11 @@ class EventLifecycleIntegrationTests extends EventIntegrationTest {
         assertThat(mvc.perform(post("/api/organizer/events/{eventId}/cancel", eventId)
                         .headers(organizerHeaders())))
                 .hasStatusOk()
-                .matches(MATCHES_CONTRACT)
                 .bodyJson()
                 .hasPathSatisfying("$.status", value -> assertThat(value).isEqualTo("CANCELLED"));
 
         assertThat(mvc.perform(get("/api/events")))
                 .hasStatusOk()
-                .matches(MATCHES_CONTRACT)
                 .bodyJson()
                 .hasPathSatisfying("$[*].title", value -> assertThat(value).asArray().doesNotContain(title));
 
@@ -330,7 +341,6 @@ class EventLifecycleIntegrationTests extends EventIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(eventRequest("After Update", 25))))
                 .hasStatusOk()
-                .matches(MATCHES_CONTRACT)
                 .bodyJson()
                 .hasPathSatisfying("$.title", value -> assertThat(value).isEqualTo("After Update"))
                 .hasPathSatisfying("$.capacity", value -> assertThat(value).isEqualTo(25))

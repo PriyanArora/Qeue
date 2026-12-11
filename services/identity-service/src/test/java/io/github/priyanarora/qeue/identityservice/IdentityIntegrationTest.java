@@ -1,19 +1,25 @@
 package io.github.priyanarora.qeue.identityservice;
 
 import com.atlassian.oai.validator.OpenApiInteractionValidator;
+import com.atlassian.oai.validator.mockmvc.MockMvcResponse;
+import com.atlassian.oai.validator.model.Request;
 import com.atlassian.oai.validator.report.LevelResolver;
 import com.atlassian.oai.validator.report.ValidationReport;
+import com.atlassian.oai.validator.whitelist.ValidationErrorsWhitelist;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.MockMvcBuilderCustomizer;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
-import org.springframework.test.web.servlet.ResultMatcher;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import tools.jackson.databind.JsonNode;
@@ -23,6 +29,9 @@ import java.util.Map;
 import java.util.UUID;
 
 import static com.atlassian.oai.validator.mockmvc.OpenApiValidationMatchers.openApi;
+import static com.atlassian.oai.validator.whitelist.rule.WhitelistRules.allOf;
+import static com.atlassian.oai.validator.whitelist.rule.WhitelistRules.messageHasKey;
+import static com.atlassian.oai.validator.whitelist.rule.WhitelistRules.responseStatusIs;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
@@ -31,17 +40,39 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
         "identity.jwt.issuer=qeue-identity",
         "identity.jwt.expiration-minutes=60"
 })
-@Import(TestcontainersConfiguration.class)
+@Import({TestcontainersConfiguration.class, IdentityIntegrationTest.ContractCheck.class})
 @AutoConfigureMockMvc
 public abstract class IdentityIntegrationTest {
-    // The gateway checks the bearer token on /me and forwards X-User-Id.
-    protected static final ResultMatcher MATCHES_CONTRACT = openApi().isValid(OpenApiInteractionValidator
+    private static final String PATH_MISSING = "validation.request.path.missing";
+    private static final String METHOD_NOT_ALLOWED = "validation.request.operation.notAllowed";
+    private static final String ACTUATOR = "/actuator/";
+    // Any GET operation works here because every operation shares the same default Problem response
+    private static final String PROBLEM_OPERATION = "/api/auth/me";
+    // Tests send bad requests on purpose, so only the request's path and method are checked
+    private static final OpenApiInteractionValidator CONTRACT = OpenApiInteractionValidator
             .createForSpecificationUrl("../../contracts/openapi/identity-api.yaml")
             .withLevelResolver(LevelResolver.create()
-                    .withLevel("validation.request.security", ValidationReport.Level.IGNORE)
+                    .withLevel("validation.request", ValidationReport.Level.IGNORE)
+                    .withLevel(PATH_MISSING, ValidationReport.Level.ERROR)
+                    .withLevel(METHOD_NOT_ALLOWED, ValidationReport.Level.ERROR)
                     .build())
-            .build());
+            .withWhitelist(ValidationErrorsWhitelist.create()
+                    .withRule("A 405 has no operation, so its body is checked against default",
+                            allOf(messageHasKey(METHOD_NOT_ALLOWED), responseStatusIs(405)))
+                    .withRule("Actuator is not part of the API contract",
+                            allOf(messageHasKey(PATH_MISSING),
+                                    (message, operation, request, response) -> request.getPath().startsWith(ACTUATOR))))
+            .build();
     protected static final String PASSWORD = "ValidPassword1!";
+
+    /** Checks every MockMvc response against the identity contract. */
+    @TestConfiguration(proxyBeanMethods = false)
+    static class ContractCheck {
+        @Bean
+        MockMvcBuilderCustomizer matchesContract() {
+            return builder -> builder.alwaysExpect(openApi().isValid(CONTRACT));
+        }
+    }
 
     @Autowired
     protected MockMvcTester mvc;
@@ -66,9 +97,16 @@ public abstract class IdentityIntegrationTest {
         MvcTestResult result = mvc.perform(post("/api/auth/register")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(registerRequest(email, displayName, role)));
-        assertThat(result).hasStatus(HttpStatus.CREATED).matches(MATCHES_CONTRACT);
+        assertThat(result).hasStatus(HttpStatus.CREATED);
         JsonNode body = objectMapper.readTree(result.getResponse().getContentAsString());
         return new SignedUp(UUID.fromString(body.get("userId").asText()), body.get("accessToken").asText());
+    }
+
+    /** Checks a response that has no operation of its own, such as a 405 or a 500, against default. */
+    protected static void assertMatchesDefaultProblem(MockHttpServletResponse response) {
+        ValidationReport report = CONTRACT.validateResponse(PROBLEM_OPERATION, Request.Method.GET,
+                MockMvcResponse.of(response));
+        assertThat(report.getMessages()).isEmpty();
     }
 
     protected String registerRequest(String email, String displayName, String role) {

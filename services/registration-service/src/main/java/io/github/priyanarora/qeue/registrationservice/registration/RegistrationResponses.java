@@ -27,7 +27,7 @@ class RegistrationResponses {
     List<RegistrationResponseDTO> toResponses(
             List<Registration> registrations,
             Function<UUID, EventInventory> inventoryByEventId) {
-        Map<UUID, List<RegistrationAnswerDTO>> answers = answerRepository
+        Map<UUID, List<RegistrationAnswerResponseDTO>> answers = answerRepository
                 .findByRegistrationIdIn(registrations.stream().map(Registration::getId).toList())
                 .stream()
                 .collect(Collectors.groupingBy(RegistrationAnswer::getRegistrationId,

@@ -7,6 +7,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -44,17 +45,27 @@ class WebIntegrationTests extends EventIntegrationTest {
     }
 
     @Test
-    void badEventIdIsBadRequest() throws Exception {
+    void uncontractedPathFailsTheContractCheck_ERR8() {
+        assertThat(mvc.get().uri("/api/not-in-contract"))
+                .failure()
+                .hasMessageContaining("No API path found");
+    }
+
+    @Test
+    void malformedIdReturnsProblem_ERR8() throws Exception {
         assertThat(mvc.perform(get("/api/events/not-a-uuid")))
                 .hasStatus(HttpStatus.BAD_REQUEST)
                 .hasContentType(MediaType.APPLICATION_PROBLEM_JSON);
     }
 
     @Test
-    void wrongMethodIsMethodNotAllowed() throws Exception {
-        assertThat(mvc.perform(delete("/api/events")))
+    void wrongMethodReturnsProblem_ERR8() throws Exception {
+        MvcTestResult result = mvc.perform(delete("/api/events"));
+
+        assertThat(result)
                 .hasStatus(HttpStatus.METHOD_NOT_ALLOWED)
                 .hasContentType(MediaType.APPLICATION_PROBLEM_JSON);
+        assertMatchesDefaultProblem(result.getResponse());
     }
 
     @Test

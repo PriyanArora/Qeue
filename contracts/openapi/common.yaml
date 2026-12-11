@@ -1,0 +1,147 @@
+openapi: 3.1.0
+info:
+  title: Qeue shared contract shapes
+  version: 1.0.0
+paths: {}
+components:
+  headers:
+    RequestId:
+      description: The request id. A client may send its own safe id, and the gateway returns the id it used.
+      schema:
+        type: string
+  parameters:
+    EventId:
+      name: eventId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  responses:
+    Problem:
+      description: Any other error, as a problem detail.
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestId"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetail"
+    BadRequest:
+      description: Bad request.
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestId"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetail"
+    Unauthorized:
+      description: Authentication failed. The gateway answers a missing, invalid or expired bearer token, and identity answers wrong sign-in details.
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestId"
+        WWW-Authenticate:
+          description: 'The gateway''s challenge: `Bearer` when no token was sent, `Bearer error="invalid_token"` for a bad or expired token.'
+          schema:
+            type: string
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetail"
+    Forbidden:
+      description: Forbidden.
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestId"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetail"
+    NotFound:
+      description: Not found.
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestId"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetail"
+    Conflict:
+      description: Conflict with the current state, for example a taken email, or an event that is no longer a draft, is cancelled or has already started.
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestId"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetail"
+    TooManyRequests:
+      description: nginx throttled this client IP.
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestId"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetail"
+    BadGateway:
+      description: The gateway could not reach this service.
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestId"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetail"
+    ServiceUnavailable:
+      description: The event's row lock timed out. Nothing changed, so retry.
+      headers:
+        X-Request-ID:
+          $ref: "#/components/headers/RequestId"
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/ProblemDetail"
+  schemas:
+    ProblemDetail:
+      type: object
+      description: RFC 9457 problem detail. `type` is omitted, which means `about:blank`. `fields` appears only on validation errors.
+      required: [title, status]
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+        fields:
+          type: object
+          description: One message per invalid field, keyed by the field's JSON path in the request, for example `answers[2].answerText`.
+          additionalProperties:
+            type: string
+    Role:
+      type: string
+      enum: [ORGANIZER, ATTENDEE]
+    EventFormat:
+      type: string
+      enum: [IN_PERSON, ONLINE, HYBRID]
+    EventStatus:
+      type: string
+      enum: [DRAFT, PUBLISHED, CANCELLED]
+    SessionStatus:
+      type: string
+      enum: [DRAFT, PUBLISHED, CANCELLED]
+    QuestionType:
+      type: string
+      enum: [TEXT, LONG_TEXT, YES_NO, RATING_1_TO_5]
+    RegistrationStatus:
+      type: string
+      enum: [CONFIRMED, CANCELLED]
+    CheckInStatus:
+      type: string
+      enum: [NOT_CHECKED_IN, CHECKED_IN]

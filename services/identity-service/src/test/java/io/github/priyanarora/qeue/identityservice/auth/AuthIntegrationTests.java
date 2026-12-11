@@ -14,6 +14,7 @@ import org.springframework.security.oauth2.jwt.JwtAudienceValidator;
 import org.springframework.security.oauth2.jwt.JwtIssuerValidator;
 import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
+import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 import java.util.Map;
 import java.util.UUID;
@@ -36,7 +37,6 @@ class AuthIntegrationTests extends IdentityIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(registerRequest(email, "Register User", "ORGANIZER"))))
                 .hasStatus(HttpStatus.CREATED)
-                .matches(MATCHES_CONTRACT)
                 .bodyJson()
                 .hasPathSatisfying("$.email", value -> assertThat(value).isEqualTo(email))
                 .hasPathSatisfying("$.role", value -> assertThat(value).isEqualTo("ORGANIZER"))
@@ -67,7 +67,6 @@ class AuthIntegrationTests extends IdentityIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(loginRequest(email, PASSWORD))))
                 .hasStatusOk()
-                .matches(MATCHES_CONTRACT)
                 .bodyJson()
                 .hasPathSatisfying("$.email", value -> assertThat(value).isEqualTo(email))
                 .hasPathSatisfying("$.role", value -> assertThat(value).isEqualTo("ATTENDEE"))
@@ -80,7 +79,6 @@ class AuthIntegrationTests extends IdentityIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(loginRequest(randomEmail("missing"), "WrongPassword1!"))))
                 .hasStatus(HttpStatus.UNAUTHORIZED)
-                .matches(MATCHES_CONTRACT)
                 .bodyJson()
                 .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo("Invalid email or password"));
     }
@@ -194,7 +192,6 @@ class AuthIntegrationTests extends IdentityIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(request)))
                 .hasStatus(HttpStatus.BAD_REQUEST)
-                .matches(MATCHES_CONTRACT)
                 .hasContentType(MediaType.APPLICATION_PROBLEM_JSON)
                 .bodyJson()
                 .hasPathSatisfying("$.fields.passwordWithinBcryptLimit",
@@ -257,7 +254,6 @@ class AuthIntegrationTests extends IdentityIntegrationTest {
                         .header("X-User-Name", "Me User")
                         .header("X-User-Role", "ORGANIZER")))
                 .hasStatusOk()
-                .matches(MATCHES_CONTRACT)
                 .bodyJson()
                 .hasPathSatisfying("$.email", value -> assertThat(value).isEqualTo(email))
                 .hasPathSatisfying("$.displayName", value -> assertThat(value).isEqualTo("Me User"))
@@ -292,7 +288,7 @@ class AuthIntegrationTests extends IdentityIntegrationTest {
     }
 
     @Test
-    void badUserIdHeaderIsUnauthorizedNotServerError() throws Exception {
+    void malformedIdReturnsProblem_ERR8() throws Exception {
         assertThat(mvc.perform(get("/api/auth/me")
                         .header("X-User-Id", "not-a-uuid")
                         .header("X-User-Email", "a@example.com")
@@ -303,11 +299,21 @@ class AuthIntegrationTests extends IdentityIntegrationTest {
     }
 
     @Test
-    void wrongHttpMethodIsMethodNotAllowedNotServerError() throws Exception {
-        assertThat(mvc.perform(delete("/api/auth/login")))
+    void uncontractedPathFailsTheContractCheck_ERR8() {
+        assertThat(mvc.get().uri("/api/not-in-contract"))
+                .failure()
+                .hasMessageContaining("No API path found");
+    }
+
+    @Test
+    void wrongMethodReturnsProblem_ERR8() throws Exception {
+        MvcTestResult result = mvc.perform(delete("/api/auth/login"));
+
+        assertThat(result)
                 .hasStatus(HttpStatus.METHOD_NOT_ALLOWED)
                 .hasContentType(MediaType.APPLICATION_PROBLEM_JSON)
                 .bodyJson()
                 .hasPathSatisfying("$.status", value -> assertThat(value).isEqualTo(405));
+        assertMatchesDefaultProblem(result.getResponse());
     }
 }

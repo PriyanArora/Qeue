@@ -33,7 +33,6 @@ import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
@@ -43,7 +42,6 @@ class RegistrationIntegrationTests extends RegistrationIntegrationTest {
         assertThat(mvc.perform(get("/api/me/registrations")
                         .headers(attendeeHeaders(UUID.randomUUID(), "list@example.com"))))
                 .hasStatusOk()
-                .matches(MATCHES_CONTRACT)
                 .bodyJson()
                 .hasPathSatisfying("$", value -> assertThat(value).asArray().isNotNull());
     }
@@ -62,7 +60,6 @@ class RegistrationIntegrationTests extends RegistrationIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(registrationRequest("wrong-role-" + eventId))))
                 .hasStatus(HttpStatus.FORBIDDEN)
-                .matches(MATCHES_CONTRACT)
                 .bodyJson()
                 .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo("Attendee role is required"));
     }
@@ -88,7 +85,6 @@ class RegistrationIntegrationTests extends RegistrationIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(registrationRequest("available-" + eventId))))
                 .hasStatus(HttpStatus.CREATED)
-                .matches(MATCHES_CONTRACT)
                 .satisfies(result -> assertThat(result).bodyJson()
                         .hasPathSatisfying("$.eventId", value -> assertThat(value).isEqualTo(eventId.toString()))
                         .hasPathSatisfying("$.status", value -> assertThat(value).isEqualTo("CONFIRMED")))
@@ -208,14 +204,12 @@ class RegistrationIntegrationTests extends RegistrationIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(registrationRequest("cancel-own"))))
                 .hasStatus(HttpStatus.CREATED)
-                .matches(MATCHES_CONTRACT)
                 .actual().getResponse().getContentAsString();
         UUID registrationId = UUID.fromString(objectMapper.readTree(registerResponse).get("registrationId").asText());
 
-        assertThat(mvc.perform(delete("/api/registrations/{registrationId}", registrationId)
+        assertThat(mvc.perform(post("/api/registrations/{registrationId}/cancel", registrationId)
                         .headers(attendeeHeaders(attendeeId, "cancel-own@example.com"))))
                 .hasStatusOk()
-                .matches(MATCHES_CONTRACT)
                 .bodyJson()
                 .hasPathSatisfying("$.status", value -> assertThat(value).isEqualTo("CANCELLED"));
 
@@ -226,6 +220,21 @@ class RegistrationIntegrationTests extends RegistrationIntegrationTest {
     }
 
     @Test
+    void attendeeCancelsWithPost_CAP13() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        UUID attendeeId = UUID.randomUUID();
+        inventoryRepository.saveAndFlush(inventory(eventId, UUID.randomUUID(), 3, 0, EventStatus.PUBLISHED));
+        UUID registrationId = registerAndReadId(eventId, attendeeId, "cancel-post@example.com", "cancel-post");
+
+        assertThat(mvc.perform(post("/api/registrations/{registrationId}/cancel", registrationId)
+                        .headers(attendeeHeaders(attendeeId, "cancel-post@example.com"))))
+                .hasStatusOk()
+                .bodyJson()
+                .hasPathSatisfying("$.registrationId", value -> assertThat(value).isEqualTo(registrationId.toString()))
+                .hasPathSatisfying("$.status", value -> assertThat(value).isEqualTo("CANCELLED"));
+    }
+
+    @Test
     void allowsNewRegistrationAfterCancellationAndCanCancelAgain() throws Exception {
         UUID eventId = UUID.randomUUID();
         UUID attendeeId = UUID.randomUUID();
@@ -233,7 +242,7 @@ class RegistrationIntegrationTests extends RegistrationIntegrationTest {
 
         UUID firstRegistrationId = registerAndReadId(eventId, attendeeId, "repeat-cancel@example.com", "repeat-first");
 
-        assertThat(mvc.perform(delete("/api/registrations/{registrationId}", firstRegistrationId)
+        assertThat(mvc.perform(post("/api/registrations/{registrationId}/cancel", firstRegistrationId)
                         .headers(attendeeHeaders(attendeeId, "repeat-cancel@example.com"))))
                 .hasStatusOk()
                 .bodyJson()
@@ -242,7 +251,7 @@ class RegistrationIntegrationTests extends RegistrationIntegrationTest {
         UUID secondRegistrationId = registerAndReadId(eventId, attendeeId, "repeat-cancel@example.com",
                 "repeat-second");
 
-        assertThat(mvc.perform(delete("/api/registrations/{registrationId}", secondRegistrationId)
+        assertThat(mvc.perform(post("/api/registrations/{registrationId}/cancel", secondRegistrationId)
                         .headers(attendeeHeaders(attendeeId, "repeat-cancel@example.com"))))
                 .hasStatusOk()
                 .bodyJson()
@@ -265,7 +274,7 @@ class RegistrationIntegrationTests extends RegistrationIntegrationTest {
                 .actual().getResponse().getContentAsString();
         UUID registrationId = UUID.fromString(objectMapper.readTree(registerResponse).get("registrationId").asText());
 
-        assertThat(mvc.perform(delete("/api/registrations/{registrationId}", registrationId)
+        assertThat(mvc.perform(post("/api/registrations/{registrationId}/cancel", registrationId)
                         .headers(attendeeHeaders(UUID.randomUUID(), "other@example.com"))))
                 .hasStatus(HttpStatus.FORBIDDEN)
                 .bodyJson()
@@ -475,7 +484,6 @@ class RegistrationIntegrationTests extends RegistrationIntegrationTest {
         assertThat(mvc.perform(get("/api/me/registrations")
                         .headers(attendeeHeaders(attendeeId, "blank-answer@example.com"))))
                 .hasStatusOk()
-                .matches(MATCHES_CONTRACT)
                 .bodyJson()
                 .hasPathSatisfying("$[0].answers[0].answerText", value -> assertThat(value).isNull());
         assertThat(jdbcTemplate.queryForList("select answer_text from registration_answers where question_id = ?",

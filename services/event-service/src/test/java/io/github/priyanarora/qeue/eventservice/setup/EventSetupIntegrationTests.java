@@ -32,6 +32,38 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 class EventSetupIntegrationTests extends EventIntegrationTest {
     @Test
+    void listOrganizerRegistrationQuestionsShowsDraftQuestions_ERR8() throws Exception {
+        UUID eventId = createDraftEvent("Organizer Questions " + UUID.randomUUID(), 20).id();
+        createQuestion(eventId, true);
+
+        assertThat(mvc.perform(get("/api/organizer/events/{eventId}/registration-questions", eventId)
+                        .headers(organizerHeaders())))
+                .hasStatusOk()
+                .bodyJson()
+                .hasPathSatisfying("$.length()", value -> assertThat(value).isEqualTo(1))
+                .hasPathSatisfying("$[0].questionText", value -> assertThat(value).isEqualTo("Dietary restrictions?"))
+                .hasPathSatisfying("$[0].required", value -> assertThat(value).isEqualTo(true));
+    }
+
+    @Test
+    void listOrganizerRegistrationTypesShowsDraftTypes_ERR8() throws Exception {
+        DraftEvent event = createDraftEvent("Organizer Types " + UUID.randomUUID(), 20);
+        assertThat(mvc.perform(post("/api/organizer/events/{eventId}/registration-types", event.id())
+                        .headers(organizerHeaders())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(setupBody("registration-types", event.startsAt()))))
+                .hasStatus(HttpStatus.CREATED);
+
+        assertThat(mvc.perform(get("/api/organizer/events/{eventId}/registration-types", event.id())
+                        .headers(organizerHeaders())))
+                .hasStatusOk()
+                .bodyJson()
+                .hasPathSatisfying("$.length()", value -> assertThat(value).isEqualTo(1))
+                .hasPathSatisfying("$[0].name", value -> assertThat(value).isEqualTo("Student"))
+                .hasPathSatisfying("$[0].capacity", value -> assertThat(value).isEqualTo(10));
+    }
+
+    @Test
     void organizerCanConfigureQuestionsTypesSpeakersSessionsAndSurveys() throws Exception {
         DraftEvent eventResponse = createDraftEvent("Setup Flow " + UUID.randomUUID(), 40);
         UUID eventId = eventResponse.id();
@@ -48,7 +80,6 @@ class EventSetupIntegrationTests extends EventIntegrationTest {
                                 "active", true
                         )))))
                 .hasStatus(HttpStatus.CREATED)
-                .matches(MATCHES_CONTRACT)
                 .bodyJson()
                 .hasPathSatisfying("$.required", value -> assertThat(value).isEqualTo(true));
 
@@ -63,7 +94,6 @@ class EventSetupIntegrationTests extends EventIntegrationTest {
                                 "sortOrder", 1
                         )))))
                 .hasStatus(HttpStatus.CREATED)
-                .matches(MATCHES_CONTRACT)
                 .bodyJson()
                 .hasPathSatisfying("$.name", value -> assertThat(value).isEqualTo("Student"));
 
@@ -78,7 +108,6 @@ class EventSetupIntegrationTests extends EventIntegrationTest {
                                 "photoUrl", ""
                         )))))
                 .hasStatus(HttpStatus.CREATED)
-                .matches(MATCHES_CONTRACT)
                 .satisfies(result -> assertThat(result).bodyJson()
                         .hasPathSatisfying("$.name", value -> assertThat(value).isEqualTo("Ada Lovelace")))
                 .actual().getResponse().getContentAsString();
@@ -98,7 +127,6 @@ class EventSetupIntegrationTests extends EventIntegrationTest {
                                 "speakerIds", List.of(speakerId)
                         )))))
                 .hasStatus(HttpStatus.CREATED)
-                .matches(MATCHES_CONTRACT)
                 .bodyJson()
                 .hasPathSatisfying("$.speakers[0].name", value -> assertThat(value).isEqualTo("Ada Lovelace"));
 
@@ -115,33 +143,27 @@ class EventSetupIntegrationTests extends EventIntegrationTest {
                                 ))
                         )))))
                 .hasStatus(HttpStatus.CREATED)
-                .matches(MATCHES_CONTRACT)
                 .bodyJson()
                 .hasPathSatisfying("$.questions[0].questionText", value -> assertThat(value).isEqualTo("How was it?"));
 
         assertThat(mvc.perform(post("/api/organizer/events/{eventId}/publish", eventId)
                         .headers(organizerHeaders())))
-                .hasStatusOk()
-                .matches(MATCHES_CONTRACT);
+                .hasStatusOk();
 
         assertThat(mvc.perform(get("/api/events/{eventId}/registration-questions", eventId)))
                 .hasStatusOk()
-                .matches(MATCHES_CONTRACT)
                 .bodyJson()
                 .hasPathSatisfying("$[0].questionText", value -> assertThat(value).isEqualTo("Dietary restrictions?"));
         assertThat(mvc.perform(get("/api/events/{eventId}/registration-types", eventId)))
                 .hasStatusOk()
-                .matches(MATCHES_CONTRACT)
                 .bodyJson()
                 .hasPathSatisfying("$[0].name", value -> assertThat(value).isEqualTo("Student"));
         assertThat(mvc.perform(get("/api/events/{eventId}/sessions", eventId)))
                 .hasStatusOk()
-                .matches(MATCHES_CONTRACT)
                 .bodyJson()
                 .hasPathSatisfying("$[0].title", value -> assertThat(value).isEqualTo("Opening Session"));
         assertThat(mvc.perform(get("/api/events/{eventId}/surveys/active", eventId)))
                 .hasStatusOk()
-                .matches(MATCHES_CONTRACT)
                 .bodyJson()
                 .hasPathSatisfying("$.title", value -> assertThat(value).isEqualTo("Post-event feedback"));
     }
@@ -159,8 +181,7 @@ class EventSetupIntegrationTests extends EventIntegrationTest {
                         .headers(organizerHeaders())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(inactive))))
-                .hasStatusOk()
-                .matches(MATCHES_CONTRACT);
+                .hasStatusOk();
         publish(created.id());
 
         assertPublicListIsEmpty(created.id(), resource);
@@ -173,8 +194,7 @@ class EventSetupIntegrationTests extends EventIntegrationTest {
 
         assertThat(mvc.perform(delete("/api/organizer/events/{eventId}/sessions/{itemId}", created.id(), sessionId)
                         .headers(organizerHeaders())))
-                .hasStatus(HttpStatus.NO_CONTENT)
-                .matches(MATCHES_CONTRACT);
+                .hasStatus(HttpStatus.NO_CONTENT);
         publish(created.id());
 
         assertPublicListIsEmpty(created.id(), "sessions");
@@ -186,7 +206,6 @@ class EventSetupIntegrationTests extends EventIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(setupBody(resource, created.startsAt()))))
                 .hasStatus(HttpStatus.CREATED)
-                .matches(MATCHES_CONTRACT)
                 .actual().getResponse().getContentAsString();
         return objectMapper.readTree(itemResponse).get("id").asText();
     }
@@ -194,7 +213,6 @@ class EventSetupIntegrationTests extends EventIntegrationTest {
     private void assertPublicListIsEmpty(UUID eventId, String resource) {
         assertThat(mvc.perform(get("/api/events/{eventId}/" + resource, eventId)))
                 .hasStatusOk()
-                .matches(MATCHES_CONTRACT)
                 .bodyJson()
                 .hasPathSatisfying("$.length()", value -> assertThat(value).isEqualTo(0));
     }
@@ -239,8 +257,7 @@ class EventSetupIntegrationTests extends EventIntegrationTest {
                         .headers(organizerHeaders())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(questionRequest(true))))
-                .hasStatus(HttpStatus.CONFLICT)
-                .matches(MATCHES_CONTRACT);
+                .hasStatus(HttpStatus.CONFLICT);
         assertThat(mvc.perform(get("/api/events/{eventId}/registration-questions", eventId)))
                 .bodyJson()
                 .hasPathSatisfying("$.length()", value -> assertThat(value).isEqualTo(1))

@@ -19,6 +19,6 @@ public record RegistrationResponseDTO(
         Instant createdAt,
         Instant cancelledAt,
         Instant checkedInAt,
-        List<RegistrationAnswerDTO> answers
+        List<RegistrationAnswerResponseDTO> answers
 ) {
 }
