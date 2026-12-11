@@ -4,9 +4,12 @@ import io.github.priyanarora.qeue.eventservice.EventIntegrationTest;
 
 import com.zaxxer.hikari.HikariDataSource;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
@@ -23,6 +26,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
+@ExtendWith(OutputCaptureExtension.class)
 class WebIntegrationTests extends EventIntegrationTest {
     private static final String BUSY = "The service is busy. Try again shortly.";
 
@@ -115,5 +119,30 @@ class WebIntegrationTests extends EventIntegrationTest {
                 connection.close();
             }
         }
+    }
+
+    @Test
+    void transientFailureIsLoggedAsWarning_ERR3(CapturedOutput output) throws Exception {
+        UUID eventId = UUID.randomUUID();
+        List<Connection> borrowed = new ArrayList<>();
+
+        try {
+            for (int i = 0; i < dataSource.getMaximumPoolSize(); i++) {
+                borrowed.add(dataSource.getConnection());
+            }
+
+            assertThat(mvc.perform(get("/api/events/{eventId}", eventId)))
+                    .hasStatus(HttpStatus.SERVICE_UNAVAILABLE);
+        } finally {
+            for (Connection connection : borrowed) {
+                connection.close();
+            }
+        }
+
+        assertThat(output.getAll().lines().filter(line -> line.contains("action=transient_failure")))
+                .singleElement()
+                .satisfies(line -> assertThat(line)
+                        .contains("\"level\":\"WARN\"")
+                        .contains("method=GET path=/api/events/" + eventId));
     }
 }

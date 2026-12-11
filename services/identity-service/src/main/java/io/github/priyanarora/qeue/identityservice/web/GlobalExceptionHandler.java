@@ -61,7 +61,8 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     /** A lock wait, a statement or a pooled connection wait ran past its limit, so nothing changed. */
     @ExceptionHandler({TransientDataAccessException.class, CannotCreateTransactionException.class})
-    public ProblemDetail handleTransient() {
+    public ProblemDetail handleTransient(HttpServletRequest request) {
+        log.warn("Busy action=transient_failure method={} path={}", request.getMethod(), request.getRequestURI());
         return ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE,
                 "The service is busy. Try again shortly.");
     }

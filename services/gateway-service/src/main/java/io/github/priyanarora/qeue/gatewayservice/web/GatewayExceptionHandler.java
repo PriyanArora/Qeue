@@ -3,6 +3,7 @@ package io.github.priyanarora.qeue.gatewayservice.web;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.cloud.gateway.server.mvc.common.MvcUtils;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -59,7 +60,9 @@ class GatewayExceptionHandler extends ResponseEntityExceptionHandler {
 
     // Connection refused or timed out on the way to a service
     @ExceptionHandler(ResourceAccessException.class)
-    public ProblemDetail downstreamUnavailable() {
+    public ProblemDetail downstreamUnavailable(HttpServletRequest request) {
+        log.warn("Downstream unavailable action=downstream_unavailable route={} method={} path={}",
+                request.getAttribute(MvcUtils.GATEWAY_ROUTE_ID_ATTR), request.getMethod(), request.getRequestURI());
         return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_GATEWAY, "Downstream service unavailable");
     }
 
