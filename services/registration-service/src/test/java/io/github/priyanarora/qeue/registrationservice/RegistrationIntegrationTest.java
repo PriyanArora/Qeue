@@ -175,6 +175,23 @@ public abstract class RegistrationIntegrationTest {
         return objectMapper.readTree(response).get("ticketCode").asText();
     }
 
+    protected MvcTestResult cancelAsAttendee(UUID registrationId, UUID attendeeId, String email) {
+        return mvc.perform(post("/api/registrations/{registrationId}/cancel", registrationId)
+                .headers(attendeeHeaders(attendeeId, email)));
+    }
+
+    protected MvcTestResult checkIn(UUID organizerId, UUID eventId, String ticketCode) {
+        return mvc.perform(post("/api/organizer/events/{eventId}/check-in", eventId)
+                .headers(organizerHeaders(organizerId))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of("ticketCode", ticketCode))));
+    }
+
+    protected void endEvent(UUID eventId) {
+        jdbcTemplate.update("update event_inventory set starts_at = now() - interval '3 hours', "
+                + "ends_at = now() - interval '1 hour' where event_id = ?", eventId);
+    }
+
     protected void lockEvent(UUID eventId) {
         jdbcTemplate.queryForList("select event_id from event_inventory where event_id = ? for update", eventId);
     }
@@ -242,6 +259,7 @@ public abstract class RegistrationIntegrationTest {
                 "organizerId", UUID.randomUUID(),
                 "title", title,
                 "startsAt", Instant.now().plusSeconds(86400),
+                "endsAt", Instant.now().plusSeconds(93600),
                 "venueName", "Test Hall",
                 "timezone", "UTC",
                 "capacity", capacity
@@ -298,6 +316,7 @@ public abstract class RegistrationIntegrationTest {
         inventory.setTitle("Inventory " + eventId);
         inventory.setOrganizerId(organizerId);
         inventory.setStartsAt(Instant.now().plusSeconds(86400));
+        inventory.setEndsAt(Instant.now().plusSeconds(93600));
         inventory.setVenueName("Test Hall");
         inventory.setTimezone("UTC");
         inventory.setCapacity(capacity);

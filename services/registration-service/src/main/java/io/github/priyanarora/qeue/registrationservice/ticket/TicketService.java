@@ -59,7 +59,7 @@ public class TicketService {
                 ticketCodes.hash(request.ticketCode()))
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Registration not found for ticket code"));
 
-        boolean firstCheckIn = registration.checkIn(Instant.now());
+        boolean firstCheckIn = registration.checkIn(inventory, Instant.now());
 
         if (firstCheckIn) {
             outbox.checkedIn(registration, inventory);

@@ -104,7 +104,7 @@ class InventoryProjectionService {
         Instant now = Instant.now();
 
         for (Registration registration : confirmed) {
-            registration.cancel(now);
+            registration.cancelWithEvent(now);
             inventory.releaseSeat();
 
             if (registration.getRegistrationTypeId() != null) {
@@ -128,6 +128,7 @@ class InventoryProjectionService {
         inventory.setOrganizerId(message.organizerId());
         inventory.setTitle(message.title());
         inventory.setStartsAt(message.startsAt());
+        inventory.setEndsAt(message.endsAt());
         inventory.setVenueName(message.venueName());
         inventory.setTimezone(message.timezone());
         inventory.setCapacity(message.capacity());

@@ -103,4 +103,12 @@ describe('my registrations', () => {
     expect(surveyLinks).toHaveLength(1);
     expect(surveyLinks[0]).toHaveAttribute('href', '/events/e2/survey');
   });
+
+  it('checkedInRegistrationHasNoCancel (CAP30)', async () => {
+    mockApi({ 'GET /api/me/registrations?page=0': () => ({ body: pageOf([{ ...registration, checkInStatus: 'CHECKED_IN' }]) }) });
+    renderApp('/my/registrations', attendee);
+
+    expect(await screen.findByRole('button', { name: 'Ticket' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
+  });
 });

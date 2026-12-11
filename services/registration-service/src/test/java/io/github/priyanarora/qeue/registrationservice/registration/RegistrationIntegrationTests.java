@@ -261,6 +261,59 @@ class RegistrationIntegrationTests extends RegistrationIntegrationTest {
     }
 
     @Test
+    void checkedInAttendeeCannotCancel_CAP30() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        UUID organizerId = UUID.randomUUID();
+        UUID typeId = UUID.randomUUID();
+        UUID attendeeId = UUID.randomUUID();
+        String email = "checked-in-cancel@example.com";
+        inventoryRepository.saveAndFlush(inventory(eventId, organizerId, 3, 0, EventStatus.PUBLISHED));
+        typeInventoryRepository.saveAndFlush(typeInventory(eventId, typeId, "General", 3));
+        UUID registrationId = registrationService.register(eventId, new Attendee(attendeeId, email, email),
+                new RegistrationRequestDTO("checked-in-cancel", typeId, List.of())).registrationId();
+        assertThat(checkIn(organizerId, eventId, readTicketCode(registrationId, attendeeId, email))).hasStatusOk();
+
+        assertThat(cancelAsAttendee(registrationId, attendeeId, email))
+                .hasStatus(HttpStatus.CONFLICT)
+                .bodyJson()
+                .hasPathSatisfying("$.detail",
+                        value -> assertThat(value).isEqualTo("Checked-in registrations cannot be cancelled"));
+
+        assertThat(registrationRepository.findById(registrationId).orElseThrow().getStatus())
+                .isEqualTo(RegistrationStatus.CONFIRMED);
+        assertThat(inventoryRepository.findById(eventId).orElseThrow().getConfirmedCount()).isEqualTo(1);
+        assertThat(typeInventoryRepository.findById(typeId).orElseThrow().getConfirmedCount()).isEqualTo(1);
+        assertThat(outboxRows(registrationId, "RegistrationCancelled")).isZero();
+    }
+
+    @Test
+    void endedEventRegistrationCannotBeCancelled_CAP31() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        UUID stayerId = UUID.randomUUID();
+        UUID leaverId = UUID.randomUUID();
+        inventoryRepository.saveAndFlush(inventory(eventId, UUID.randomUUID(), 3, 0, EventStatus.PUBLISHED));
+        UUID stayer = registerAndReadId(eventId, stayerId, "ended-stayer@example.com", "ended-stayer");
+        UUID leaver = registerAndReadId(eventId, leaverId, "ended-leaver@example.com", "ended-leaver");
+        assertThat(cancelAsAttendee(leaver, leaverId, "ended-leaver@example.com")).hasStatusOk();
+        endEvent(eventId);
+
+        assertThat(cancelAsAttendee(stayer, stayerId, "ended-stayer@example.com"))
+                .hasStatus(HttpStatus.CONFLICT)
+                .bodyJson()
+                .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo("Event has ended"));
+        assertThat(cancelAsAttendee(leaver, leaverId, "ended-leaver@example.com"))
+                .hasStatusOk()
+                .bodyJson()
+                .hasPathSatisfying("$.status", value -> assertThat(value).isEqualTo("CANCELLED"));
+
+        assertThat(registrationRepository.findById(stayer).orElseThrow().getStatus())
+                .isEqualTo(RegistrationStatus.CONFIRMED);
+        assertThat(inventoryRepository.findById(eventId).orElseThrow().getConfirmedCount()).isEqualTo(1);
+        assertThat(outboxRows(stayer, "RegistrationCancelled")).isZero();
+        assertThat(outboxRows(leaver, "RegistrationCancelled")).isEqualTo(1);
+    }
+
+    @Test
     void cancelsOwnedRegistrationAndWritesOutbox() throws Exception {
         UUID eventId = UUID.randomUUID();
         UUID attendeeId = UUID.randomUUID();

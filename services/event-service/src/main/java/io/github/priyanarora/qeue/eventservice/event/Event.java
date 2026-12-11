@@ -26,6 +26,7 @@ public class Event {
     private static final String DRAFT_ONLY = "Only draft events can be changed";
     private static final String CANCELLED = "Cancelled events cannot be changed";
     private static final String ALREADY_STARTED = "Events that have already started cannot be published";
+    private static final String ENDED = "Event has ended";
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
@@ -229,7 +230,15 @@ public class Event {
     }
 
     /** Cancels the event and returns whether it was published, so other services must hear of it. */
-    public boolean cancel() {
+    public boolean cancel(Instant now) {
+        if (status == EventStatus.CANCELLED) {
+            return false;
+        }
+
+        if (!endsAt.isAfter(now)) {
+            throw new ResponseStatusException(CONFLICT, ENDED);
+        }
+
         boolean wasPublished = isPublished();
         status = EventStatus.CANCELLED;
         return wasPublished;

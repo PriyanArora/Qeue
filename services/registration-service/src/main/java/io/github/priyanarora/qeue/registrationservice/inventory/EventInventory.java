@@ -28,6 +28,9 @@ public class EventInventory {
     @Column(nullable = false)
     private Instant startsAt;
 
+    @Column(nullable = false)
+    private Instant endsAt;
+
     @Column(length = 160)
     private String venueName;
 
@@ -78,6 +81,14 @@ public class EventInventory {
         this.startsAt = startsAt;
     }
 
+    public Instant getEndsAt() {
+        return endsAt;
+    }
+
+    public void setEndsAt(Instant endsAt) {
+        this.endsAt = endsAt;
+    }
+
     public String getVenueName() {
         return venueName;
     }
@@ -114,6 +125,13 @@ public class EventInventory {
 
         if (!startsAt.isAfter(now)) {
             throw new ResponseStatusException(CONFLICT, "Registration is closed");
+        }
+    }
+
+    /** Nothing about the event changes once its end has passed. */
+    public void requireNotEnded(Instant now) {
+        if (!endsAt.isAfter(now)) {
+            throw new ResponseStatusException(CONFLICT, "Event has ended");
         }
     }
 

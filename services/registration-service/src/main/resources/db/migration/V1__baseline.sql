@@ -3,6 +3,7 @@ CREATE TABLE event_inventory (
     organizer_id uuid NOT NULL,
     title varchar(255) NOT NULL,
     starts_at timestamptz NOT NULL,
+    ends_at timestamptz NOT NULL,
     venue_name varchar(160) NOT NULL,
     timezone varchar(80) NOT NULL,
     capacity integer NOT NULL,
@@ -11,7 +12,8 @@ CREATE TABLE event_inventory (
     active_survey_id uuid,
     CONSTRAINT ck_event_inventory_capacity CHECK (capacity >= 1),
     CONSTRAINT ck_event_inventory_confirmed_count CHECK (confirmed_count BETWEEN 0 AND capacity),
-    CONSTRAINT ck_event_inventory_status CHECK (event_status IN ('PUBLISHED', 'CANCELLED'))
+    CONSTRAINT ck_event_inventory_status CHECK (event_status IN ('PUBLISHED', 'CANCELLED')),
+    CONSTRAINT ck_event_inventory_time_order CHECK (ends_at > starts_at)
 );
 
 CREATE TABLE registration_type_inventory (

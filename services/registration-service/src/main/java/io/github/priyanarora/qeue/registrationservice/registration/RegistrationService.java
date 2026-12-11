@@ -116,7 +116,7 @@ public class RegistrationService {
         EventInventory inventory = inventoryAccess.lock(eventId);
         Registration registration = registrationAccess.findOwned(registrationId, attendeeId);
 
-        if (registration.cancel(Instant.now())) {
+        if (registration.cancel(inventory, Instant.now())) {
             releaseSeats(registration, inventory);
             outbox.cancelled(registration, inventory, CancellationReason.ATTENDEE);
         }
