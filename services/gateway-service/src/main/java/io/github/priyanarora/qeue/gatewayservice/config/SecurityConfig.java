@@ -19,28 +19,43 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
+import java.util.Set;
+
+import static io.github.priyanarora.qeue.gatewayservice.config.GatewayJwtProperties.NAME_CLAIM;
+import static io.github.priyanarora.qeue.gatewayservice.config.GatewayJwtProperties.ROLE_CLAIM;
+
 @Configuration
 class SecurityConfig {
+    private static final Set<String> ROLES = Set.of("ORGANIZER", "ATTENDEE");
+
     // Boot adds this to its timestamp and audience checks, issuer-uri would switch it to OIDC discovery
     @Bean
     public OAuth2TokenValidator<Jwt> tokenClaimsValidator(GatewayJwtProperties jwt) {
         return new DelegatingOAuth2TokenValidator<>(
                 new JwtIssuerValidator(jwt.issuer()),
-                new JwtClaimValidator<Object>("role", role -> "ORGANIZER".equals(role) || "ATTENDEE".equals(role)),
-                new JwtClaimValidator<Object>("name", name -> name instanceof String value && !value.isBlank()));
+                new JwtClaimValidator<Object>(ROLE_CLAIM, ROLES::contains),
+                new JwtClaimValidator<Object>(NAME_CLAIM, name -> name instanceof String value && !value.isBlank()));
     }
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http,
-                                                   @Qualifier("handlerExceptionResolver") HandlerExceptionResolver resolver) throws Exception {
-        // Security errors go through GatewayExceptionHandler so they share the ProblemDetail shape.
-        AuthenticationEntryPoint unauthorized = (request, response, ex) -> resolver.resolveException(request, response, null, ex);
-        AccessDeniedHandler forbidden = (request, response, ex) -> resolver.resolveException(request, response, null, ex);
+    public SecurityFilterChain securityFilterChain(
+            HttpSecurity http,
+            @Qualifier("handlerExceptionResolver") HandlerExceptionResolver resolver) throws Exception {
+        // Security errors go through GatewayExceptionHandler so they share the ProblemDetail shape
+        AuthenticationEntryPoint unauthorized =
+                (request, response, ex) -> resolver.resolveException(request, response, null, ex);
+        AccessDeniedHandler forbidden =
+                (request, response, ex) -> resolver.resolveException(request, response, null, ex);
+
         return http
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .oauth2ResourceServer(oauth -> oauth.jwt(Customizer.withDefaults()).authenticationEntryPoint(unauthorized))
-                .exceptionHandling(exception -> exception.authenticationEntryPoint(unauthorized).accessDeniedHandler(forbidden))
+                .oauth2ResourceServer(oauth -> oauth
+                        .jwt(Customizer.withDefaults())
+                        .authenticationEntryPoint(unauthorized))
+                .exceptionHandling(exception -> exception
+                        .authenticationEntryPoint(unauthorized)
+                        .accessDeniedHandler(forbidden))
                 .authorizeHttpRequests(auth -> auth
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.GET, "/actuator/health/**").permitAll()

@@ -14,16 +14,18 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 
 @RestControllerAdvice
 class GatewayExceptionHandler extends ResponseEntityExceptionHandler {
+    private static final String BEARER = "Bearer";
+
     // A request without credentials gets no error code in its challenge
     @ExceptionHandler(AuthenticationException.class)
     public ResponseEntity<ProblemDetail> unauthorized() {
-        return unauthorized("Bearer");
+        return unauthorized(BEARER);
     }
 
     // A bad or expired bearer token names its error code, never Nimbus's description
     @ExceptionHandler(OAuth2AuthenticationException.class)
     public ResponseEntity<ProblemDetail> invalidToken(OAuth2AuthenticationException ex) {
-        return unauthorized("Bearer error=\"" + ex.getError().getErrorCode() + "\"");
+        return unauthorized(BEARER + " error=\"" + ex.getError().getErrorCode() + "\"");
     }
 
     // RFC 9110 requires a challenge on every 401
@@ -38,7 +40,7 @@ class GatewayExceptionHandler extends ResponseEntityExceptionHandler {
         return ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, "Insufficient role");
     }
 
-    // Connection refused or timed out on the way to a service.
+    // Connection refused or timed out on the way to a service
     @ExceptionHandler(ResourceAccessException.class)
     public ProblemDetail downstreamUnavailable() {
         return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_GATEWAY, "Downstream service unavailable");
