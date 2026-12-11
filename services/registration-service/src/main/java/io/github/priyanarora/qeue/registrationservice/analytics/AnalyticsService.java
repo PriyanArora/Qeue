@@ -26,7 +26,8 @@ class AnalyticsService {
         EventInventory inventory = inventoryAccess.findOwned(organizerId, eventId);
         long confirmed = analyticsRepository.countByEventIdAndStatus(eventId, RegistrationStatus.CONFIRMED);
         long cancelled = analyticsRepository.countByEventIdAndStatus(eventId, RegistrationStatus.CANCELLED);
-        long checkIns = analyticsRepository.countByEventIdAndCheckInStatus(eventId, CheckInStatus.CHECKED_IN);
+        long checkIns = analyticsRepository.countByEventIdAndStatusAndCheckInStatus(eventId,
+                RegistrationStatus.CONFIRMED, CheckInStatus.CHECKED_IN);
         return AnalyticsMapper.toAnalytics(inventory, confirmed, cancelled, checkIns,
                 analyticsRepository.countConfirmedByType(eventId));
     }

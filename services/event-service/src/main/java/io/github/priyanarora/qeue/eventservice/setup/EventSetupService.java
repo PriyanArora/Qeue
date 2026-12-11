@@ -49,7 +49,7 @@ public class EventSetupService {
             UUID organizerId,
             UUID eventId,
             RegistrationQuestionRequestDTO request) {
-        access.findEditableOwnedEvent(organizerId, eventId);
+        access.lockOwnedEvent(organizerId, eventId).requireDraft();
         RegistrationQuestion question = new RegistrationQuestion();
         question.setEventId(eventId);
         applyQuestionRequest(question, request);
@@ -62,7 +62,7 @@ public class EventSetupService {
             UUID eventId,
             UUID questionId,
             RegistrationQuestionRequestDTO request) {
-        access.findEditableOwnedEvent(organizerId, eventId);
+        access.lockOwnedEvent(organizerId, eventId).requireDraft();
         RegistrationQuestion question = findQuestion(eventId, questionId);
         applyQuestionRequest(question, request);
         return SetupMapper.toQuestion(question);
@@ -88,7 +88,7 @@ public class EventSetupService {
 
     @Transactional
     public RegistrationTypeResponseDTO createType(UUID organizerId, UUID eventId, RegistrationTypeRequestDTO request) {
-        access.findEditableOwnedEvent(organizerId, eventId);
+        access.lockOwnedEvent(organizerId, eventId).requireDraft();
         RegistrationType type = new RegistrationType();
         type.setEventId(eventId);
         applyTypeRequest(type, request);
@@ -101,7 +101,7 @@ public class EventSetupService {
             UUID eventId,
             UUID typeId,
             RegistrationTypeRequestDTO request) {
-        access.findEditableOwnedEvent(organizerId, eventId);
+        access.lockOwnedEvent(organizerId, eventId).requireDraft();
         RegistrationType type = findType(eventId, typeId);
         applyTypeRequest(type, request);
         return SetupMapper.toType(type);

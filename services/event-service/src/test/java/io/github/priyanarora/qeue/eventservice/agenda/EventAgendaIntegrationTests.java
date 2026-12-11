@@ -130,6 +130,25 @@ class EventAgendaIntegrationTests extends EventIntegrationTest {
     }
 
     @Test
+    void runningSessionCanBeEdited_EVT5() throws Exception {
+        DraftEvent created = createDraftEvent("Running Session " + UUID.randomUUID(), 20);
+        UUID eventId = created.id();
+        String speakerId = createSpeaker(eventId, "Grace Hopper");
+        String sessionId = createSession(eventId, created.startsAt(), speakerId);
+        publish(eventId);
+        Instant now = Instant.now();
+        moveEventTimes(eventId, now.minusSeconds(3600), now.plusSeconds(3600));
+
+        assertThat(mvc.perform(put("/api/organizer/events/{eventId}/sessions/{sessionId}", eventId, sessionId)
+                        .headers(organizerHeaders())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(sessionRequest("Running Late", now.minusSeconds(1200), speakerId))))
+                .hasStatusOk()
+                .bodyJson()
+                .hasPathSatisfying("$.title", value -> assertThat(value).isEqualTo("Running Late"));
+    }
+
+    @Test
     void updateSpeakerChangesTheSpeaker_ERR8() throws Exception {
         DraftEvent event = createDraftEvent("Speaker Update " + UUID.randomUUID(), 20);
         String speakerId = createSpeaker(event.id(), "Ada Lovelace");
@@ -146,8 +165,9 @@ class EventAgendaIntegrationTests extends EventIntegrationTest {
 
     @Test
     void listPublicSpeakersShowsPublishedEventSpeakers_ERR8() throws Exception {
-        UUID eventId = createDraftEvent("Public Speakers " + UUID.randomUUID(), 20).id();
-        createSpeaker(eventId, "Katherine Johnson");
+        DraftEvent created = createDraftEvent("Public Speakers " + UUID.randomUUID(), 20);
+        UUID eventId = created.id();
+        createSession(eventId, created.startsAt(), createSpeaker(eventId, "Katherine Johnson"));
         publish(eventId);
 
         assertThat(mvc.perform(get("/api/events/{eventId}/speakers", eventId)))
@@ -155,6 +175,37 @@ class EventAgendaIntegrationTests extends EventIntegrationTest {
                 .bodyJson()
                 .hasPathSatisfying("$.length()", value -> assertThat(value).isEqualTo(1))
                 .hasPathSatisfying("$[0].name", value -> assertThat(value).isEqualTo("Katherine Johnson"));
+    }
+
+    @Test
+    void publicSpeakersOnlyFromPublishedSessions_EVT6() throws Exception {
+        DraftEvent created = createDraftEvent("Speaker Visibility " + UUID.randomUUID(), 20);
+        UUID eventId = created.id();
+        String shown = createSpeaker(eventId, "Dorothy Vaughan");
+        String draftOnly = createSpeaker(eventId, "Mary Jackson");
+        createSpeaker(eventId, "Unscheduled Speaker");
+        createSession(eventId, created.startsAt(), shown);
+        createSession(eventId, created.startsAt(), shown);
+        assertThat(mvc.perform(post("/api/organizer/events/{eventId}/sessions", eventId)
+                        .headers(organizerHeaders())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "title", "Draft Session",
+                                "description", "Not announced yet",
+                                "startsAt", created.startsAt().plusSeconds(600),
+                                "endsAt", created.startsAt().plusSeconds(1800),
+                                "roomName", "Side room",
+                                "capacity", 20,
+                                "status", "DRAFT",
+                                "speakerIds", List.of(draftOnly))))))
+                .hasStatus(HttpStatus.CREATED);
+        publish(eventId);
+
+        assertThat(mvc.perform(get("/api/events/{eventId}/speakers", eventId)))
+                .hasStatusOk()
+                .bodyJson()
+                .hasPathSatisfying("$[*].name",
+                        value -> assertThat(value).asArray().containsExactly("Dorothy Vaughan"));
     }
 
     @Test

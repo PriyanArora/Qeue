@@ -16,6 +16,7 @@ import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
@@ -26,8 +27,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -36,6 +35,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 
 class RegistrationIntegrationTests extends RegistrationIntegrationTest {
     // Each row breaks one constraint, on every row of the table, inside a transaction that never commits
@@ -225,21 +225,36 @@ class RegistrationIntegrationTests extends RegistrationIntegrationTest {
     }
 
     @Test
-    void concurrentRegistrationsDoNotExceedCapacity() throws Exception {
+    void concurrentRegistrationsDoNotExceedCapacity_CAP3() {
         UUID eventId = UUID.randomUUID();
         inventoryRepository.saveAndFlush(inventory(eventId, UUID.randomUUID(), 1, 0, EventStatus.PUBLISHED));
 
-        try (var executor = Executors.newFixedThreadPool(2)) {
-            var first = executor.submit(() -> tryRegister(eventId, UUID.randomUUID(), "concurrent-one@example.com",
-                    "concurrent-one", null));
-            var second = executor.submit(() -> tryRegister(eventId, UUID.randomUUID(), "concurrent-two@example.com",
-                    "concurrent-two", null));
+        List<Boolean> results = lockRaces().runWhileLocked(
+                () -> lockEvent(eventId),
+                2,
+                () -> tryRegister(eventId, UUID.randomUUID(), "concurrent@example.com", UUID.randomUUID().toString(),
+                        null)
+        );
 
-            executor.shutdown();
-            assertThat(executor.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
-            assertThat(List.of(first.get(), second.get())).containsExactlyInAnyOrder(true, false);
-            assertThat(inventoryRepository.findById(eventId).orElseThrow().getConfirmedCount()).isEqualTo(1);
-        }
+        assertThat(results).containsExactlyInAnyOrder(true, false);
+        assertThat(inventoryRepository.findById(eventId).orElseThrow().getConfirmedCount()).isEqualTo(1);
+    }
+
+    @Test
+    void releaseThatWouldGoBelowZeroFailsInsteadOfClamping_CAP15() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        UUID attendeeId = UUID.randomUUID();
+        inventoryRepository.saveAndFlush(inventory(eventId, UUID.randomUUID(), 3, 0, EventStatus.PUBLISHED));
+        UUID registrationId = registerAndReadId(eventId, attendeeId, "drifted@example.com", "drifted");
+        jdbcTemplate.update("update event_inventory set confirmed_count = 0 where event_id = ?", eventId);
+
+        assertThat(mvc.perform(post("/api/registrations/{registrationId}/cancel", registrationId)
+                        .headers(attendeeHeaders(attendeeId, "drifted@example.com"))))
+                .hasStatus(HttpStatus.INTERNAL_SERVER_ERROR);
+
+        assertThat(registrationRepository.findById(registrationId).orElseThrow().getStatus())
+                .isEqualTo(RegistrationStatus.CONFIRMED);
+        assertThat(outboxRows(registrationId, "RegistrationCancelled")).isZero();
     }
 
     @Test
@@ -309,26 +324,28 @@ class RegistrationIntegrationTests extends RegistrationIntegrationTest {
         assertThat(inventoryRepository.findById(eventId).orElseThrow().getConfirmedCount()).isEqualTo(0);
     }
 
-    @Test
-    void rejectsCancellingAnotherAttendeesRegistration() throws Exception {
+    @ParameterizedTest(name = "{0} {1}")
+    @CsvSource({
+            "GET,  /api/me/registrations/{id}/ticket",
+            "POST, /api/registrations/{id}/cancel"
+    })
+    void otherAttendeesRegistrationIsNotFound_CAP25(HttpMethod method, String path) throws Exception {
         UUID eventId = UUID.randomUUID();
-        UUID ownerId = UUID.randomUUID();
         inventoryRepository.saveAndFlush(inventory(eventId, UUID.randomUUID(), 3, 0, EventStatus.PUBLISHED));
+        UUID registrationId = registerAndReadId(eventId, UUID.randomUUID(), "owner@example.com", "owner-key");
+        String missingDetail = objectMapper.readTree(mvc.perform(request(method, path, UUID.randomUUID())
+                        .headers(attendeeHeaders(UUID.randomUUID(), "other@example.com")))
+                .getResponse().getContentAsString()).get("detail").asText();
 
-        String registerResponse = assertThat(mvc.perform(post("/api/events/{eventId}/registrations", eventId)
-                        .headers(attendeeHeaders(ownerId, "owner@example.com"))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(registrationRequest("owner-key"))))
-                .hasStatus(HttpStatus.CREATED)
-                .actual().getResponse().getContentAsString();
-        UUID registrationId = UUID.fromString(objectMapper.readTree(registerResponse).get("registrationId").asText());
-
-        assertThat(mvc.perform(post("/api/registrations/{registrationId}/cancel", registrationId)
+        assertThat(mvc.perform(request(method, path, registrationId)
                         .headers(attendeeHeaders(UUID.randomUUID(), "other@example.com"))))
-                .hasStatus(HttpStatus.FORBIDDEN)
+                .hasStatus(HttpStatus.NOT_FOUND)
                 .bodyJson()
-                .hasPathSatisfying("$.detail",
-                        value -> assertThat(value).isEqualTo("Cannot cancel another attendee's registration"));
+                .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo(missingDetail));
+
+        assertThat(registrationRepository.findById(registrationId).orElseThrow().getStatus())
+                .isEqualTo(RegistrationStatus.CONFIRMED);
+        assertThat(inventoryRepository.findById(eventId).orElseThrow().getConfirmedCount()).isEqualTo(1);
     }
 
     /** The registration types a type check can pick from. */
@@ -377,24 +394,21 @@ class RegistrationIntegrationTests extends RegistrationIntegrationTest {
     }
 
     @Test
-    void registrationTypeCapacityIsEnforcedUnderConcurrentRegistrations() throws Exception {
+    void registrationTypeCapacityIsEnforcedUnderConcurrentRegistrations_CAP4() {
         UUID eventId = UUID.randomUUID();
         UUID typeId = UUID.randomUUID();
         inventoryRepository.saveAndFlush(inventory(eventId, UUID.randomUUID(), 2, 0, EventStatus.PUBLISHED));
         typeInventoryRepository.saveAndFlush(typeInventory(eventId, typeId, "Student", 1));
 
-        try (var executor = Executors.newFixedThreadPool(2)) {
-            var first = executor.submit(() -> tryRegister(eventId, UUID.randomUUID(), "type-one@example.com",
-                    "type-one", typeId));
-            var second = executor.submit(() -> tryRegister(eventId, UUID.randomUUID(), "type-two@example.com",
-                    "type-two", typeId));
+        List<Boolean> results = lockRaces().runWhileLocked(
+                () -> lockEvent(eventId),
+                2,
+                () -> tryRegister(eventId, UUID.randomUUID(), "type@example.com", UUID.randomUUID().toString(), typeId)
+        );
 
-            executor.shutdown();
-            assertThat(executor.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
-            assertThat(List.of(first.get(), second.get())).containsExactlyInAnyOrder(true, false);
-            assertThat(inventoryRepository.findById(eventId).orElseThrow().getConfirmedCount()).isEqualTo(1);
-            assertThat(typeInventoryRepository.findById(typeId).orElseThrow().getConfirmedCount()).isEqualTo(1);
-        }
+        assertThat(results).containsExactlyInAnyOrder(true, false);
+        assertThat(inventoryRepository.findById(eventId).orElseThrow().getConfirmedCount()).isEqualTo(1);
+        assertThat(typeInventoryRepository.findById(typeId).orElseThrow().getConfirmedCount()).isEqualTo(1);
     }
 
     @Test

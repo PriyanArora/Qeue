@@ -17,11 +17,12 @@ public final class AnswerRules {
     private AnswerRules() {
     }
 
-    public static <T> void requireAnswersMatchQuestions(
+    public static <T, Q> void requireAnswersMatchQuestions(
             List<T> answers,
             Function<T, UUID> questionId,
             Predicate<T> isAnswered,
-            Map<UUID, Boolean> requiredById,
+            Map<UUID, Q> questions,
+            Predicate<Q> isRequired,
             String owner) {
         Set<UUID> seen = new HashSet<>();
         Set<UUID> answered = new HashSet<>();
@@ -33,7 +34,7 @@ public final class AnswerRules {
                 throw new ResponseStatusException(BAD_REQUEST, "Each question can be answered only once");
             }
 
-            if (!requiredById.containsKey(id)) {
+            if (!questions.containsKey(id)) {
                 throw new ResponseStatusException(BAD_REQUEST, "Question does not belong to " + owner);
             }
 
@@ -42,8 +43,8 @@ public final class AnswerRules {
             }
         }
 
-        boolean missingRequired = requiredById.entrySet().stream()
-                .anyMatch(question -> question.getValue() && !answered.contains(question.getKey()));
+        boolean missingRequired = questions.entrySet().stream()
+                .anyMatch(question -> isRequired.test(question.getValue()) && !answered.contains(question.getKey()));
 
         if (missingRequired) {
             throw new ResponseStatusException(BAD_REQUEST, "Every required question needs an answer");

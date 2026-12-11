@@ -5,10 +5,9 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.util.UUID;
 
-import static org.springframework.http.HttpStatus.FORBIDDEN;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
 
-/** Inventory lookups and the organizer-owns-event check shared by the organizer-facing services. */
+/** Loads or locks an event's inventory and checks the organizer owns it, for every service that needs one. */
 @Component
 public class InventoryAccess {
     private final EventInventoryRepository inventoryRepository;
@@ -18,8 +17,12 @@ public class InventoryAccess {
     }
 
     public EventInventory find(UUID eventId) {
-        return inventoryRepository.findById(eventId)
-                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Event inventory not found"));
+        return inventoryRepository.findById(eventId).orElseThrow(InventoryAccess::eventNotFound);
+    }
+
+    /** Takes the event's row lock, which every write holds first. */
+    public EventInventory lock(UUID eventId) {
+        return inventoryRepository.findByEventIdForUpdate(eventId).orElseThrow(InventoryAccess::eventNotFound);
     }
 
     public EventInventory findOwned(UUID organizerId, UUID eventId) {
@@ -28,17 +31,20 @@ public class InventoryAccess {
         return inventory;
     }
 
-    /** Same as findOwned, but takes the event's row lock first. */
     public EventInventory lockOwned(UUID organizerId, UUID eventId) {
-        EventInventory inventory = inventoryRepository.findByEventIdForUpdate(eventId)
-                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Event inventory not found"));
+        EventInventory inventory = lock(eventId);
         requireOwner(inventory, organizerId);
         return inventory;
     }
 
     private void requireOwner(EventInventory inventory, UUID organizerId) {
+        // Another organizer's event looks missing, so its id reveals nothing
         if (!inventory.getOrganizerId().equals(organizerId)) {
-            throw new ResponseStatusException(FORBIDDEN, "Organizer does not own this event");
+            throw eventNotFound();
         }
+    }
+
+    private static ResponseStatusException eventNotFound() {
+        return new ResponseStatusException(NOT_FOUND, "Event not found");
     }
 }

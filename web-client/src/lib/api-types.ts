@@ -341,6 +341,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description Speakers of the event's published sessions, each once. */
         get: operations["listPublicSpeakers"];
         put?: never;
         post?: never;
@@ -608,12 +609,12 @@ export interface components {
             timezone: string;
             /**
              * Format: date-time
-             * @description Must be in the future.
+             * @description Must be in the future. On a draft update, no session may start before it.
              */
             startsAt: string;
             /**
              * Format: date-time
-             * @description Must be after startsAt.
+             * @description Must be after startsAt. On a draft update, no session may end after it.
              */
             endsAt: string;
             capacity: number;
@@ -718,12 +719,12 @@ export interface components {
             description: string;
             /**
              * Format: date-time
-             * @description Must be in the future.
+             * @description Must be inside the event's time range.
              */
             startsAt: string;
             /**
              * Format: date-time
-             * @description Must be in the future and after startsAt.
+             * @description Must be after startsAt and inside the event's time range.
              */
             endsAt: string;
             roomName: string;
@@ -899,7 +900,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["ProblemDetail"];
             };
         };
-        /** @description Not found. */
+        /** @description Not found, or not the caller's own. */
         NotFound: {
             headers: {
                 "X-Request-ID": components["headers"]["RequestId"];
@@ -921,7 +922,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["ProblemDetail"];
             };
         };
-        /** @description Forbidden. */
+        /** @description Wrong role, or a survey submit without a confirmed registration. */
         Forbidden: {
             headers: {
                 "X-Request-ID": components["headers"]["RequestId"];
@@ -1985,6 +1986,7 @@ export interface components {
         SurveyAnswerRequest: {
             /** Format: uuid */
             questionId: string;
+            /** @description For a YES_NO question, exactly YES or NO. Blank is stored as null. */
             answerText?: string | null;
             ratingValue?: number | null;
         };
@@ -2066,7 +2068,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["ProblemDetail"];
             };
         };
-        /** @description Forbidden. */
+        /** @description Wrong role, or a survey submit without a confirmed registration. */
         Forbidden: {
             headers: {
                 "X-Request-ID": components["headers"]["RequestId"];
@@ -2076,7 +2078,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["ProblemDetail"];
             };
         };
-        /** @description Not found. */
+        /** @description Not found, or not the caller's own. */
         NotFound: {
             headers: {
                 "X-Request-ID": components["headers"]["RequestId"];

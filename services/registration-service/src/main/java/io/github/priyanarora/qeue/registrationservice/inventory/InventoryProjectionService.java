@@ -13,6 +13,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /** Applies event-service messages to the local inventory, under the same lock order as register and cancel. */
 @Service
@@ -62,17 +66,16 @@ class InventoryProjectionService {
     public void handleCancelled(EventInventoryMessage message) {
         EventInventory inventory = lockInventory(message);
         projectInventory(inventory, message, EventStatus.CANCELLED);
-        inventory.setConfirmedCount(0);
+        Map<UUID, RegistrationTypeInventory> typeInventories = typeInventoryRepository
+                .findByEventIdForUpdate(message.eventId())
+                .stream()
+                .collect(Collectors.toMap(RegistrationTypeInventory::getRegistrationTypeId, Function.identity()));
 
-        List<RegistrationTypeInventory> typeInventories =
-                typeInventoryRepository.findByEventIdForUpdate(message.eventId());
-
-        for (RegistrationTypeInventory typeInventory : typeInventories) {
+        for (RegistrationTypeInventory typeInventory : typeInventories.values()) {
             typeInventory.setActive(false);
-            typeInventory.setConfirmedCount(0);
         }
 
-        int cancelled = cancelConfirmedRegistrations(inventory);
+        int cancelled = cancelConfirmedRegistrations(inventory, typeInventories);
         log.info("Projected event inventory action=event_cancelled eventId={} cancelledRegistrations={}",
                 message.eventId(), cancelled);
     }
@@ -91,14 +94,20 @@ class InventoryProjectionService {
     }
 
     /** The EventCancelled cascade, run under the caller's event and type locks, and a replay finds nothing to do. */
-    private int cancelConfirmedRegistrations(EventInventory inventory) {
+    private int cancelConfirmedRegistrations(EventInventory inventory,
+                                             Map<UUID, RegistrationTypeInventory> typeInventories) {
         List<Registration> confirmed = registrationRepository.findByEventIdAndStatus(inventory.getEventId(),
                 RegistrationStatus.CONFIRMED);
         Instant now = Instant.now();
 
         for (Registration registration : confirmed) {
-            registration.setStatus(RegistrationStatus.CANCELLED);
-            registration.setCancelledAt(now);
+            registration.cancel(now);
+            inventory.releaseSeat();
+
+            if (registration.getRegistrationTypeId() != null) {
+                typeInventories.get(registration.getRegistrationTypeId()).releaseSeat();
+            }
+
             outbox.add(registration, inventory, "RegistrationCancelled",
                     RegistrationRabbitConfig.REGISTRATION_CANCELLED_ROUTING_KEY, "EVENT_CANCELLED");
         }
@@ -113,8 +122,6 @@ class InventoryProjectionService {
     }
 
     private void projectInventory(EventInventory inventory, EventInventoryMessage message, EventStatus status) {
-        boolean newInventory = inventory.getEventId() == null;
-
         inventory.setEventId(message.eventId());
         inventory.setOrganizerId(message.organizerId());
         inventory.setTitle(message.title());
@@ -122,7 +129,6 @@ class InventoryProjectionService {
         inventory.setVenueName(message.venueName());
         inventory.setTimezone(message.timezone());
         inventory.setCapacity(message.capacity());
-        inventory.setConfirmedCount(newInventory ? 0 : inventory.getConfirmedCount());
         inventory.setEventStatus(status);
 
         inventoryRepository.save(inventory);
@@ -133,12 +139,10 @@ class InventoryProjectionService {
             RegistrationTypeInventory inventory = typeInventoryRepository
                     .findByRegistrationTypeIdForUpdate(projection.registrationTypeId())
                     .orElseGet(RegistrationTypeInventory::new);
-            boolean newInventory = inventory.getRegistrationTypeId() == null;
             inventory.setRegistrationTypeId(projection.registrationTypeId());
             inventory.setEventId(message.eventId());
             inventory.setName(projection.name());
             inventory.setCapacity(projection.capacity());
-            inventory.setConfirmedCount(newInventory ? 0 : inventory.getConfirmedCount());
             inventory.setActive(true);
             typeInventoryRepository.save(inventory);
         }

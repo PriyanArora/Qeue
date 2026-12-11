@@ -2,6 +2,7 @@ package io.github.priyanarora.qeue.registrationservice.inventory;
 
 import io.github.priyanarora.qeue.registrationservice.RegistrationIntegrationTest;
 import io.github.priyanarora.qeue.registrationservice.analytics.TypeCount;
+import io.github.priyanarora.qeue.registrationservice.registration.Attendee;
 import io.github.priyanarora.qeue.registrationservice.registration.Registration;
 import io.github.priyanarora.qeue.registrationservice.registration.RegistrationRequestDTO;
 import io.github.priyanarora.qeue.registrationservice.registration.RegistrationStatus;
@@ -147,9 +148,8 @@ class InventoryProjectionIntegrationTests extends RegistrationIntegrationTest {
 
         eventInventoryConsumer.consumeEventMessage(eventMessage("EventPublished", eventId, "Projected Capacity Lab",
                 10), null);
-        EventInventory inventory = inventoryRepository.findById(eventId).orElseThrow();
-        inventory.setConfirmedCount(2);
-        inventoryRepository.saveAndFlush(inventory);
+        registerAndReadId(eventId, UUID.randomUUID(), "kept-one@example.com", "kept-one");
+        registerAndReadId(eventId, UUID.randomUUID(), "kept-two@example.com", "kept-two");
 
         eventInventoryConsumer.consumeEventMessage(eventMessage("EventPublished", eventId, "Projected Capacity Lab",
                 10), null);
@@ -162,7 +162,10 @@ class InventoryProjectionIntegrationTests extends RegistrationIntegrationTest {
     @Test
     void eventCancelledMessageMarksInventoryCancelled() throws Exception {
         UUID eventId = UUID.randomUUID();
-        inventoryRepository.saveAndFlush(inventory(eventId, UUID.randomUUID(), 10, 3, EventStatus.PUBLISHED));
+        inventoryRepository.saveAndFlush(inventory(eventId, UUID.randomUUID(), 10, 0, EventStatus.PUBLISHED));
+        registerAndReadId(eventId, UUID.randomUUID(), "seat-one@example.com", "seat-one");
+        registerAndReadId(eventId, UUID.randomUUID(), "seat-two@example.com", "seat-two");
+        registerAndReadId(eventId, UUID.randomUUID(), "seat-three@example.com", "seat-three");
 
         eventInventoryConsumer.consumeEventMessage(eventMessage("EventCancelled", eventId, "Cancelled Projection Lab",
                 10), null);
@@ -243,11 +246,14 @@ class InventoryProjectionIntegrationTests extends RegistrationIntegrationTest {
         UUID leaverId = UUID.randomUUID();
         inventoryRepository.saveAndFlush(inventory(eventId, UUID.randomUUID(), 5, 0, EventStatus.PUBLISHED));
         typeInventoryRepository.saveAndFlush(typeInventory(eventId, typeId, "General", 5));
-        UUID first = registrationService.register(eventId, UUID.randomUUID(), "cascade-one@example.com", "Cascade One",
+        UUID first = registrationService.register(eventId,
+                new Attendee(UUID.randomUUID(), "cascade-one@example.com", "Cascade One"),
                 new RegistrationRequestDTO("cascade-one", typeId, List.of())).registrationId();
-        UUID second = registrationService.register(eventId, UUID.randomUUID(), "cascade-two@example.com", "Cascade Two",
+        UUID second = registrationService.register(eventId,
+                new Attendee(UUID.randomUUID(), "cascade-two@example.com", "Cascade Two"),
                 new RegistrationRequestDTO("cascade-two", typeId, List.of())).registrationId();
-        UUID leaver = registrationService.register(eventId, leaverId, "cascade-leaver@example.com", "Cascade Leaver",
+        UUID leaver = registrationService.register(eventId,
+                new Attendee(leaverId, "cascade-leaver@example.com", "Cascade Leaver"),
                 new RegistrationRequestDTO("cascade-leaver", typeId, List.of())).registrationId();
         registrationService.cancel(leaver, leaverId);
         assertThat(analyticsRepository.countConfirmedByType(eventId))
@@ -277,8 +283,8 @@ class InventoryProjectionIntegrationTests extends RegistrationIntegrationTest {
     void requestIdOnAnInboundMessageTagsTheOutboxRowsItCausesAndIsClearedAfterwards() throws Exception {
         UUID eventId = UUID.randomUUID();
         inventoryRepository.saveAndFlush(inventory(eventId, UUID.randomUUID(), 5, 0, EventStatus.PUBLISHED));
-        UUID registrationId = registrationService.register(eventId, UUID.randomUUID(), "inbound-trace@example.com",
-                "Inbound Trace",
+        UUID registrationId = registrationService.register(eventId,
+                new Attendee(UUID.randomUUID(), "inbound-trace@example.com", "Inbound Trace"),
                 new RegistrationRequestDTO("inbound-trace", null, List.of())).registrationId();
 
         eventInventoryConsumer.consumeEventMessage(eventMessage("EventCancelled", eventId, "Traced Cascade", 5),

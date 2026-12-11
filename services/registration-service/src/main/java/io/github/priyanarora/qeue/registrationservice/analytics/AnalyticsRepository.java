@@ -14,7 +14,7 @@ import java.util.UUID;
 public interface AnalyticsRepository extends Repository<Registration, UUID> {
     long countByEventIdAndStatus(UUID eventId, RegistrationStatus status);
 
-    long countByEventIdAndCheckInStatus(UUID eventId, CheckInStatus checkInStatus);
+    long countByEventIdAndStatusAndCheckInStatus(UUID eventId, RegistrationStatus status, CheckInStatus checkInStatus);
 
     @Query("""
             select new io.github.priyanarora.qeue.registrationservice.analytics.TypeCount(

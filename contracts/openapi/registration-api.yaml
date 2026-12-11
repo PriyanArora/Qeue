@@ -604,6 +604,7 @@ components:
         answerText:
           type: [string, "null"]
           maxLength: 4000
+          description: For a YES_NO question, exactly YES or NO. Blank is stored as null.
         ratingValue:
           type: [integer, "null"]
           minimum: 1

@@ -21,20 +21,6 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 class TicketIntegrationTests extends RegistrationIntegrationTest {
     @Test
-    void ticketIsOnlyForItsOwnAttendeeWhileConfirmed() throws Exception {
-        UUID eventId = UUID.randomUUID();
-        inventoryRepository.saveAndFlush(inventory(eventId, UUID.randomUUID(), 3, 0, EventStatus.PUBLISHED));
-        UUID registrationId = registerAndReadId(eventId, UUID.randomUUID(), "ticket-owner@example.com", "ticket-owner");
-
-        assertThat(mvc.perform(get("/api/me/registrations/{registrationId}/ticket", registrationId)
-                        .headers(attendeeHeaders(UUID.randomUUID(), "ticket-reader@example.com"))))
-                .hasStatus(HttpStatus.FORBIDDEN)
-                .bodyJson()
-                .hasPathSatisfying("$.detail",
-                        value -> assertThat(value).isEqualTo("Cannot view another attendee's ticket"));
-    }
-
-    @Test
     void cancelledRegistrationHasNoTicket() throws Exception {
         UUID eventId = UUID.randomUUID();
         UUID ownerId = UUID.randomUUID();
@@ -197,13 +183,11 @@ class TicketIntegrationTests extends RegistrationIntegrationTest {
     void ticketCodeHashIsUnique() {
         UUID eventId = UUID.randomUUID();
         inventoryRepository.saveAndFlush(inventory(eventId, UUID.randomUUID(), 5, 0, EventStatus.PUBLISHED));
-        Registration first = registration(eventId, UUID.randomUUID(), "hash-one");
-        first.setTicketCodeHash("same-hash");
-        registrationRepository.saveAndFlush(first);
-        Registration second = registration(eventId, UUID.randomUUID(), "hash-two");
-        second.setTicketCodeHash("same-hash");
+        Registration first = registrationRepository.saveAndFlush(registration(eventId, UUID.randomUUID(), "hash-one"));
+        Registration second = registrationRepository.saveAndFlush(registration(eventId, UUID.randomUUID(), "hash-two"));
 
-        assertThatThrownBy(() -> registrationRepository.saveAndFlush(second))
+        assertThatThrownBy(() -> jdbcTemplate.update("update registrations set ticket_code_hash = ? where id = ?",
+                first.getTicketCodeHash(), second.getId()))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 

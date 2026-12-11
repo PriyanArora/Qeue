@@ -6,9 +6,12 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
 import java.util.UUID;
+
+import static org.springframework.http.HttpStatus.CONFLICT;
 
 @Entity
 @Table(name = "event_inventory")
@@ -103,8 +106,28 @@ public class EventInventory {
         return confirmedCount;
     }
 
-    public void setConfirmedCount(int confirmedCount) {
-        this.confirmedCount = confirmedCount;
+    /** Registration is open while the event is published and has not started. */
+    public void requireOpen(Instant now) {
+        if (eventStatus != EventStatus.PUBLISHED) {
+            throw new ResponseStatusException(CONFLICT, "Event is not available for registration");
+        }
+
+        if (!startsAt.isAfter(now)) {
+            throw new ResponseStatusException(CONFLICT, "Registration is closed");
+        }
+    }
+
+    public void takeSeat() {
+        if (seatsLeft() <= 0) {
+            throw new ResponseStatusException(CONFLICT, "Event is sold out");
+        }
+
+        confirmedCount++;
+    }
+
+    // No clamp: a release below 0 breaks the CHECK, so drift fails loudly instead of hiding
+    public void releaseSeat() {
+        confirmedCount--;
     }
 
     public EventStatus getEventStatus() {

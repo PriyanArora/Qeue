@@ -131,6 +131,10 @@ public abstract class EventIntegrationTest {
     }
 
     protected String eventRequest(String title, int capacity) throws Exception {
+        return eventRequest(title, capacity, Instant.now().plusSeconds(86400), Instant.now().plusSeconds(90000));
+    }
+
+    protected String eventRequest(String title, int capacity, Instant startsAt, Instant endsAt) throws Exception {
         return objectMapper.writeValueAsString(Map.ofEntries(
                 Map.entry("title", title),
                 Map.entry("description", "A useful event for integration testing."),
@@ -141,8 +145,8 @@ public abstract class EventIntegrationTest {
                 Map.entry("venueCity", "Springfield"),
                 Map.entry("venueAddress", "1 Test Way"),
                 Map.entry("timezone", "UTC"),
-                Map.entry("startsAt", Instant.now().plusSeconds(86400)),
-                Map.entry("endsAt", Instant.now().plusSeconds(90000)),
+                Map.entry("startsAt", startsAt),
+                Map.entry("endsAt", endsAt),
                 Map.entry("capacity", capacity)
         ));
     }

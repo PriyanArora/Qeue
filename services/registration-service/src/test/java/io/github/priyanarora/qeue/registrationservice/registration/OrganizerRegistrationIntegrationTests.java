@@ -2,16 +2,20 @@ package io.github.priyanarora.qeue.registrationservice.registration;
 
 import io.github.priyanarora.qeue.registrationservice.RegistrationIntegrationTest;
 import io.github.priyanarora.qeue.registrationservice.inventory.EventStatus;
+import io.github.priyanarora.qeue.registrationservice.inventory.RegistrationTypeInventory;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -51,16 +55,13 @@ class OrganizerRegistrationIntegrationTests extends RegistrationIntegrationTest 
                 "questionId", questionId,
                 "answerText", "Vegetarian"
         )))).hasStatus(HttpStatus.CREATED);
-        Registration cancelled = registration(eventId, UUID.randomUUID(), "cancelled-key");
-        cancelled.setAttendeeEmail("beta@example.com");
-        cancelled.setStatus(RegistrationStatus.CANCELLED);
+        Registration cancelled = registration(eventId, attendee("beta@example.com"), "cancelled-key", Optional.empty());
+        cancelled.cancel(Instant.now());
         registrationRepository.saveAndFlush(cancelled);
         UUID typeId = UUID.randomUUID();
-        typeInventoryRepository.saveAndFlush(typeInventory(eventId, typeId, "VIP", 5));
-        Registration vip = registration(eventId, UUID.randomUUID(), "vip-key");
-        vip.setAttendeeEmail("mike@example.com");
-        vip.setRegistrationTypeId(typeId);
-        registrationRepository.saveAndFlush(vip);
+        RegistrationTypeInventory vip = typeInventoryRepository.saveAndFlush(typeInventory(eventId, typeId, "VIP", 5));
+        registrationRepository.saveAndFlush(
+                registration(eventId, attendee("mike@example.com"), "vip-key", Optional.of(vip)));
 
         assertThat(mvc.perform(get("/api/organizer/events/{eventId}/registrations", eventId)
                         .headers(organizerHeaders(organizerId))
@@ -85,6 +86,8 @@ class OrganizerRegistrationIntegrationTests extends RegistrationIntegrationTest 
         assertThat(mvc.perform(get("/api/organizer/events/{eventId}/registrations/export.csv", eventId)
                         .headers(organizerHeaders(organizerId))))
                 .hasStatusOk()
+                .hasHeader(HttpHeaders.CONTENT_DISPOSITION,
+                        "attachment; filename=\"qeue-event-" + eventId + "-registrations.csv\"")
                 .satisfies(content -> assertThat(content.getResponse().getContentAsString()).contains(questionId
                         + "=Vegetarian"));
     }
@@ -98,7 +101,7 @@ class OrganizerRegistrationIntegrationTests extends RegistrationIntegrationTest 
             "GET,  /analytics",
             "GET,  /surveys/{id}/responses"
     })
-    void anotherOrganizerCannotReachTheEvent(HttpMethod method, String subPath) throws Exception {
+    void otherOrganizersEventIsNotFound_CAP25(HttpMethod method, String subPath) throws Exception {
         UUID eventId = UUID.randomUUID();
         inventoryRepository.saveAndFlush(inventory(eventId, UUID.randomUUID(), 5, 0, EventStatus.PUBLISHED));
 
@@ -106,10 +109,9 @@ class OrganizerRegistrationIntegrationTests extends RegistrationIntegrationTest 
                         .headers(organizerHeaders(UUID.randomUUID()))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"ticketCode\":\"ANY-CODE\"}")))
-                .hasStatus(HttpStatus.FORBIDDEN)
+                .hasStatus(HttpStatus.NOT_FOUND)
                 .bodyJson()
-                .hasPathSatisfying("$.detail",
-                        value -> assertThat(value).isEqualTo("Organizer does not own this event"));
+                .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo("Event not found"));
     }
 
     @Test
@@ -125,5 +127,9 @@ class OrganizerRegistrationIntegrationTests extends RegistrationIntegrationTest 
                 .actual().getResponse().getContentAsString();
 
         assertThat(csv).contains("\"'=1+2@example.com\"").doesNotContain("\"=1+2");
+    }
+
+    private static Attendee attendee(String email) {
+        return new Attendee(UUID.randomUUID(), email, email);
     }
 }

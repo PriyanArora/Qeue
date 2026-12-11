@@ -4,6 +4,8 @@ import io.github.priyanarora.qeue.registrationservice.RegistrationIntegrationTes
 import io.github.priyanarora.qeue.registrationservice.inventory.EventStatus;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
@@ -180,6 +182,37 @@ class SurveySubmissionIntegrationTests extends RegistrationIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body)))
                 .hasStatus(HttpStatus.CREATED);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"maybe, 400", "yes, 400", "YES, 201", "NO, 201"})
+    void yesNoAnswerRejectsFreeText_CAP12(String answerText, int expectedStatus) throws Exception {
+        UUID eventId = UUID.randomUUID();
+        UUID attendeeId = UUID.randomUUID();
+        UUID surveyId = UUID.randomUUID();
+        UUID questionId = UUID.randomUUID();
+        inventoryRepository.saveAndFlush(inventory(eventId, UUID.randomUUID(), 5, 0, EventStatus.PUBLISHED));
+        registerAndReadId(eventId, attendeeId, "survey-answers@example.com", "survey-yes-no");
+        eventInventoryConsumer.consumeEventMessage(surveyMessage(eventId, surveyId, List.of(
+                surveyQuestion(questionId, true, "YES_NO"))), null);
+
+        assertThat(submitSurvey(eventId, surveyId, attendeeId, List.of(Map.of("questionId", questionId,
+                "answerText", answerText))))
+                .hasStatus(expectedStatus);
+    }
+
+    @Test
+    void unknownSurveyIsNotFound_CAP12() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        UUID organizerId = UUID.randomUUID();
+        inventoryRepository.saveAndFlush(inventory(eventId, organizerId, 5, 0, EventStatus.PUBLISHED));
+
+        assertThat(mvc.perform(get("/api/organizer/events/{eventId}/surveys/{surveyId}/responses", eventId,
+                        UUID.randomUUID())
+                        .headers(organizerHeaders(organizerId))))
+                .hasStatus(HttpStatus.NOT_FOUND)
+                .bodyJson()
+                .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo("Survey not found"));
     }
 
     private MvcTestResult submitSurvey(

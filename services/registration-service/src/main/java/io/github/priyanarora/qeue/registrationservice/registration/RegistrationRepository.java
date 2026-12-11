@@ -2,11 +2,9 @@ package io.github.priyanarora.qeue.registrationservice.registration;
 
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.repository.JpaRepository;
-import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -43,17 +41,4 @@ public interface RegistrationRepository extends JpaRepository<Registration, UUID
 
     @Query("select registration.eventId from Registration registration where registration.id = :id")
     Optional<UUID> findEventIdById(@Param("id") UUID id);
-
-    /** Returns 1 for the first check-in and 0 for a repeat scan. */
-    @Modifying(clearAutomatically = true)
-    @Query("""
-            update Registration registration
-            set registration.checkInStatus =
-                    io.github.priyanarora.qeue.registrationservice.registration.CheckInStatus.CHECKED_IN,
-                registration.checkedInAt = :checkedInAt
-            where registration.id = :id
-              and registration.checkInStatus <>
-                    io.github.priyanarora.qeue.registrationservice.registration.CheckInStatus.CHECKED_IN
-            """)
-    int markCheckedIn(@Param("id") UUID id, @Param("checkedInAt") Instant checkedInAt);
 }

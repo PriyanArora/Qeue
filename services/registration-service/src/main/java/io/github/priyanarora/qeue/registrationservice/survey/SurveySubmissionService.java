@@ -16,6 +16,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -28,6 +29,8 @@ import static org.springframework.http.HttpStatus.NOT_FOUND;
 /** Confirmed attendees answer the event's active survey, and the organizer reads the answers. */
 @Service
 class SurveySubmissionService {
+    private static final Set<String> YES_NO_ANSWERS = Set.of("YES", "NO");
+
     private final RegistrationRepository registrationRepository;
     private final SurveyQuestionInventoryRepository surveyQuestionInventoryRepository;
     private final SurveySubmissionRepository surveySubmissionRepository;
@@ -78,6 +81,12 @@ class SurveySubmissionService {
     @Transactional(readOnly = true)
     public List<SurveySubmissionResponseDTO> listSurveyResponses(UUID organizerId, UUID eventId, UUID surveyId) {
         inventoryAccess.findOwned(organizerId, eventId);
+
+        // A survey's questions arrive with SurveyPublished, so an id with none was never published
+        if (!surveyQuestionInventoryRepository.existsBySurveyId(surveyId)) {
+            throw new ResponseStatusException(NOT_FOUND, "Survey not found");
+        }
+
         return toResponses(
                 surveySubmissionRepository.findByEventIdAndSurveyIdOrderBySubmittedAtDesc(eventId, surveyId));
     }
@@ -87,22 +96,30 @@ class SurveySubmissionService {
         Map<UUID, SurveyQuestionInventory> questions = surveyQuestionInventoryRepository.findBySurveyId(surveyId)
                 .stream()
                 .collect(Collectors.toMap(SurveyQuestionInventory::getQuestionId, Function.identity()));
-        Map<UUID, Boolean> requiredById = questions.values().stream()
-                .collect(Collectors.toMap(SurveyQuestionInventory::getQuestionId, SurveyQuestionInventory::isRequired));
         AnswerRules.requireAnswersMatchQuestions(
                 answers,
                 SurveyAnswerDTO::questionId,
                 answer -> answer.ratingValue() != null || StringUtils.hasText(answer.answerText()),
-                requiredById,
+                questions,
+                SurveyQuestionInventory::isRequired,
                 "this survey");
 
         for (SurveyAnswerDTO answer : answers) {
-            boolean rating = questions.get(answer.questionId()).getQuestionType() == QuestionType.RATING_1_TO_5;
-
-            if (rating ? StringUtils.hasText(answer.answerText()) : answer.ratingValue() != null) {
+            if (!fitsQuestionType(questions.get(answer.questionId()).getQuestionType(), answer)) {
                 throw new ResponseStatusException(BAD_REQUEST, "Answer does not match the question type");
             }
         }
+    }
+
+    // A rating goes only to a rating question, and a yes-no answer is exactly YES or NO
+    private static boolean fitsQuestionType(QuestionType type, SurveyAnswerDTO answer) {
+        boolean hasText = StringUtils.hasText(answer.answerText());
+        boolean hasRating = answer.ratingValue() != null;
+        return switch (type) {
+            case RATING_1_TO_5 -> !hasText;
+            case YES_NO -> !hasRating && (!hasText || YES_NO_ANSWERS.contains(answer.answerText()));
+            case TEXT, LONG_TEXT -> !hasRating;
+        };
     }
 
     private void saveSurveyAnswers(UUID submissionId, List<SurveyAnswerDTO> answers) {
