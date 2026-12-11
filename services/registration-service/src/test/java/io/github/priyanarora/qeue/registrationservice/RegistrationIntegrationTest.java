@@ -28,6 +28,7 @@ import com.atlassian.oai.validator.report.ValidationReport;
 import com.atlassian.oai.validator.whitelist.ValidationErrorsWhitelist;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.micrometer.metrics.test.autoconfigure.AutoConfigureMetrics;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -68,6 +69,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 /** One fixture for every registration integration test, so Spring builds one cached context. */
 @SpringBootTest
 @AutoConfigureMockMvc
+@AutoConfigureMetrics
 @Import({TestcontainersConfiguration.class, RegistrationIntegrationTest.ContractCheck.class})
 public abstract class RegistrationIntegrationTest {
     protected static final UUID ATTENDEE_ID = UUID.fromString("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb1");

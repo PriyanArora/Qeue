@@ -18,6 +18,17 @@ class HealthIntegrationTests extends IdentityIntegrationTest {
     }
 
     @Test
+    void prometheusEndpointExposesHttpMetrics_OBS1() {
+        assertThat(mvc.get().uri("/api/auth/me")).hasStatus(401);
+
+        assertThat(mvc.get().uri("/actuator/prometheus"))
+                .hasStatusOk()
+                .bodyText()
+                .contains("http_server_requests_seconds_count{")
+                .contains("uri=\"/api/auth/me\"");
+    }
+
+    @Test
     void exposesReadinessAndLivenessProbes() throws Exception {
         assertThat(mvc.perform(get("/actuator/health/readiness")))
                 .hasStatusOk()

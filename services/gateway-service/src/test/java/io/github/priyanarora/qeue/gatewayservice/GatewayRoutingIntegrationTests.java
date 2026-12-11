@@ -10,6 +10,7 @@ import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.micrometer.metrics.test.autoconfigure.AutoConfigureMetrics;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
@@ -72,6 +73,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
         "gateway.jwt.issuer=" + GatewayRoutingIntegrationTests.ISSUER
 })
 @AutoConfigureMockMvc
+@AutoConfigureMetrics
 class GatewayRoutingIntegrationTests {
     static final String ISSUER = "test-issuer";
     // The default audience in application.properties
@@ -492,6 +494,18 @@ class GatewayRoutingIntegrationTests {
                 .hasStatusOk()
                 .bodyJson()
                 .hasPathSatisfying("$.status", value -> assertThat(value).isEqualTo("UP"));
+    }
+
+    @Test
+    void prometheusEndpointExposesHttpMetrics_OBS1() throws Exception {
+        assertThat(mvc.perform(get("/api/events/" + PATH_ID))).hasStatusOk();
+        nextReceived();
+
+        assertThat(mvc.perform(get("/actuator/prometheus")))
+                .hasStatusOk()
+                .bodyText()
+                .contains("uri=\"/api/events/{eventId}\"")
+                .doesNotContain(PATH_ID);
     }
 
     private static Map<?, ?> readPaths(String service) {

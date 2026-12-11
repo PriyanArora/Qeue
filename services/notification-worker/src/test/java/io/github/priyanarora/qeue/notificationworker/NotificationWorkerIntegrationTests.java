@@ -16,6 +16,7 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.slf4j.MDC;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.micrometer.metrics.test.autoconfigure.AutoConfigureMetrics;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -58,6 +59,7 @@ import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 @SpringBootTest(properties = "spring.rabbitmq.port=1")
 @Import({TestcontainersConfiguration.class, MailpitTestcontainersConfiguration.class})
 @AutoConfigureMockMvc
+@AutoConfigureMetrics
 @ExtendWith(OutputCaptureExtension.class)
 class NotificationWorkerIntegrationTests {
     // Set in the test config
@@ -112,6 +114,15 @@ class NotificationWorkerIntegrationTests {
         assertThat(mvc.get().uri("/api/internal/health")).hasStatus(404);
     }
 
+    @Test
+    void prometheusEndpointExposesHttpMetrics_OBS1() {
+        assertThat(mvc.get().uri("/actuator/health/liveness")).hasStatusOk();
+
+        assertThat(mvc.get().uri("/actuator/prometheus")).hasStatusOk()
+                .bodyText()
+                .contains("uri=\"/actuator/health/**\"");
+    }
+
     // The broker on port 1 is unreachable, so readiness (db, rabbit) is DOWN while liveness stays UP.
     @Test
     void readinessIsDownWhenTheBrokerIsUnreachable() {
@@ -123,7 +134,7 @@ class NotificationWorkerIntegrationTests {
     void requestIdFromTheMessageHeaderTagsLogsAndIsClearedAfterwards(CapturedOutput output) throws Exception {
         consumer.consumeRegistrationMessage(registrationMessage("RegistrationConfirmed", UUID.randomUUID()), "req-42");
 
-        assertThat(output.getAll()).contains("[req-42]").contains("action=create_notification_log");
+        assertThat(output.getAll()).contains("\"requestId\":\"req-42\"").contains("action=create_notification_log");
         assertThat(MDC.get("requestId")).isNull();
     }
 
