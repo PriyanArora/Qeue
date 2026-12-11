@@ -438,6 +438,7 @@ class GatewayRoutingIntegrationTests {
                         "DELETE /api/events/" + id,
                         "GET /api/events/" + id + "/unknown",
                         "GET /api/registrations/" + id,
+                        "DELETE /api/registrations/" + id,
                         "PATCH /api/organizer/events/" + id,
                         "GET /api/organizer/events/" + id + "/unknown",
                         "GET /actuator/env")

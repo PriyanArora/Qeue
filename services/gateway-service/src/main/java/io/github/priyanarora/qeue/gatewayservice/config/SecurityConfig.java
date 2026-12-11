@@ -73,8 +73,8 @@ class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/auth/me").authenticated()
                         .requestMatchers(HttpMethod.POST,
                                 "/api/events/{eventId}/registrations",
-                                "/api/events/{eventId}/surveys/{surveyId}/responses").hasRole(ATTENDEE)
-                        .requestMatchers(HttpMethod.DELETE, "/api/registrations/{registrationId}").hasRole(ATTENDEE)
+                                "/api/events/{eventId}/surveys/{surveyId}/responses",
+                                "/api/registrations/{registrationId}/cancel").hasRole(ATTENDEE)
                         .requestMatchers(HttpMethod.GET,
                                 "/api/me/registrations",
                                 "/api/me/registrations/{registrationId}/ticket").hasRole(ATTENDEE)
