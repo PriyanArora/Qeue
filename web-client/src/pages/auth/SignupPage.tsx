@@ -21,6 +21,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { useAuth } from '@/lib/auth';
 import { ApiError } from '@/lib/api';
 import type { Role } from '@/lib/types';
+import { PATHS, ROLE_HOME } from '@/paths';
 
 export function SignupPage() {
   const { register } = useAuth();
@@ -42,7 +43,7 @@ export function SignupPage() {
 
     try {
       const user = await register({ email, password, displayName, role });
-      void navigate(user.role === 'ORGANIZER' ? '/organizer' : '/events', { replace: true });
+      void navigate(ROLE_HOME[user.role], { replace: true });
     } catch (err) {
       if (err instanceof ApiError) {
         setError(err.message);
@@ -65,7 +66,7 @@ export function SignupPage() {
       subtitle={
         <>
           Already have one?{' '}
-          <Link to="/login" className="underline underline-offset-4 hover:text-foreground">
+          <Link to={PATHS.login} className="underline underline-offset-4 hover:text-foreground">
             Sign in
           </Link>
         </>

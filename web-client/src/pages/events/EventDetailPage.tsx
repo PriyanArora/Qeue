@@ -1,8 +1,7 @@
 import type { ReactNode } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { generatePath, Link, useNavigate, useParams } from 'react-router';
 import { AlertCircle, ArrowRight, Building2, ClipboardList, Ticket } from 'lucide-react';
-import { eventsApi } from '@/lib/api';
-import { useApi } from '@/hooks/useApi';
+import { errorMessage, publicApi } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { eventFormatLabel, eventStatusMeta } from '@/lib/labels';
 import { formatDate, formatDateTime, formatTime, hasStarted } from '@/lib/datetime';
@@ -18,18 +17,20 @@ import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/componen
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@/components/ui/item';
 import { Separator } from '@/components/ui/separator';
+import { PATHS } from '@/paths';
 
 export function EventDetailPage() {
   const { eventId = '' } = useParams();
   const { isAuthenticated, isAttendee } = useAuth();
   const navigate = useNavigate();
 
-  const { data: event, initialLoading, error, reload } = useApi((s) => eventsApi.get(eventId, s), [eventId]);
-  const { data: speakers } = useApi((s) => eventsApi.speakers(eventId, s), [eventId]);
-  const { data: sessions } = useApi((s) => eventsApi.sessions(eventId, s), [eventId]);
-  const { data: types } = useApi((s) => eventsApi.types(eventId, s), [eventId]);
+  const byEvent = { params: { path: { eventId } } };
+  const { data: event, isPending, error, refetch } = publicApi.useQuery('get', '/api/events/{eventId}', byEvent);
+  const { data: speakers } = publicApi.useQuery('get', '/api/events/{eventId}/speakers', byEvent);
+  const { data: sessions } = publicApi.useQuery('get', '/api/events/{eventId}/sessions', byEvent);
+  const { data: types } = publicApi.useQuery('get', '/api/events/{eventId}/registration-types', byEvent);
 
-  if (initialLoading) {
+  if (isPending) {
     return <PageLoading label="Loading event…" />;
   }
 
@@ -38,9 +39,9 @@ export function EventDetailPage() {
       <Container>
         <Alert variant="destructive">
           <AlertCircle />
-          <AlertTitle>{error ?? 'Event not found.'}</AlertTitle>
+          <AlertTitle>{errorMessage(error, 'Event not found.')}</AlertTitle>
           <AlertAction>
-            <Button variant="outline" size="xs" onClick={reload}>
+            <Button variant="outline" size="xs" onClick={() => void refetch()}>
               Retry
             </Button>
           </AlertAction>
@@ -54,13 +55,13 @@ export function EventDetailPage() {
   const activeTypes = (types ?? []).filter((t) => t.active).sort((a, b) => a.sortOrder - b.sortOrder);
   const publishedSpeakers = speakers ?? [];
   const publishedSessions = sessions ?? [];
-  const registerPath = `/events/${eventId}/register`;
+  const registerPath = generatePath(PATHS.eventRegister, { eventId });
 
   const onRegister = () => {
     if (isAuthenticated) {
       void navigate(registerPath);
     } else {
-      void navigate('/login', { state: { from: registerPath } });
+      void navigate(PATHS.login, { state: { from: registerPath } });
     }
   };
 
@@ -181,7 +182,7 @@ export function EventDetailPage() {
                   </Button>
                   <p className="text-center text-xs text-muted-foreground">
                     New here?{' '}
-                    <Link to="/signup" className="underline underline-offset-4 hover:text-foreground">
+                    <Link to={PATHS.signup} className="underline underline-offset-4 hover:text-foreground">
                       Create an account
                     </Link>
                   </p>
@@ -201,7 +202,7 @@ export function EventDetailPage() {
           </Card>
 
           <div className="mt-4 flex flex-col items-center gap-2">
-            <Link to={`/events/${eventId}/survey`} className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
+            <Link to={generatePath(PATHS.eventSurvey, { eventId })} className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
               Took part already? Leave feedback
             </Link>
             <p className="font-mono text-xs text-muted-foreground">Updated {formatDateTime(event.updatedAt)}</p>

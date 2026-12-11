@@ -15,5 +15,7 @@ afterEach(() => {
 // Lazy route chunks can take longer than the 1s default to load under a parallel run.
 configure({ asyncUtilTimeout: 5000 });
 
-// jsdom has no layout, and AppLayout scrolls to top on navigation.
-window.scrollTo = () => {};
+// jsdom has no layout, and scroll restoration scrolls on navigation. The build test runs in node.
+if (typeof window !== 'undefined') {
+  window.scrollTo = () => {};
+}

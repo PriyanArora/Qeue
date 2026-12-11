@@ -10,24 +10,18 @@ import { Spinner } from '@/components/ui/spinner';
 import { useAuth } from '@/lib/auth';
 import { errorMessage } from '@/lib/api';
 import type { Role } from '@/lib/types';
+import { canOpen, PATHS, ROLE_HOME, sameOriginPath } from '@/paths';
 
-interface LocationState {
-  from?: string;
-}
-
-const ATTENDEE_ONLY = /^\/(my\/|events\/[^/]+\/register)/;
-
-/** Return to the page the user came from, unless their role cannot open it. */
-function destinationAfterLogin(role: Role, from: string | undefined): string {
-  const canOpen = from && (role === 'ORGANIZER' ? !ATTENDEE_ONLY.test(from) : !from.startsWith('/organizer'));
-  return canOpen ? from : role === 'ORGANIZER' ? '/organizer' : '/events';
+/** Return to the same-origin page the user came from, unless their role cannot open it. */
+function destinationAfterLogin(role: Role, state: unknown): string {
+  const from = state && typeof state === 'object' && 'from' in state ? sameOriginPath(state.from) : null;
+  return from && canOpen(role, from) ? from : ROLE_HOME[role];
 }
 
 export function LoginPage() {
   const { login } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const from = (location.state as LocationState | null)?.from;
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -41,7 +35,7 @@ export function LoginPage() {
 
     try {
       const user = await login(email, password);
-      void navigate(destinationAfterLogin(user.role, from), { replace: true });
+      void navigate(destinationAfterLogin(user.role, location.state), { replace: true });
     } catch (err) {
       setError(errorMessage(err, 'Could not sign in.'));
     } finally {
@@ -55,7 +49,7 @@ export function LoginPage() {
       subtitle={
         <>
           New to qeue?{' '}
-          <Link to="/signup" className="underline underline-offset-4 hover:text-foreground">
+          <Link to={PATHS.signup} className="underline underline-offset-4 hover:text-foreground">
             Create an account
           </Link>
         </>

@@ -7,6 +7,7 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
@@ -23,6 +24,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/co
 import { useAuth } from '@/lib/auth';
 import { initials } from '@/lib/labels';
 import { Logo } from '@/components/layout/Logo';
+import { PATHS } from '@/paths';
 import { cn } from 'cn';
 
 export function SiteHeader() {
@@ -32,15 +34,15 @@ export function SiteHeader() {
   const [mobileOpen, setMobileOpen] = useState(false);
 
   const navItems: [string, string][] = [
-    ['Browse events', '/events'],
-    ...(isAuthenticated && !isOrganizer ? [['My tickets', '/my/registrations'] as [string, string]] : []),
-    ...(isOrganizer ? [['Organizer', '/organizer'] as [string, string]] : []),
+    ['Browse events', PATHS.events],
+    ...(isAuthenticated && !isOrganizer ? [['My tickets', PATHS.myRegistrations] as [string, string]] : []),
+    ...(isOrganizer ? [['Organizer', PATHS.organizer] as [string, string]] : []),
   ];
 
   const handleLogout = () => {
     logout();
     setMobileOpen(false);
-    void navigate('/');
+    void navigate(PATHS.home);
   };
 
   return (
@@ -69,13 +71,15 @@ export function SiteHeader() {
                 <span className="max-w-32 truncate">{user.displayName}</span>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-60">
-                <DropdownMenuLabel className="flex flex-col gap-1">
-                  <span className="truncate text-sm font-medium text-foreground">{user.displayName}</span>
-                  <span className="truncate text-xs font-normal text-muted-foreground">{user.email}</span>
-                  <Badge variant="secondary" className="mt-1">
-                    {isOrganizer ? 'Organizer' : 'Attendee'}
-                  </Badge>
-                </DropdownMenuLabel>
+                <DropdownMenuGroup>
+                  <DropdownMenuLabel className="flex flex-col gap-1">
+                    <span className="truncate text-sm font-medium text-foreground">{user.displayName}</span>
+                    <span className="truncate text-xs font-normal text-muted-foreground">{user.email}</span>
+                    <Badge variant="secondary" className="mt-1">
+                      {isOrganizer ? 'Organizer' : 'Attendee'}
+                    </Badge>
+                  </DropdownMenuLabel>
+                </DropdownMenuGroup>
                 <DropdownMenuSeparator />
                 {navItems.map(([label, to]) => (
                   <DropdownMenuItem key={to} render={<Link to={to} />}>
@@ -91,10 +95,10 @@ export function SiteHeader() {
             </DropdownMenu>
           ) : (
             <>
-              <Link to="/login" className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
+              <Link to={PATHS.login} className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
                 Sign in
               </Link>
-              <Link to="/signup" className={buttonVariants({ size: 'sm' })}>
+              <Link to={PATHS.signup} className={buttonVariants({ size: 'sm' })}>
                 Get started
               </Link>
             </>
@@ -141,10 +145,10 @@ export function SiteHeader() {
                 </>
               ) : (
                 <>
-                  <Link to="/login" onClick={() => setMobileOpen(false)} className={buttonVariants({ variant: 'outline' })}>
+                  <Link to={PATHS.login} onClick={() => setMobileOpen(false)} className={buttonVariants({ variant: 'outline' })}>
                     Sign in
                   </Link>
-                  <Link to="/signup" onClick={() => setMobileOpen(false)} className={buttonVariants()}>Get started</Link>
+                  <Link to={PATHS.signup} onClick={() => setMobileOpen(false)} className={buttonVariants()}>Get started</Link>
                 </>
               )}
             </div>

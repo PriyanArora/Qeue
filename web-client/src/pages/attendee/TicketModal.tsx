@@ -1,8 +1,7 @@
 import { useState } from 'react';
 import { AlertCircleIcon, CheckIcon, CopyIcon, TicketIcon } from 'lucide-react';
 import { toast } from 'sonner';
-import { registrationsApi } from '@/lib/api';
-import { useApi } from '@/hooks/useApi';
+import { api, errorMessage } from '@/lib/api';
 import type { Registration } from '@/lib/types';
 import { formatDateTime } from '@/lib/datetime';
 import { PageLoading } from '@/components/layout/Page';
@@ -51,10 +50,9 @@ export function TicketModal({
 }
 
 function TicketBody({ registration }: { registration: Registration }) {
-  const { data: ticket, error } = useApi(
-    (s) => registrationsApi.ticket(registration.registrationId, s),
-    [registration.registrationId],
-  );
+  const { data: ticket, error } = api.useQuery('get', '/api/me/registrations/{registrationId}/ticket', {
+    params: { path: { registrationId: registration.registrationId } },
+  });
   const [copied, setCopied] = useState(false);
 
   const copy = () => {
@@ -76,7 +74,7 @@ function TicketBody({ registration }: { registration: Registration }) {
       {error ? (
         <Alert variant="destructive">
           <AlertCircleIcon />
-          <AlertTitle>{error}</AlertTitle>
+          <AlertTitle>{errorMessage(error, 'Something went wrong.')}</AlertTitle>
         </Alert>
       ) : null}
       {ticket ? (

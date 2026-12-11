@@ -5,12 +5,19 @@ import { TOKEN_KEY } from '@/lib/api';
 import { attendee, event, organizer, renderApp } from '@/test/app';
 import { mockApi } from '@/test/fetch';
 
-async function signIn(password: string, path = '/login', email = attendee.email) {
+const EXTERNAL_TARGETS: unknown[] = ['//evil.com', '/\\evil.com', 'https://evil.com/x', '\\\\evil.com', '/\t/evil.com', {}];
+
+async function signIn(password: string, entry: Parameters<typeof renderApp>[0] = '/login', email = attendee.email) {
   const user = userEvent.setup();
-  renderApp(path);
+  const router = renderApp(entry);
   await user.type(await screen.findByLabelText('Email'), email);
   await user.type(screen.getByLabelText('Password'), password);
   await user.click(screen.getByRole('button', { name: 'Sign in' }));
+  return router;
+}
+
+function attendeeLogin() {
+  return { body: { ...attendee, tokenType: 'Bearer', accessToken: 'jwt', expiresAt: '2026-12-31T00:00:00Z' } };
 }
 
 describe('login', () => {
@@ -57,7 +64,29 @@ describe('login', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled());
   });
 
-  it('sends an organizer to the dashboard, not a forbidden attendee page they were redirected from', async () => {
+  it.each(EXTERNAL_TARGETS)('loginIgnoresExternalRedirect %o (WEB4)', async (from) => {
+    mockApi({ 'POST /api/auth/login': attendeeLogin, 'GET /api/events': () => ({ body: [] }) });
+
+    const router = await signIn('correct-horse', { pathname: '/login', state: { from } });
+
+    expect(await screen.findByRole('heading', { name: 'Browse events' })).toBeInTheDocument();
+    expect(router.state.location.pathname).toBe('/events');
+  });
+
+  it('loginReturnsToSameOriginPage (WEB4)', async () => {
+    mockApi({
+      'POST /api/auth/login': attendeeLogin,
+      [`GET /api/events/${event.id}`]: () => ({ body: event }),
+      [`GET /api/events/${event.id}/registration-types`]: () => ({ body: [] }),
+      [`GET /api/events/${event.id}/registration-questions`]: () => ({ body: [] }),
+    });
+
+    const router = await signIn('correct-horse', { pathname: '/login', state: { from: `/events/${event.id}/register` } });
+
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/events/${event.id}/register`));
+  });
+
+  it('attendeeOnlyRouteRedirectsOrganizerHome (WEB4)', async () => {
     mockApi({
       'POST /api/auth/login': () => ({
         body: { ...organizer, tokenType: 'Bearer', accessToken: 'jwt', expiresAt: '2026-12-31T00:00:00Z' },

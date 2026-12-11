@@ -1,21 +1,30 @@
 import { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { organizerApi, ApiError } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
+import { eventQueries, organizerEvents } from '@/pages/organizer/eventQueries';
 import type { EventRequest } from '@/lib/types';
 import { useEventContext } from '@/pages/organizer/eventContext';
 import { EventForm } from '@/pages/organizer/EventForm';
 
 export function EventEditTab() {
-  const { event, reload } = useEventContext();
+  const { event } = useEventContext();
+  const queryClient = useQueryClient();
   const [serverErrors, setServerErrors] = useState<Record<string, string>>({});
+  const update = api.useMutation('put', '/api/organizer/events/{eventId}', {
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: eventQueries(event.id).event.queryKey }),
+        queryClient.invalidateQueries({ queryKey: organizerEvents.queryKey }),
+      ]),
+  });
 
   const save = async (body: EventRequest) => {
     setServerErrors({});
 
     try {
-      await organizerApi.updateEvent(event.id, body);
+      await update.mutateAsync({ params: { path: { eventId: event.id } }, body });
       toast.success('Event details saved.');
-      reload();
     } catch (err) {
       if (err instanceof ApiError) {
         toast.error(err.message);

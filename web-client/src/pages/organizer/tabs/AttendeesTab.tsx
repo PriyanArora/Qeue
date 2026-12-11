@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Search, Download, Users, Eye } from 'lucide-react';
 import { toast } from 'sonner';
-import { organizerApi, errorMessage } from '@/lib/api';
-import { useApi } from '@/hooks/useApi';
+import { useQuery } from '@tanstack/react-query';
+import { api, client, errorMessage } from '@/lib/api';
+import { eventQueries } from '@/pages/organizer/eventQueries';
 import type {
   Registration,
   RegistrationListParams,
@@ -65,22 +66,20 @@ export function AttendeesTab() {
     return () => clearTimeout(timer);
   }, [query]);
 
-  const params = useMemo<RegistrationListParams>(
-    () => ({
-      status: status ?? undefined,
-      registrationTypeId: typeId ?? undefined,
-      query: debouncedQuery || undefined,
-      sort,
-    }),
-    [status, typeId, debouncedQuery, sort],
-  );
+  // The query key hashes these by value, so a new object per render is the same key.
+  const params: RegistrationListParams = {
+    status: status ?? undefined,
+    registrationTypeId: typeId ?? undefined,
+    query: debouncedQuery || undefined,
+    sort,
+  };
 
-  const { data: types } = useApi((s) => organizerApi.types(event.id, s), [event.id]);
-  const { data: questions } = useApi((s) => organizerApi.questions(event.id, s), [event.id]);
-  const { data, initialLoading, error, reload } = useApi(
-    (s) => organizerApi.registrations(event.id, params, s),
-    [event.id, params],
-  );
+  const queries = eventQueries(event.id);
+  const { data: types } = useQuery(queries.types);
+  const { data: questions } = useQuery(queries.questions);
+  const { data, isPending, error, refetch } = api.useQuery('get', '/api/organizer/events/{eventId}/registrations', {
+    params: { path: { eventId: event.id }, query: params },
+  });
 
   const typeItems = useMemo(
     () => [{ value: null, label: 'All types' }, ...(types ?? []).map((t) => ({ value: t.id, label: t.name }))],
@@ -96,8 +95,12 @@ export function AttendeesTab() {
     setExporting(true);
 
     try {
-      const blob = await organizerApi.exportRegistrationsCsv(event.id);
-      const url = URL.createObjectURL(blob);
+      const { data: blob } = await client.GET('/api/organizer/events/{eventId}/registrations/export.csv', {
+        params: { path: { eventId: event.id } },
+        parseAs: 'blob',
+      });
+      // An empty body comes back as no data, which downloads as an empty file.
+      const url = URL.createObjectURL(blob ?? new Blob());
       const a = document.createElement('a');
       a.href = url;
       a.download = `registrations-${event.id}.csv`;
@@ -180,13 +183,13 @@ export function AttendeesTab() {
         </div>
       </div>
 
-      {initialLoading ? (
+      {isPending ? (
         <PageLoading />
       ) : error ? (
         <Alert variant="destructive">
-          <AlertTitle>{error}</AlertTitle>
+          <AlertTitle>{errorMessage(error, 'Something went wrong.')}</AlertTitle>
           <AlertAction>
-            <Button size="xs" variant="outline" onClick={reload}>Retry</Button>
+            <Button size="xs" variant="outline" onClick={() => void refetch()}>Retry</Button>
           </AlertAction>
         </Alert>
       ) : rows.length === 0 ? (

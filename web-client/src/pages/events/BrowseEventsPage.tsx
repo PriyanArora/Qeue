@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react';
 import { AlertCircle, CalendarX2, Search } from 'lucide-react';
-import { eventsApi } from '@/lib/api';
-import { useApi } from '@/hooks/useApi';
+import { errorMessage, publicApi } from '@/lib/api';
 import type { EventFormat } from '@/lib/types';
 import { EVENT_FORMATS, eventFormatLabel, isKeyOf, countLabel } from '@/lib/labels';
 import { Container, PageHeader } from '@/components/layout/Page';
@@ -13,7 +12,7 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/in
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 
 export function BrowseEventsPage() {
-  const { data, initialLoading, error, reload } = useApi((signal) => eventsApi.listPublished(signal), []);
+  const { data, isPending, error, refetch } = publicApi.useQuery('get', '/api/events');
   const [query, setQuery] = useState('');
   const [format, setFormat] = useState<EventFormat | 'ALL'>('ALL');
   const [category, setCategory] = useState('ALL');
@@ -86,7 +85,7 @@ export function BrowseEventsPage() {
         </NativeSelect>
       </div>
 
-      {initialLoading ? (
+      {isPending ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {Array.from({ length: 6 }, (_, i) => (
             <EventCardSkeleton key={i} />
@@ -95,9 +94,9 @@ export function BrowseEventsPage() {
       ) : error ? (
         <Alert variant="destructive">
           <AlertCircle />
-          <AlertTitle>{error}</AlertTitle>
+          <AlertTitle>{errorMessage(error, 'Something went wrong.')}</AlertTitle>
           <AlertAction>
-            <Button variant="outline" size="xs" onClick={reload}>
+            <Button variant="outline" size="xs" onClick={() => void refetch()}>
               Retry
             </Button>
           </AlertAction>

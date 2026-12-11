@@ -1,5 +1,6 @@
-import { organizerApi } from '@/lib/api';
-import { useApi } from '@/hooks/useApi';
+import { useQuery } from '@tanstack/react-query';
+import { errorMessage } from '@/lib/api';
+import { eventQueries } from '@/pages/organizer/eventQueries';
 import { useEventContext } from '@/pages/organizer/eventContext';
 import { PageLoading } from '@/components/layout/Page';
 import { Alert, AlertAction, AlertTitle } from '@/components/ui/alert';
@@ -10,18 +11,18 @@ import { Progress, ProgressLabel, ProgressValue } from '@/components/ui/progress
 
 export function AnalyticsTab() {
   const { event } = useEventContext();
-  const { data, initialLoading, error, reload } = useApi((s) => organizerApi.analytics(event.id, s), [event.id]);
+  const { data, isPending, error, refetch } = useQuery(eventQueries(event.id).analytics);
 
-  if (initialLoading) {
+  if (isPending) {
     return <PageLoading />;
   }
 
   if (error || !data) {
     return (
       <Alert variant="destructive">
-        <AlertTitle>{error ?? 'Could not load analytics.'}</AlertTitle>
+        <AlertTitle>{errorMessage(error, 'Could not load analytics.')}</AlertTitle>
         <AlertAction>
-          <Button size="xs" variant="outline" onClick={reload}>Retry</Button>
+          <Button size="xs" variant="outline" onClick={() => void refetch()}>Retry</Button>
         </AlertAction>
       </Alert>
     );

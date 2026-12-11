@@ -11,8 +11,7 @@ import {
   ScanLine,
   Ticket,
 } from 'lucide-react';
-import { eventsApi } from '@/lib/api';
-import { useApi } from '@/hooks/useApi';
+import { errorMessage, publicApi } from '@/lib/api';
 import { Container } from '@/components/layout/Page';
 import { EventCard, EventCardSkeleton } from '@/components/events/EventCard';
 import { Alert, AlertAction, AlertTitle } from '@/components/ui/alert';
@@ -20,6 +19,7 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Carousel, CarouselContent, CarouselItem, CarouselNext, CarouselPrevious } from '@/components/ui/carousel';
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
+import { PATHS } from '@/paths';
 
 const FEATURES = [
   { icon: CalendarPlus, title: 'Event builder', desc: 'Format, category, banner, venue, timezone, schedule and capacity, with a draft, publish and cancel lifecycle.' },
@@ -33,7 +33,7 @@ const FEATURES = [
 ];
 
 export function LandingPage() {
-  const { data: events, initialLoading, error, reload } = useApi((signal) => eventsApi.listPublished(signal), []);
+  const { data: events, isPending, error, refetch } = publicApi.useQuery('get', '/api/events');
   const upcoming = (events ?? [])
     .slice()
     .sort((a, b) => +new Date(a.startsAt) - +new Date(b.startsAt))
@@ -51,11 +51,11 @@ export function LandingPage() {
             response.
           </p>
           <div className="mt-8 flex flex-wrap justify-center gap-3">
-            <Link to="/signup" className={buttonVariants({ size: 'lg' })}>
+            <Link to={PATHS.signup} className={buttonVariants({ size: 'lg' })}>
               Get started
               <ArrowRight />
             </Link>
-            <Link to="/events" className={buttonVariants({ variant: 'outline', size: 'lg' })}>
+            <Link to={PATHS.events} className={buttonVariants({ variant: 'outline', size: 'lg' })}>
               Browse events
             </Link>
           </div>
@@ -66,12 +66,12 @@ export function LandingPage() {
         <Container>
           <div className="mb-6 flex items-end justify-between gap-4">
             <h2 className="text-2xl font-semibold tracking-tight">Upcoming events</h2>
-            <Link to="/events" className={buttonVariants({ variant: 'link' })}>
+            <Link to={PATHS.events} className={buttonVariants({ variant: 'link' })}>
               View all
               <ArrowRight />
             </Link>
           </div>
-          {initialLoading ? (
+          {isPending ? (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {Array.from({ length: 3 }, (_, i) => (
                 <EventCardSkeleton key={i} />
@@ -80,9 +80,9 @@ export function LandingPage() {
           ) : error ? (
             <Alert variant="destructive">
               <AlertCircle />
-              <AlertTitle>{error}</AlertTitle>
+              <AlertTitle>{errorMessage(error, 'Something went wrong.')}</AlertTitle>
               <AlertAction>
-                <Button variant="outline" size="xs" onClick={reload}>
+                <Button variant="outline" size="xs" onClick={() => void refetch()}>
                   Retry
                 </Button>
               </AlertAction>
@@ -94,7 +94,7 @@ export function LandingPage() {
                 <EmptyDescription>Once organizers publish events, they appear here for everyone to browse.</EmptyDescription>
               </EmptyHeader>
               <EmptyContent>
-                <Link to="/signup" className={buttonVariants({ size: 'sm' })}>
+                <Link to={PATHS.signup} className={buttonVariants({ size: 'sm' })}>
                   Become an organizer
                 </Link>
               </EmptyContent>

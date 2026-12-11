@@ -1,6 +1,8 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { ScanLine, CheckCircle2, XCircle, AlertTriangle } from 'lucide-react';
-import { organizerApi, errorMessage } from '@/lib/api';
+import { useQueryClient } from '@tanstack/react-query';
+import { api, errorMessage } from '@/lib/api';
+import { eventQueries } from '@/pages/organizer/eventQueries';
 import type { CheckInResponse } from '@/lib/types';
 import { formatTime } from '@/lib/datetime';
 import { useEventContext } from '@/pages/organizer/eventContext';
@@ -48,6 +50,15 @@ export function CheckInTab() {
   const [last, setLast] = useState<{ outcome: Outcome; data?: CheckInResponse; message: string } | null>(null);
   const [log, setLog] = useState<LogEntry[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
+  const queryClient = useQueryClient();
+  const queries = eventQueries(event.id);
+  const checkIn = api.useMutation('post', '/api/organizer/events/{eventId}/check-in', {
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: queries.registrations.queryKey }),
+        queryClient.invalidateQueries({ queryKey: queries.analytics.queryKey }),
+      ]),
+  });
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -60,7 +71,7 @@ export function CheckInTab() {
     setBusy(true);
 
     try {
-      const res = await organizerApi.checkIn(event.id, ticketCode);
+      const res = await checkIn.mutateAsync({ params: { path: { eventId: event.id } }, body: { ticketCode } });
       const outcome: Outcome = res.firstCheckIn ? 'CHECKED_IN' : 'ALREADY';
       const message = outcome === 'CHECKED_IN' ? 'Checked in successfully' : 'Already checked in';
       setLast({ outcome, data: res, message });

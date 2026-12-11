@@ -4,20 +4,22 @@ import { ChevronRight } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Item, ItemActions, ItemContent, ItemGroup, ItemMedia, ItemSeparator, ItemTitle } from '@/components/ui/item';
-import { organizerApi } from '@/lib/api';
-import { useApi } from '@/hooks/useApi';
+import { useQuery } from '@tanstack/react-query';
+import { eventQueries } from '@/pages/organizer/eventQueries';
 import { useEventContext } from '@/pages/organizer/eventContext';
 import { eventFormatLabel } from '@/lib/labels';
 import { formatDateTime } from '@/lib/datetime';
+import { EVENT_TABS } from '@/paths';
 
 export function OverviewTab() {
   const { event } = useEventContext();
-  const { data: analytics } = useApi((s) => organizerApi.analytics(event.id, s), [event.id]);
-  const { data: types } = useApi((s) => organizerApi.types(event.id, s), [event.id]);
-  const { data: questions } = useApi((s) => organizerApi.questions(event.id, s), [event.id]);
-  const { data: speakers } = useApi((s) => organizerApi.speakers(event.id, s), [event.id]);
-  const { data: sessions } = useApi((s) => organizerApi.sessions(event.id, s), [event.id]);
-  const { data: surveys } = useApi((s) => organizerApi.surveys(event.id, s), [event.id]);
+  const queries = eventQueries(event.id);
+  const { data: analytics } = useQuery(queries.analytics);
+  const { data: types } = useQuery(queries.types);
+  const { data: questions } = useQuery(queries.questions);
+  const { data: speakers } = useQuery(queries.speakers);
+  const { data: sessions } = useQuery(queries.sessions);
+  const { data: surveys } = useQuery(queries.surveys);
 
   const stats = [
     ['Confirmed', analytics?.confirmedRegistrations],
@@ -27,11 +29,11 @@ export function OverviewTab() {
   ] as const;
 
   const checklist = [
-    { label: 'Registration types', count: types?.length, to: 'registration' },
-    { label: 'Registration questions', count: questions?.length, to: 'registration' },
-    { label: 'Speakers', count: speakers?.length, to: 'agenda' },
-    { label: 'Agenda sessions', count: sessions?.length, to: 'agenda' },
-    { label: 'Surveys', count: surveys?.length, to: 'surveys' },
+    { label: 'Registration types', count: types?.length, to: EVENT_TABS.registration.to },
+    { label: 'Registration questions', count: questions?.length, to: EVENT_TABS.registration.to },
+    { label: 'Speakers', count: speakers?.length, to: EVENT_TABS.agenda.to },
+    { label: 'Agenda sessions', count: sessions?.length, to: EVENT_TABS.agenda.to },
+    { label: 'Surveys', count: surveys?.length, to: EVENT_TABS.surveys.to },
   ];
 
   return (

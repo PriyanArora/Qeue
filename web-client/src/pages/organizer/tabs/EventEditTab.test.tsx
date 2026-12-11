@@ -46,7 +46,7 @@ describe('organizer event details', () => {
     expect(screen.getByLabelText('Event title')).toHaveAttribute('aria-invalid', 'true');
   });
 
-  it('keeps the tabs on screen and only warns when the refetch after a save fails', async () => {
+  it('keeps the tabs on screen and only warns when the refetch after a save fails (WEB3)', async () => {
     const warn = vi.spyOn(toast, 'error').mockImplementation(() => '');
     let loads = 0;
     mockApi({

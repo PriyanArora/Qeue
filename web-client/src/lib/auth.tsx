@@ -7,8 +7,9 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { authApi, getToken, setToken, UNAUTHORIZED_EVENT } from '@/lib/api';
-import type { AuthResponse, Role, User } from '@/lib/types';
+import { useQueryClient } from '@tanstack/react-query';
+import { client, getToken, publicClient, setToken, UNAUTHORIZED_EVENT } from '@/lib/api';
+import type { AuthResponse, LoginRequest, RegisterRequest, User } from '@/lib/types';
 
 function toUser({ userId, email, displayName, role }: AuthResponse): User {
   return { userId, email, displayName, role };
@@ -20,19 +21,15 @@ interface AuthState {
   isAuthenticated: boolean;
   isOrganizer: boolean;
   isAttendee: boolean;
-  login: (email: string, password: string) => Promise<User>;
-  register: (input: {
-    email: string;
-    password: string;
-    displayName: string;
-    role: Role;
-  }) => Promise<User>;
+  login: (email: LoginRequest['email'], password: LoginRequest['password']) => Promise<User>;
+  register: (input: RegisterRequest) => Promise<User>;
   logout: () => void;
 }
 
 const AuthContext = createContext<AuthState | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const queryClient = useQueryClient();
   const [user, setUser] = useState<User | null>(null);
   // Only a stored token needs the /me round trip before the UI knows who is signed in.
   const [loading, setLoading] = useState(() => getToken() !== null);
@@ -44,16 +41,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
 
-    authApi
-      .me(controller.signal)
-      .then(setUser)
-      .catch((err: unknown) => {
+    client
+      .GET('/api/auth/me', { signal: controller.signal })
+      .then(({ data }) => setUser(data ?? null))
+      .catch(() => {
         // Aborts come from unmounting, and a 401 already cleared the token in api.ts.
-        if (controller.signal.aborted || (err as Error)?.name === 'AbortError') {
-          return;
+        if (!controller.signal.aborted) {
+          setUser(null);
         }
-
-        setUser(null);
       })
       .finally(() => {
         if (!controller.signal.aborted) {
@@ -63,36 +58,57 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => controller.abort();
   }, []);
 
+  // Every change of signed-in user drops the cached data of the one before.
+  const changeUser = useCallback(
+    (next: User | null) => {
+      queryClient.clear();
+      setUser(next);
+    },
+    [queryClient],
+  );
+
   // api.ts fires this after clearing an expired/rejected token on a 401.
   useEffect(() => {
-    const onUnauthorized = () => setUser(null);
+    const onUnauthorized = () => changeUser(null);
     window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
     return () => window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
-  }, []);
+  }, [changeUser]);
 
-  const login = useCallback(async (email: string, password: string) => {
-    const res = await authApi.login({ email, password });
-    setToken(res.accessToken);
-    const u = toUser(res);
-    setUser(u);
-    return u;
-  }, []);
+  const signIn = useCallback(
+    (res: AuthResponse | undefined) => {
+      // An empty 2xx carries no session, so the form shows its own fallback message.
+      if (!res) {
+        throw new Error('Sign-in returned no session.');
+      }
 
-  const register = useCallback(
-    async (input: { email: string; password: string; displayName: string; role: Role }) => {
-      const res = await authApi.register(input);
       setToken(res.accessToken);
       const u = toUser(res);
-      setUser(u);
+      changeUser(u);
       return u;
     },
-    [],
+    [changeUser],
+  );
+
+  const login = useCallback(
+    async (email: LoginRequest['email'], password: LoginRequest['password']) => {
+      const { data } = await publicClient.POST('/api/auth/login', { body: { email, password } });
+      return signIn(data);
+    },
+    [signIn],
+  );
+
+  const register = useCallback(
+    async (input: RegisterRequest) => {
+      const { data } = await publicClient.POST('/api/auth/register', { body: input });
+      return signIn(data);
+    },
+    [signIn],
   );
 
   const logout = useCallback(() => {
     setToken(null);
-    setUser(null);
-  }, []);
+    changeUser(null);
+  }, [changeUser]);
 
   const value = useMemo<AuthState>(
     () => ({
