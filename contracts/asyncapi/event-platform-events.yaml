@@ -3,6 +3,7 @@ info:
   title: Qeue Platform Events
   version: 1.0.0
   description: Topic exchange messages used between Qeue services.
+defaultContentType: application/json
 x-exchange:
   name: qeue.events
   type: topic
@@ -12,12 +13,14 @@ x-queues:
       - event.published.v1
       - event.cancelled.v1
       - survey.published.v1
+    deadLetterExchange: registration.event-inventory.dlx
     deadLetterQueue: registration.event-inventory.dlq
   notification.registration-events:
     consumes:
       - registration.confirmed.v1
       - registration.cancelled.v1
       - checkin.completed.v1
+    deadLetterExchange: notification.registration-events.dlx
     deadLetterQueue: notification.registration-events.dlq
 channels:
   eventPublished:
@@ -50,35 +53,138 @@ channels:
     messages:
       CheckInCompleted:
         $ref: "#/components/messages/CheckInCompleted"
+operations:
+  sendEventPublished:
+    action: send
+    summary: event-service sends EventPublished through its outbox.
+    channel:
+      $ref: "#/channels/eventPublished"
+    messages:
+      - $ref: "#/channels/eventPublished/messages/EventPublished"
+  receiveEventPublished:
+    action: receive
+    summary: registration-service projects the event, its types and questions into its inventory.
+    channel:
+      $ref: "#/channels/eventPublished"
+    messages:
+      - $ref: "#/channels/eventPublished/messages/EventPublished"
+  sendEventCancelled:
+    action: send
+    summary: event-service sends EventCancelled through its outbox.
+    channel:
+      $ref: "#/channels/eventCancelled"
+    messages:
+      - $ref: "#/channels/eventCancelled/messages/EventCancelled"
+  receiveEventCancelled:
+    action: receive
+    summary: registration-service cancels the inventory and every confirmed registration.
+    channel:
+      $ref: "#/channels/eventCancelled"
+    messages:
+      - $ref: "#/channels/eventCancelled/messages/EventCancelled"
+  sendSurveyPublished:
+    action: send
+    summary: event-service sends SurveyPublished through its outbox.
+    channel:
+      $ref: "#/channels/surveyPublished"
+    messages:
+      - $ref: "#/channels/surveyPublished/messages/SurveyPublished"
+  receiveSurveyPublished:
+    action: receive
+    summary: registration-service records the survey that takes answers.
+    channel:
+      $ref: "#/channels/surveyPublished"
+    messages:
+      - $ref: "#/channels/surveyPublished/messages/SurveyPublished"
+  sendRegistrationConfirmed:
+    action: send
+    summary: registration-service sends RegistrationConfirmed through its outbox.
+    channel:
+      $ref: "#/channels/registrationConfirmed"
+    messages:
+      - $ref: "#/channels/registrationConfirmed/messages/RegistrationConfirmed"
+  receiveRegistrationConfirmed:
+    action: receive
+    summary: notification-worker emails the confirmation.
+    channel:
+      $ref: "#/channels/registrationConfirmed"
+    messages:
+      - $ref: "#/channels/registrationConfirmed/messages/RegistrationConfirmed"
+  sendRegistrationCancelled:
+    action: send
+    summary: registration-service sends RegistrationCancelled through its outbox.
+    channel:
+      $ref: "#/channels/registrationCancelled"
+    messages:
+      - $ref: "#/channels/registrationCancelled/messages/RegistrationCancelled"
+  receiveRegistrationCancelled:
+    action: receive
+    summary: notification-worker emails the cancellation.
+    channel:
+      $ref: "#/channels/registrationCancelled"
+    messages:
+      - $ref: "#/channels/registrationCancelled/messages/RegistrationCancelled"
+  sendCheckInCompleted:
+    action: send
+    summary: registration-service sends CheckInCompleted through its outbox.
+    channel:
+      $ref: "#/channels/checkInCompleted"
+    messages:
+      - $ref: "#/channels/checkInCompleted/messages/CheckInCompleted"
+  receiveCheckInCompleted:
+    action: receive
+    summary: notification-worker emails the check-in confirmation.
+    channel:
+      $ref: "#/channels/checkInCompleted"
+    messages:
+      - $ref: "#/channels/checkInCompleted/messages/CheckInCompleted"
 components:
   messages:
     EventPublished:
       name: EventPublished
+      headers:
+        $ref: "#/components/schemas/MessageHeaders"
       payload:
         $ref: "#/components/schemas/EventPublishedMessage"
     EventCancelled:
       name: EventCancelled
+      headers:
+        $ref: "#/components/schemas/MessageHeaders"
       summary: Sent only for an event that was published, so its EventPublished is sent first.
       payload:
         $ref: "#/components/schemas/EventCancelledMessage"
     SurveyPublished:
       name: SurveyPublished
+      headers:
+        $ref: "#/components/schemas/MessageHeaders"
       summary: The survey that now takes answers for the event. Sent after EventPublished; a later one replaces it.
       payload:
         $ref: "#/components/schemas/SurveyPublishedMessage"
     RegistrationConfirmed:
       name: RegistrationConfirmed
+      headers:
+        $ref: "#/components/schemas/MessageHeaders"
       payload:
         $ref: "#/components/schemas/RegistrationNotificationMessage"
     RegistrationCancelled:
       name: RegistrationCancelled
+      headers:
+        $ref: "#/components/schemas/MessageHeaders"
       payload:
         $ref: "#/components/schemas/RegistrationNotificationMessage"
     CheckInCompleted:
       name: CheckInCompleted
+      headers:
+        $ref: "#/components/schemas/MessageHeaders"
       payload:
         $ref: "#/components/schemas/RegistrationNotificationMessage"
   schemas:
+    MessageHeaders:
+      type: object
+      properties:
+        X-Request-ID:
+          type: string
+          description: The id of the request or message that caused this one, present when known.
     EventPublishedMessage:
       type: object
       additionalProperties: false
