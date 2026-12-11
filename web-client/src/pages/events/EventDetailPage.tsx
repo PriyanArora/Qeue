@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react';
 import { generatePath, Link, useNavigate, useParams } from 'react-router';
 import { AlertCircle, ArrowRight, Building2, CheckCircle2, ClipboardList, Ticket } from 'lucide-react';
 import { api, errorMessage, publicApi } from '@/lib/api';
@@ -8,6 +7,7 @@ import { formatDate, formatDateTime, formatTime } from '@/lib/datetime';
 import { eventPermissions } from '@/lib/eventPermissions';
 import { Container, PageLoading } from '@/components/layout/Page';
 import { EventBanner } from '@/components/events/EventBanner';
+import { DetailRow } from '@/components/DetailRow';
 import { SpeakerCard } from '@/pages/events/SpeakerCard';
 import { AgendaList } from '@/pages/events/AgendaList';
 import { Alert, AlertAction, AlertTitle } from '@/components/ui/alert';
@@ -125,22 +125,22 @@ export function EventDetailPage() {
             </CardHeader>
             <CardContent>
               <dl className="flex flex-col gap-3">
-                <MetaRow label="Date">{formatDate(event.startsAt, event.timezone)}</MetaRow>
-                <MetaRow label="Time">
+                <DetailRow label="Date">{formatDate(event.startsAt, event.timezone)}</DetailRow>
+                <DetailRow label="Time">
                   {formatTime(event.startsAt, event.timezone)} – {formatTime(event.endsAt, event.timezone)}
                   <span className="block font-mono text-xs text-muted-foreground">{event.timezone}</span>
-                </MetaRow>
+                </DetailRow>
                 {event.eventFormat === 'ONLINE' ? (
-                  <MetaRow label="Location">Online event</MetaRow>
+                  <DetailRow label="Location">Online event</DetailRow>
                 ) : (
-                  <MetaRow label="Venue">
+                  <DetailRow label="Venue">
                     {event.venueName}
                     <span className="block text-xs text-muted-foreground">
                       {event.venueAddress}, {event.venueCity}
                     </span>
-                  </MetaRow>
+                  </DetailRow>
                 )}
-                <MetaRow label="Capacity">{event.capacity} attendees</MetaRow>
+                <DetailRow label="Capacity">{event.capacity} attendees</DetailRow>
               </dl>
             </CardContent>
             {activeTypes.length > 0 ? (
@@ -256,14 +256,5 @@ function RegisterAction({ eventId, registrationClosed, soldOut }: RegisterAction
       <Ticket data-icon="inline-start" />
       Register for this event
     </Button>
-  );
-}
-
-function MetaRow({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex items-start justify-between gap-4">
-      <dt className="shrink-0 text-muted-foreground">{label}</dt>
-      <dd className="text-right">{children}</dd>
-    </div>
   );
 }

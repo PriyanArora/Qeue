@@ -1,4 +1,3 @@
-import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { ChevronRight } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
@@ -10,6 +9,9 @@ import { useEventContext } from '@/pages/organizer/eventContext';
 import { eventFormatLabel } from '@/lib/labels';
 import { formatDateTime } from '@/lib/datetime';
 import { EVENT_TABS } from '@/paths';
+import { DetailRow } from '@/components/DetailRow';
+import { EventBanner } from '@/components/events/EventBanner';
+import { StatCard } from '@/pages/organizer/StatCard';
 
 export function OverviewTab() {
   const { event } = useEventContext();
@@ -41,12 +43,7 @@ export function OverviewTab() {
       <div className="flex flex-col gap-6 lg:col-span-2">
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
           {stats.map(([label, value]) => (
-            <Card key={label} size="sm">
-              <CardHeader>
-                <CardDescription>{label}</CardDescription>
-                <CardTitle className="tabular-nums">{value ?? '-'}</CardTitle>
-              </CardHeader>
-            </Card>
+            <StatCard key={label} label={label} value={value ?? '-'} />
           ))}
         </div>
 
@@ -80,32 +77,23 @@ export function OverviewTab() {
       </div>
 
       <Card className="h-fit">
-        {event.bannerImageUrl ? (
-          <img src={event.bannerImageUrl} alt="" loading="lazy" className="aspect-video w-full object-cover" />
-        ) : null}
+        {event.bannerImageUrl ? <EventBanner event={event} className="aspect-video" /> : null}
         <CardHeader>
           <CardTitle>About this event</CardTitle>
         </CardHeader>
-        <CardContent className="flex flex-col gap-3 text-sm">
-          <Row label="Format">{eventFormatLabel[event.eventFormat]}</Row>
-          <Row label="Category">{event.category}</Row>
-          <Row label="Capacity">{event.capacity}</Row>
-          <Row label="Venue">
-            {event.eventFormat === 'ONLINE' ? 'Online' : `${event.venueName}, ${event.venueCity}`}
-          </Row>
-          <Row label="Created">{formatDateTime(event.createdAt)}</Row>
-          <Row label="Updated">{formatDateTime(event.updatedAt)}</Row>
+        <CardContent>
+          <dl className="flex flex-col gap-3 text-sm">
+            <DetailRow label="Format">{eventFormatLabel[event.eventFormat]}</DetailRow>
+            <DetailRow label="Category">{event.category}</DetailRow>
+            <DetailRow label="Capacity">{event.capacity}</DetailRow>
+            <DetailRow label="Venue">
+              {event.eventFormat === 'ONLINE' ? 'Online' : `${event.venueName}, ${event.venueCity}`}
+            </DetailRow>
+            <DetailRow label="Created">{formatDateTime(event.createdAt)}</DetailRow>
+            <DetailRow label="Updated">{formatDateTime(event.updatedAt)}</DetailRow>
+          </dl>
         </CardContent>
       </Card>
-    </div>
-  );
-}
-
-function Row({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex items-center justify-between gap-4">
-      <span className="text-muted-foreground">{label}</span>
-      <span className="text-right font-medium">{children}</span>
     </div>
   );
 }

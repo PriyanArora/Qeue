@@ -1,16 +1,12 @@
-import { initials } from '@/lib/labels';
 import type { Speaker } from '@/lib/types';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { SpeakerAvatar } from '@/components/SpeakerAvatar';
 import { Item, ItemContent, ItemDescription, ItemMedia, ItemTitle } from '@/components/ui/item';
 
 export function SpeakerCard({ speaker }: { speaker: Speaker }) {
   return (
     <Item variant="outline" className="items-start">
       <ItemMedia>
-        <Avatar size="lg">
-          {speaker.photoUrl ? <AvatarImage src={speaker.photoUrl} alt="" /> : null}
-          <AvatarFallback>{initials(speaker.name)}</AvatarFallback>
-        </Avatar>
+        <SpeakerAvatar speaker={speaker} />
       </ItemMedia>
       <ItemContent>
         <ItemTitle>{speaker.name}</ItemTitle>

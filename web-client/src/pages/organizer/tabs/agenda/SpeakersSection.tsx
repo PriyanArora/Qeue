@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { SpeakerAvatar } from '@/components/SpeakerAvatar';
 import { Button } from '@/components/ui/button';
 import { FormDialog } from '@/pages/organizer/tabs/FormDialog';
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field';
@@ -13,7 +13,6 @@ import { client } from '@/lib/api';
 import { eventQueries } from '@/pages/organizer/eventQueries';
 import { useSave } from '@/hooks/useSave';
 import type { Speaker, SpeakerRequest } from '@/lib/types';
-import { initials } from '@/lib/labels';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { ResourceSection } from '@/pages/organizer/tabs/ResourceSection';
 
@@ -57,10 +56,7 @@ export function SpeakersSection({ eventId, editable }: { eventId: string; editab
         {(data ?? []).map((sp) => (
           <Item key={sp.id} variant="outline" className="items-start">
             <ItemMedia>
-              <Avatar size="lg">
-                {sp.photoUrl ? <AvatarImage src={sp.photoUrl} alt="" /> : null}
-                <AvatarFallback>{initials(sp.name)}</AvatarFallback>
-              </Avatar>
+              <SpeakerAvatar speaker={sp} />
             </ItemMedia>
             <ItemContent>
               <ItemTitle>{sp.name}</ItemTitle>

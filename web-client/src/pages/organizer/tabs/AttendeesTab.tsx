@@ -14,6 +14,7 @@ import { formatDateTime } from '@/lib/datetime';
 import { useEventContext } from '@/pages/organizer/eventContext';
 import { LoadMoreButton } from '@/components/LoadMoreButton';
 import { QueryState } from '@/components/QueryState';
+import { DetailRow } from '@/components/DetailRow';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
@@ -239,11 +240,11 @@ function RegistrationDetail({
         <SheetDescription>{registration.attendeeEmail}</SheetDescription>
       </SheetHeader>
       <div className="flex flex-col gap-4 px-4">
-        <dl className="grid grid-cols-2 gap-3">
-          <Info label="Name">{registration.attendeeDisplayNameSnapshot}</Info>
-          <Info label="Email">{registration.attendeeEmail}</Info>
-          <Info label="Type">{registration.registrationTypeNameSnapshot ?? '-'}</Info>
-          <Info label="Registered">{formatDateTime(registration.createdAt)}</Info>
+        <dl className="flex flex-col gap-3 text-sm">
+          <DetailRow label="Name">{registration.attendeeDisplayNameSnapshot}</DetailRow>
+          <DetailRow label="Email">{registration.attendeeEmail}</DetailRow>
+          <DetailRow label="Type">{registration.registrationTypeNameSnapshot ?? '-'}</DetailRow>
+          <DetailRow label="Registered">{formatDateTime(registration.createdAt)}</DetailRow>
         </dl>
         <div className="flex flex-wrap gap-2">
           <Badge variant={statusMeta.variant}>{statusMeta.label}</Badge>
@@ -270,14 +271,5 @@ function RegistrationDetail({
         ) : null}
       </div>
     </>
-  );
-}
-
-function Info({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div>
-      <dt className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{label}</dt>
-      <dd className="mt-0.5 break-words text-sm font-medium">{children}</dd>
-    </div>
   );
 }
