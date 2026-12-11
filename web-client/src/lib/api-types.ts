@@ -66,6 +66,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/auth/password/forgot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["forgotPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/auth/password/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["resetPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/auth/me": {
         parameters: {
             query?: never;
@@ -117,6 +149,19 @@ export interface components {
              * @description Printable ASCII; matched lower-case.
              */
             email: string;
+        };
+        ForgotPasswordRequest: {
+            /**
+             * Format: email
+             * @description Printable ASCII; matched lower-case.
+             */
+            email: string;
+        };
+        ResetPasswordRequest: {
+            /** @description The token from the reset link. A used, expired or unknown one gets 400. */
+            token: string;
+            /** @description The new password, 15 to 64 characters, at most 72 UTF-8 bytes, not a common password. */
+            password: string;
         };
         AuthResponse: {
             /** Format: uuid */
@@ -339,6 +384,60 @@ export interface operations {
         responses: {
             /** @description Same answer for any email. Only an unverified account gets a new link, which replaces the older one, at most one every 5 minutes and 5 a day. */
             202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            429: components["responses"]["TooManyRequests"];
+            502: components["responses"]["BadGateway"];
+            503: components["responses"]["ServiceUnavailable"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    forgotPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ForgotPasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description Same answer for any email. An existing account gets a reset link, which replaces the older one, at most one every 5 minutes and 5 a day. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            429: components["responses"]["TooManyRequests"];
+            502: components["responses"]["BadGateway"];
+            503: components["responses"]["ServiceUnavailable"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    resetPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResetPasswordRequest"];
+            };
+        };
+        responses: {
+            /** @description Password set, email verified and lockout cleared. Every outstanding link stops working. The caller is not signed in. */
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };

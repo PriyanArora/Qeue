@@ -316,8 +316,19 @@ class AuthIntegrationTests extends IdentityIntegrationTest {
                         .content(loginRequest(email, "WrongPassword1!"))))
                 .hasStatus(HttpStatus.UNAUTHORIZED);
 
-        // Sign-up encodes once, verify and each login match once
-        assertThat(transactionOpen).containsExactly(false, false, false, false);
+        assertThat(mvc.perform(post("/api/auth/password/forgot")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("email", email)))))
+                .hasStatus(HttpStatus.ACCEPTED);
+        String resetToken = objectMapper.readTree(jdbc.queryForObject(OUTBOX_PAYLOAD + " and m.event_type = ?",
+                String.class, email, "PasswordResetRequested")).get("token").asText();
+        assertThat(mvc.perform(post("/api/auth/password/reset")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("token", resetToken, "password", PASSWORD)))))
+                .hasStatus(HttpStatus.NO_CONTENT);
+
+        // Sign-up encodes, verify and each login match, reset encodes
+        assertThat(transactionOpen).containsExactly(false, false, false, false, false);
     }
 
     @Test

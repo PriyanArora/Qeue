@@ -3,6 +3,7 @@ package io.github.priyanarora.qeue.identityservice.auth;
 import io.github.priyanarora.qeue.identityservice.account.AccountTokens;
 import io.github.priyanarora.qeue.identityservice.account.LoginLockout;
 import io.github.priyanarora.qeue.identityservice.account.TokenPurpose;
+import io.github.priyanarora.qeue.identityservice.outbox.AccountMessage;
 import io.github.priyanarora.qeue.identityservice.outbox.IdentityOutbox;
 import io.github.priyanarora.qeue.identityservice.token.TokenIssuer;
 import io.github.priyanarora.qeue.identityservice.user.User;
@@ -29,6 +30,8 @@ class IdentityService {
     private static final String UNVERIFIED = "Confirm your email before signing in.";
     private static final String INVALID_LINK = "This link is invalid or has expired.";
     private static final String WRONG_PASSWORD = "Wrong password.";
+    private static final AccountMessage VERIFY_MESSAGE = AccountMessage.ACCOUNT_VERIFICATION_REQUESTED;
+    private static final AccountMessage RESET_MESSAGE = AccountMessage.PASSWORD_RESET_REQUESTED;
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
@@ -66,7 +69,7 @@ class IdentityService {
                 .saveUnlessVerified(request.email(), passwordHash, request.displayName().trim(), request.role().name())
                 .ifPresent(userId -> {
                     accountTokens.voidAll(userId);
-                    requestVerification(userId, request.email());
+                    sendToken(userId, request.email(), TokenPurpose.VERIFY_EMAIL, VERIFY_MESSAGE);
                 }));
     }
 
@@ -93,7 +96,34 @@ class IdentityService {
     public void resendVerification(ResendVerificationRequestDTO request) {
         transactionTemplate.executeWithoutResult(status -> userRepository.findByEmail(request.email())
                 .filter(user -> !user.isEmailVerified())
-                .ifPresent(user -> requestVerification(user.getId(), user.getEmail())));
+                .ifPresent(user -> sendToken(
+                        user.getId(), user.getEmail(), TokenPurpose.VERIFY_EMAIL, VERIFY_MESSAGE)));
+    }
+
+    // Any existing account gets a reset link, every email gets the same answer
+    public void forgotPassword(ForgotPasswordRequestDTO request) {
+        transactionTemplate.executeWithoutResult(status -> userRepository.findByEmail(request.email())
+                .ifPresent(user -> sendToken(
+                        user.getId(), user.getEmail(), TokenPurpose.RESET_PASSWORD, RESET_MESSAGE)));
+    }
+
+    // BCrypt runs before the transaction, and the reset proves the inbox, so it verifies and unlocks too
+    public void resetPassword(ResetPasswordRequestDTO request) {
+        String passwordHash = passwordEncoder.encode(request.password());
+        boolean reset = Boolean.TRUE.equals(transactionTemplate.execute(status -> accountTokens
+                .consume(request.token(), TokenPurpose.RESET_PASSWORD)
+                .flatMap(userRepository::findById)
+                .map(user -> {
+                    userRepository.resetPassword(user.getId(), passwordHash, clock.instant());
+                    accountTokens.voidAll(user.getId());
+                    loginLockout.clear(user.getEmail());
+                    return true;
+                })
+                .orElse(false)));
+
+        if (!reset) {
+            throw invalidLink();
+        }
     }
 
     public AuthResponseDTO login(LoginRequestDTO request) {
@@ -119,9 +149,9 @@ class IdentityService {
     }
 
     // Inside the cooldown or over the daily cap no token is issued and no email is sent
-    private void requestVerification(UUID userId, String email) {
-        accountTokens.issue(userId, TokenPurpose.VERIFY_EMAIL)
-                .ifPresent(issued -> outbox.verificationRequested(userId, issued.id(), email, issued.token()));
+    private void sendToken(UUID userId, String email, TokenPurpose purpose, AccountMessage kind) {
+        accountTokens.issue(userId, purpose)
+                .ifPresent(issued -> outbox.tokenIssued(kind, userId, issued.id(), email, issued.token()));
     }
 
     // One password guess counted like a login, answered 400 so a signed-in web client keeps its session

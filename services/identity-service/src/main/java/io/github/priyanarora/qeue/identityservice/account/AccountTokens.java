@@ -23,7 +23,6 @@ import java.util.concurrent.TimeUnit;
 @Component
 public class AccountTokens {
     private static final int TOKEN_BYTES = 32;
-    private static final Duration LIFETIME = Duration.ofHours(24);
     private static final Base64.Encoder TOKEN_TEXT = Base64.getUrlEncoder().withoutPadding();
     private static final Duration COOLDOWN = Duration.ofMinutes(5);
     private static final Duration CAP_WINDOW = Duration.ofHours(24);
@@ -60,7 +59,9 @@ public class AccountTokens {
     // Keeps every row, so the cooldown and daily cap counters survive
     private static final String VOID_ALL =
             "UPDATE account_tokens SET used_at = :now WHERE user_id = :userId AND used_at IS NULL";
-    private static final String DELETE_EXPIRED = "DELETE FROM account_tokens WHERE expires_at <= :now";
+    // A row outlives its token until the cap window passes, so the purge never resets the daily counters
+    private static final String DELETE_EXPIRED =
+            "DELETE FROM account_tokens WHERE expires_at <= :now AND window_started_at <= :windowStart";
 
     private final JdbcClient jdbc;
     private final Clock clock;
@@ -87,7 +88,7 @@ public class AccountTokens {
                 .param("purpose", purpose.name())
                 .param("tokenHash", hash(issued.token()))
                 .param("now", utc(now))
-                .param("expiresAt", utc(now.plus(LIFETIME)))
+                .param("expiresAt", utc(now.plus(purpose.lifetime())))
                 .param("cooldownStart", utc(now.minus(COOLDOWN)))
                 .param("windowStart", utc(now.minus(CAP_WINDOW)))
                 .param("dailyCap", DAILY_CAP)
@@ -123,7 +124,11 @@ public class AccountTokens {
 
     @Scheduled(fixedDelay = 1, timeUnit = TimeUnit.HOURS)
     public void deleteExpired() {
-        jdbc.sql(DELETE_EXPIRED).param("now", utc(clock.instant())).update();
+        Instant now = clock.instant();
+        jdbc.sql(DELETE_EXPIRED)
+                .param("now", utc(now))
+                .param("windowStart", utc(now.minus(CAP_WINDOW)))
+                .update();
     }
 
     static String hash(String token) {
