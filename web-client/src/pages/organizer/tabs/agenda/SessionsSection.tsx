@@ -89,7 +89,7 @@ export function SessionsSection({ eventId, timezone, editable }: { eventId: stri
         {list.map((s) => {
           const status = eventStatusMeta[s.status];
           return (
-            <Item key={s.id} variant="outline" className="items-start">
+            <Item role="listitem" key={s.id} variant="outline" className="items-start">
               <ItemContent>
                 <ItemTitle>
                   {s.title}

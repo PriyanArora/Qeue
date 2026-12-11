@@ -85,7 +85,7 @@ export function QuestionsSection() {
     >
       <ItemGroup className="gap-2">
         {list.map((q) => (
-          <Item key={q.id} variant="outline">
+          <Item role="listitem" key={q.id} variant="outline">
             <ItemContent>
               <ItemTitle>
                 {q.questionText}

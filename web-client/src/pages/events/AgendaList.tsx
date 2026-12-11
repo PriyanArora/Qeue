@@ -14,7 +14,7 @@ export function AgendaList({ sessions, timezone }: { sessions: Session[]; timezo
           <h3 className="mb-3 text-sm font-medium text-muted-foreground">{day}</h3>
           <ItemGroup className="gap-2">
             {items.map((s) => (
-              <Item key={s.id} variant="outline" className="items-start">
+              <Item role="listitem" key={s.id} variant="outline" className="items-start">
                 <ItemMedia className="w-24 flex-col items-end font-mono text-xs">
                   <span className="text-foreground">{formatTime(s.startsAt, timezone)}</span>
                   <span className="text-muted-foreground">{formatTime(s.endsAt, timezone)}</span>

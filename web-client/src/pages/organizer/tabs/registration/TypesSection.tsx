@@ -85,7 +85,7 @@ export function TypesSection() {
     >
       <ItemGroup className="gap-2">
         {list.map((t) => (
-          <Item key={t.id} variant="outline">
+          <Item role="listitem" key={t.id} variant="outline">
             <ItemContent>
               <ItemTitle>
                 {t.name}

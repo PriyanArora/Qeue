@@ -80,7 +80,7 @@ export function SpeakersSection({ eventId, editable }: { eventId: string; editab
     >
       <ItemGroup className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {(data ?? []).map((sp) => (
-          <Item key={sp.id} variant="outline" className="items-start">
+          <Item role="listitem" key={sp.id} variant="outline" className="items-start">
             <ItemMedia>
               <SpeakerAvatar speaker={sp} />
             </ItemMedia>

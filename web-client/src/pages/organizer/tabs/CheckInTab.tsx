@@ -146,7 +146,7 @@ export function CheckInTab() {
           ) : (
             <ItemGroup>
               {log.map((entry) => (
-                <Item key={entry.id} size="xs" className={entry.outcome === 'ERROR' ? 'text-destructive' : undefined}>
+                <Item role="listitem" key={entry.id} size="xs" className={entry.outcome === 'ERROR' ? 'text-destructive' : undefined}>
                   <ItemMedia variant="icon"><OutcomeIcon outcome={entry.outcome} /></ItemMedia>
                   <ItemContent>
                     <ItemTitle>{entry.email ?? entry.message}</ItemTitle>

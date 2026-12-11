@@ -2,7 +2,8 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList } from '@/components/ui/combobox';
+import { Combobox, ComboboxContent, ComboboxEmpty, ComboboxInput, ComboboxItem, ComboboxList, ComboboxTrigger } from '@/components/ui/combobox';
+import { InputGroupAddon, InputGroupButton } from '@/components/ui/input-group';
 import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
@@ -257,7 +258,12 @@ export function EventForm({
                   'timezone',
                   'Timezone',
                   <Combobox items={TIMEZONES} value={form.timezone} onValueChange={(zone) => set('timezone', zone ?? '')}>
-                    <ComboboxInput id="timezone" placeholder="Search timezones…" aria-invalid={!!err('timezone')} className="w-full" />
+                    {/* The generated trigger has no name, so this one carries a label */}
+                    <ComboboxInput id="timezone" placeholder="Search timezones…" aria-invalid={!!err('timezone')} className="w-full" showTrigger={false}>
+                      <InputGroupAddon align="inline-end">
+                        <InputGroupButton size="icon-xs" variant="ghost" render={<ComboboxTrigger aria-label="Show timezones" />} />
+                      </InputGroupAddon>
+                    </ComboboxInput>
                     <ComboboxContent>
                       <ComboboxEmpty>No timezone found.</ComboboxEmpty>
                       <ComboboxList>
