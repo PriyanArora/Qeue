@@ -2,6 +2,7 @@ package io.github.priyanarora.qeue.notificationworker;
 
 import io.github.priyanarora.qeue.notificationworker.notification.NotificationLog;
 import io.github.priyanarora.qeue.notificationworker.notification.NotificationLogRepository;
+import io.github.priyanarora.qeue.notificationworker.notification.NotificationService;
 import io.github.priyanarora.qeue.notificationworker.notification.NotificationStatus;
 import io.github.priyanarora.qeue.notificationworker.notification.NotificationType;
 import io.github.priyanarora.qeue.notificationworker.notification.RegistrationNotificationConsumer;
@@ -25,8 +26,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mail.MailSendException;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
+import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import java.net.ServerSocket;
@@ -36,7 +39,11 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -55,6 +62,16 @@ import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 class NotificationWorkerIntegrationTests {
     // Set in the test config
     private static final String CONFIGURED_FROM = "noreply@qeue.test";
+    // A fixed past clock, so the startup retention run deletes nothing the other tests wrote
+    private static final Instant NOW = Instant.parse("2026-06-01T00:00:00Z");
+    private static final Duration RETENTION = Duration.ofDays(90);
+    private static final String CONFIRMED_BODY = "Your registration for Springfield Java Meetup is confirmed. ";
+
+    @TestBean
+    private Clock clock;
+
+    @Autowired
+    private NotificationService notificationService;
 
     @Autowired
     private RegistrationNotificationConsumer consumer;
@@ -73,6 +90,10 @@ class NotificationWorkerIntegrationTests {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    static Clock clock() {
+        return Clock.fixed(NOW, ZoneOffset.UTC);
+    }
 
     @ParameterizedTest
     @CsvSource({"PROMOTION, SENT", "REGISTRATION_CONFIRMED, QUEUED", "REGISTRATION_CONFIRMED, SKIPPED"})
@@ -109,8 +130,10 @@ class NotificationWorkerIntegrationTests {
     @Test
     void recordsConfirmedNotification() throws Exception {
         UUID registrationId = UUID.randomUUID();
+        String attendee = uniqueAttendee();
 
         Map<String, Object> payload = payload("RegistrationConfirmed", registrationId);
+        payload.put("attendeeEmail", attendee);
         payload.put("venueName", "Halifax Central Library");
         payload.put("registrationTypeName", "General");
 
@@ -120,18 +143,18 @@ class NotificationWorkerIntegrationTests {
                 .findByRegistrationIdAndNotificationType(registrationId, NotificationType.REGISTRATION_CONFIRMED)
                 .orElseThrow();
         assertThat(notification.getStatus()).isEqualTo(NotificationStatus.SENT);
-        assertThat(notification.getRecipientEmail()).isEqualTo("attendee@example.com");
+        assertThat(notification.getRecipientEmail()).isEqualTo(attendee);
         assertThat(notification.getRenderedSubject()).isEqualTo("Registration confirmed: Springfield Java Meetup");
-        assertThat(notification.getRenderedBody()).isEqualTo(
-                "Your registration for Springfield Java Meetup is confirmed. "
+        assertThat(emailBodyTo(attendee)).isEqualTo(CONFIRMED_BODY
                 + "Start: Fri 20 Nov 2026, 18:00 UTC. Venue: Halifax Central Library. Type: General.");
     }
 
     // 14:00 UTC on the day Halifax moves to daylight time is 11:00 ADT, where a fixed -4 offset would show 10:00
     @Test
     void confirmationEmailShowsEventLocalTime_NTF12() throws Exception {
-        UUID registrationId = UUID.randomUUID();
-        Map<String, Object> payload = payload("RegistrationConfirmed", registrationId);
+        String attendee = uniqueAttendee();
+        Map<String, Object> payload = payload("RegistrationConfirmed", UUID.randomUUID());
+        payload.put("attendeeEmail", attendee);
         payload.put("startsAt", "2026-03-08T14:00:00Z");
         payload.put("timezone", "America/Halifax");
         payload.put("venueName", "Halifax Central Library");
@@ -139,11 +162,32 @@ class NotificationWorkerIntegrationTests {
 
         consumer.consumeRegistrationMessage(objectMapper.writeValueAsString(payload), null);
 
-        assertThat(notificationLogRepository
-                .findByRegistrationIdAndNotificationType(registrationId, NotificationType.REGISTRATION_CONFIRMED)
-                .orElseThrow().getRenderedBody()).isEqualTo(
-                "Your registration for Springfield Java Meetup is confirmed. "
+        assertThat(emailBodyTo(attendee)).isEqualTo(CONFIRMED_BODY
                 + "Start: Sun 8 Mar 2026, 11:00 ADT. Venue: Halifax Central Library. Type: General.");
+    }
+
+    @Test
+    void logRowKeepsNoEmailBody_NTF17() throws Exception {
+        UUID registrationId = UUID.randomUUID();
+
+        consumer.consumeRegistrationMessage(registrationMessage("RegistrationConfirmed", registrationId), null);
+
+        assertThat(jdbcTemplate.queryForList("SELECT * FROM notification_log WHERE registration_id = ?",
+                registrationId))
+                .singleElement()
+                .satisfies(row -> assertThat(row.values())
+                        .noneMatch(value -> String.valueOf(value).contains(CONFIRMED_BODY.strip())));
+    }
+
+    @Test
+    void notificationLogOlderThanRetentionIsDeleted_NTF17() {
+        UUID expired = insertLogRow(NOW.minus(RETENTION).minusSeconds(1));
+        UUID kept = insertLogRow(NOW.minus(RETENTION));
+
+        notificationService.deleteExpiredLogs();
+
+        assertThat(notificationLogRepository.existsById(expired)).isFalse();
+        assertThat(notificationLogRepository.existsById(kept)).isTrue();
     }
 
     @Test
@@ -289,11 +333,7 @@ class NotificationWorkerIntegrationTests {
 
         consumer.consumeRegistrationMessage(objectMapper.writeValueAsString(payload), null);
 
-        URI search = MailpitTestcontainersConfiguration.api("/api/v1/search?query="
-                + URLEncoder.encode("to:\"" + attendee + "\"", StandardCharsets.UTF_8));
-        String found = HttpClient.newHttpClient()
-                .send(HttpRequest.newBuilder(search).build(), HttpResponse.BodyHandlers.ofString()).body();
-        assertThat(objectMapper.readTree(found).path("messages")).singleElement()
+        assertThat(emailsTo(attendee)).singleElement()
                 .satisfies(message -> assertThat(message.path("From").path("Address").asString())
                         .isEqualTo(CONFIGURED_FROM));
     }
@@ -313,6 +353,38 @@ class NotificationWorkerIntegrationTests {
             assertTimeoutPreemptively(Duration.ofSeconds(15), () ->
                     assertThatThrownBy(() -> sender.send(email)).isInstanceOf(MailSendException.class));
         }
+    }
+
+    private static String uniqueAttendee() {
+        return "attendee-" + UUID.randomUUID() + "@example.com";
+    }
+
+    private UUID insertLogRow(Instant createdAt) {
+        UUID id = UUID.randomUUID();
+        jdbcTemplate.update("INSERT INTO notification_log "
+                        + "(id, registration_id, event_id, recipient_email, notification_type, status, created_at) "
+                        + "VALUES (?, ?, ?, 'old@example.com', 'REGISTRATION_CONFIRMED', 'SENT', ?)",
+                id, UUID.randomUUID(), UUID.randomUUID(), Timestamp.from(createdAt));
+        return id;
+    }
+
+    private JsonNode emailsTo(String attendee) throws Exception {
+        URI search = MailpitTestcontainersConfiguration.api("/api/v1/search?query="
+                + URLEncoder.encode("to:\"" + attendee + "\"", StandardCharsets.UTF_8));
+        return objectMapper.readTree(get(search)).path("messages");
+    }
+
+    // The plain text body of the one email Mailpit holds for the attendee
+    private String emailBodyTo(String attendee) throws Exception {
+        JsonNode emails = emailsTo(attendee);
+        assertThat(emails).hasSize(1);
+        URI message = MailpitTestcontainersConfiguration.api("/api/v1/message/" + emails.get(0).path("ID").asString());
+        return objectMapper.readTree(get(message)).path("Text").asString().strip();
+    }
+
+    private static String get(URI uri) throws Exception {
+        return HttpClient.newHttpClient()
+                .send(HttpRequest.newBuilder(uri).build(), HttpResponse.BodyHandlers.ofString()).body();
     }
 
     private String registrationMessage(String eventType, UUID registrationId) throws Exception {

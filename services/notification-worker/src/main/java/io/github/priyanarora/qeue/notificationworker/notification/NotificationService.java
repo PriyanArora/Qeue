@@ -2,20 +2,35 @@ package io.github.priyanarora.qeue.notificationworker.notification;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
+import java.time.Duration;
+import java.util.concurrent.TimeUnit;
+
 @Service
-class NotificationService {
+public class NotificationService {
     private static final Logger log = LoggerFactory.getLogger(NotificationService.class);
+    private static final Duration RETENTION = Duration.ofDays(90);
 
     private final NotificationLogRepository notificationLogRepository;
     private final NotificationDeliveryService deliveryService;
+    private final Clock clock;
 
     public NotificationService(NotificationLogRepository notificationLogRepository,
-                               NotificationDeliveryService deliveryService) {
+                               NotificationDeliveryService deliveryService,
+                               Clock clock) {
         this.notificationLogRepository = notificationLogRepository;
         this.deliveryService = deliveryService;
+        this.clock = clock;
+    }
+
+    @Scheduled(fixedDelay = 1, timeUnit = TimeUnit.HOURS)
+    @Transactional
+    public void deleteExpiredLogs() {
+        notificationLogRepository.deleteCreatedBefore(clock.instant().minus(RETENTION));
     }
 
     @Transactional(noRollbackFor = NotificationDeliveryFailedException.class)
@@ -45,7 +60,6 @@ class NotificationService {
         notificationLog.setNotificationType(notificationType);
         notificationLog.setStatus(delivery.status());
         notificationLog.setRenderedSubject(delivery.subject());
-        notificationLog.setRenderedBody(delivery.body());
         notificationLogRepository.save(notificationLog);
         log.info(
                 "Stored notification log action=create_notification_log type={} registrationId={} eventId={} status={}",

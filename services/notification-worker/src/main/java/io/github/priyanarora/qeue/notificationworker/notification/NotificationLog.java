@@ -43,9 +43,6 @@ public class NotificationLog {
     @Column(length = 240)
     private String renderedSubject;
 
-    @Column(columnDefinition = "TEXT")
-    private String renderedBody;
-
     @Column(nullable = false, updatable = false)
     @CreationTimestamp
     private Instant createdAt;
@@ -100,14 +97,6 @@ public class NotificationLog {
 
     public void setRenderedSubject(String renderedSubject) {
         this.renderedSubject = renderedSubject;
-    }
-
-    public String getRenderedBody() {
-        return renderedBody;
-    }
-
-    public void setRenderedBody(String renderedBody) {
-        this.renderedBody = renderedBody;
     }
 
     public Instant getCreatedAt() {

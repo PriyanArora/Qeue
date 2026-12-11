@@ -6,6 +6,8 @@ import io.github.priyanarora.qeue.eventservice.web.RequestIdFilter;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.amqp.core.AmqpAdmin;
 import org.springframework.amqp.core.BindingBuilder;
 import org.springframework.amqp.core.Message;
@@ -16,13 +18,21 @@ import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.convention.TestBean;
 
 import java.nio.charset.StandardCharsets;
+import java.sql.Timestamp;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.UUID;
 
 import static io.github.priyanarora.qeue.eventservice.config.EventRabbitConfig.EXCHANGE;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** The publisher against a live broker, so confirms and returns are the broker's own. */
 @SpringBootTest
@@ -30,6 +40,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 class EventOutboxBrokerIntegrationTests {
     private static final long RECEIVE_TIMEOUT_MS = 5000;
     private static final String REQUEST_ID = "req-broker";
+    private static final Instant NOW = Instant.parse("2026-06-01T00:00:00Z");
+    private static final Duration RETENTION = Duration.ofDays(7);
+    private static final String INSERT_ROW = "INSERT INTO event_outbox_messages "
+            + "(id, aggregate_id, event_type, routing_key, payload_json, status, created_at, published_at) "
+            + "VALUES (?, ?, 'Probe', 'test.probe', ?, ?, ?, ?)";
+
+    @TestBean
+    private Clock clock;
 
     @Autowired
     private EventOutboxRepository outboxRepository;
@@ -45,6 +63,10 @@ class EventOutboxBrokerIntegrationTests {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    static Clock clock() {
+        return Clock.fixed(NOW, ZoneOffset.UTC);
+    }
 
     // Each test starts from an empty outbox, so the rows it writes are the only ones sent.
     @BeforeEach
@@ -85,6 +107,71 @@ class EventOutboxBrokerIntegrationTests {
         assertThat(received.getMessageProperties().getHeaders())
                 .containsEntry(RequestIdFilter.HEADER, REQUEST_ID)
                 .doesNotContainKeys("eventType", "aggregateId");
+    }
+
+    @Test
+    void publishedOutboxRowKeepsNoPayload_OUT19() {
+        EventOutboxMessage row = outboxRepository.save(pendingRow());
+        String queue = bindQueueTo(row.getRoutingKey());
+
+        outboxPublisher.publishPending();
+
+        EventOutboxMessage published = outboxRepository.findById(row.getId()).orElseThrow();
+        assertThat(published.getStatus()).isEqualTo(OutboxStatus.PUBLISHED);
+        assertThat(published.getPayloadJson()).isNull();
+        assertThat(published.getPublishedAt()).isEqualTo(NOW);
+        Message received = rabbitTemplate.receive(queue, RECEIVE_TIMEOUT_MS);
+        assertThat(received).isNotNull();
+        assertThat(new String(received.getBody(), StandardCharsets.UTF_8)).isEqualTo(row.getPayloadJson());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "payload_json = NULL",
+        "status = 'PUBLISHED'",
+        "status = 'PUBLISHED', payload_json = NULL",
+        "published_at = now()"
+    })
+    void databaseRejectsOutboxRowOutsideItsTwoShapes_OUT19(String change) {
+        EventOutboxMessage row = outboxRepository.save(pendingRow());
+        String update = "UPDATE event_outbox_messages SET " + change + " WHERE id = ?";
+
+        assertThatThrownBy(() -> jdbcTemplate.update(update, row.getId()))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void publishedOutboxRowsOlderThanSevenDaysAreDeleted_OUT19() {
+        UUID expired = insertPublishedRow(NOW.minus(RETENTION).minusSeconds(1));
+        UUID kept = insertPublishedRow(NOW.minus(RETENTION));
+
+        outboxPublisher.publishPending();
+
+        assertThat(outboxRepository.existsById(expired)).isFalse();
+        assertThat(outboxRepository.existsById(kept)).isTrue();
+    }
+
+    @Test
+    void pendingRowsAreNeverDeletedByRetention_OUT19() {
+        UUID pending = insertPendingRow(NOW.minus(Duration.ofDays(30)));
+
+        outboxPublisher.publishPending();
+
+        assertThat(outboxRepository.findById(pending).orElseThrow().getStatus()).isEqualTo(OutboxStatus.PENDING);
+    }
+
+    private UUID insertPublishedRow(Instant publishedAt) {
+        UUID id = UUID.randomUUID();
+        Timestamp time = Timestamp.from(publishedAt);
+        jdbcTemplate.update(INSERT_ROW, id, UUID.randomUUID(), null, OutboxStatus.PUBLISHED.name(), time, time);
+        return id;
+    }
+
+    private UUID insertPendingRow(Instant createdAt) {
+        UUID id = UUID.randomUUID();
+        jdbcTemplate.update(INSERT_ROW, id, UUID.randomUUID(), "{}", OutboxStatus.PENDING.name(),
+                Timestamp.from(createdAt), null);
+        return id;
     }
 
     // A routing key of its own, so no other queue on the shared broker can receive the row.

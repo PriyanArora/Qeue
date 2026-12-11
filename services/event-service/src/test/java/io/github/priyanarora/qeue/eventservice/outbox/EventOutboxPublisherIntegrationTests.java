@@ -98,12 +98,13 @@ class EventOutboxPublisherIntegrationTests extends EventIntegrationTest {
                         .headers(organizerHeaders())))
                 .hasStatusOk();
 
+        String payload = outboxMessage(eventId, "EventPublished").orElseThrow().getPayloadJson();
         brokerReplies(BrokerReply.ACK);
         outboxPublisher.publishPending();
 
         assertThat(rowStatus(eventId, "EventPublished")).isEqualTo(OutboxStatus.PUBLISHED);
         verify(rabbitTemplate).convertAndSend(eq(EXCHANGE), eq(EventMessage.EVENT_PUBLISHED.routingKey()),
-                eq(outboxMessage(eventId, "EventPublished").orElseThrow().getPayloadJson()),
+                eq(payload),
                 any(MessagePostProcessor.class), any(CorrelationData.class));
     }
 
