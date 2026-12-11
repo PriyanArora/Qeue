@@ -9,11 +9,17 @@ import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Service;
 
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
 import java.util.regex.Pattern;
 
 @Service
 class NotificationDeliveryService {
     private static final Logger log = LoggerFactory.getLogger(NotificationDeliveryService.class);
+    // For example Sun 8 Mar 2026, 11:00 ADT
+    private static final DateTimeFormatter START = DateTimeFormatter.ofPattern("EEE d MMM yyyy, HH:mm zzz",
+            Locale.ENGLISH);
 
     private final NotificationProperties properties;
     private final JavaMailSender mailSender;
@@ -75,7 +81,7 @@ class NotificationDeliveryService {
         String title = blank(message.eventTitle());
         return switch (type) {
             case REGISTRATION_CONFIRMED -> "Your registration for " + title + " is confirmed."
-                    + " Start: " + blank(message.startsAt())
+                    + " Start: " + START.withZone(ZoneId.of(message.timezone())).format(message.startsAt())
                     + ". Venue: " + blank(message.venueName())
                     + ". Type: " + blank(message.registrationTypeName()) + ".";
             case REGISTRATION_CANCELLED -> "Your registration for " + title + " was cancelled.";

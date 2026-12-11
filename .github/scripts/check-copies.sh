@@ -32,6 +32,15 @@ check() {
   done
 }
 
+# Diffs a file copied into another service's differently named package, ignoring the package line.
+check_pair() {
+  local first="$1" second="$2"
+
+  if ! diff -u --label "$first" --label "$second" <(grep -v '^package ' "$first") <(grep -v '^package ' "$second"); then
+    status=1
+  fi
+}
+
 check main web/CurrentUser.java identity event registration
 check main web/CurrentUserResolver.java identity event registration
 check main web/RequestIdFilter.java identity event registration
@@ -45,5 +54,12 @@ check test RabbitTestcontainersConfiguration.java event registration
 check test BrokerReadinessIntegrationTests.java event registration
 check test outbox/{Svc}OutboxBrokerIntegrationTests.java event registration
 check test outbox/AsyncApiContract.java event registration
+
+registration_outbox=services/registration-service/src/main/java/io/github/priyanarora/qeue/registrationservice/outbox
+notification=services/notification-worker/src/main/java/io/github/priyanarora/qeue/notificationworker/notification
+
+for message_file in RegistrationNotificationMessage.java RegistrationMessage.java CancellationReason.java; do
+  check_pair "$registration_outbox/$message_file" "$notification/$message_file"
+done
 
 exit "$status"

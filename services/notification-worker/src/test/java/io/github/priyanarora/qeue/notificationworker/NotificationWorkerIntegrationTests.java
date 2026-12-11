@@ -26,6 +26,7 @@ import org.springframework.mail.MailSendException;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
 import java.net.ServerSocket;
@@ -101,7 +102,6 @@ class NotificationWorkerIntegrationTests {
         UUID registrationId = UUID.randomUUID();
 
         Map<String, Object> payload = payload("RegistrationConfirmed", registrationId);
-        payload.put("startsAt", "2026-11-20T18:00:00Z");
         payload.put("venueName", "Halifax Central Library");
         payload.put("registrationTypeName", "General");
 
@@ -115,7 +115,26 @@ class NotificationWorkerIntegrationTests {
         assertThat(notification.getRenderedSubject()).isEqualTo("Registration confirmed: Springfield Java Meetup");
         assertThat(notification.getRenderedBody()).isEqualTo(
                 "Your registration for Springfield Java Meetup is confirmed. "
-                + "Start: 2026-11-20T18:00:00Z. Venue: Halifax Central Library. Type: General.");
+                + "Start: Fri 20 Nov 2026, 18:00 UTC. Venue: Halifax Central Library. Type: General.");
+    }
+
+    // 14:00 UTC on the day Halifax moves to daylight time is 11:00 ADT, where a fixed -4 offset would show 10:00
+    @Test
+    void confirmationEmailShowsEventLocalTime_NTF12() throws Exception {
+        UUID registrationId = UUID.randomUUID();
+        Map<String, Object> payload = payload("RegistrationConfirmed", registrationId);
+        payload.put("startsAt", "2026-03-08T14:00:00Z");
+        payload.put("timezone", "America/Halifax");
+        payload.put("venueName", "Halifax Central Library");
+        payload.put("registrationTypeName", "General");
+
+        consumer.consumeRegistrationMessage(objectMapper.writeValueAsString(payload), null);
+
+        assertThat(notificationLogRepository
+                .findByRegistrationIdAndNotificationType(registrationId, NotificationType.REGISTRATION_CONFIRMED)
+                .orElseThrow().getRenderedBody()).isEqualTo(
+                "Your registration for Springfield Java Meetup is confirmed. "
+                + "Start: Sun 8 Mar 2026, 11:00 ADT. Venue: Halifax Central Library. Type: General.");
     }
 
     @Test
@@ -165,7 +184,8 @@ class NotificationWorkerIntegrationTests {
         String organizerCancelled = cancelledMessage(registrationId, "ORGANIZER");
 
         assertThatThrownBy(() -> consumer.consumeRegistrationMessage(organizerCancelled, null))
-                .isInstanceOf(IllegalArgumentException.class);
+                .isInstanceOf(JacksonException.class)
+                .hasMessageContaining("ORGANIZER");
         assertThat(notificationLogRepository.findAll())
                 .noneMatch(notification -> notification.getRegistrationId().equals(registrationId));
     }
@@ -229,13 +249,14 @@ class NotificationWorkerIntegrationTests {
     static Stream<Arguments> invalidMessages() {
         Consumer<Map<String, Object>> unknownType = payload -> payload.put("eventType", "EventReminder");
         return Stream.of(
-                Arguments.of("unknown type", unknownType, IllegalArgumentException.class,
-                        "Unsupported notification event type EventReminder"),
+                Arguments.of("unknown type", unknownType, JacksonException.class, "EventReminder"),
                 missing("eventType"),
                 missing("registrationId"),
                 missing("eventId"),
                 missing("eventTitle"),
-                missing("attendeeEmail"));
+                missing("attendeeEmail"),
+                missing("startsAt"),
+                missing("timezone"));
     }
 
     private static Arguments missing(String field) {
@@ -283,6 +304,8 @@ class NotificationWorkerIntegrationTests {
                 "registrationId", registrationId,
                 "eventId", UUID.randomUUID(),
                 "eventTitle", "Springfield Java Meetup",
+                "startsAt", "2026-11-20T18:00:00Z",
+                "timezone", "UTC",
                 "attendeeEmail", "attendee@example.com"
         ));
     }

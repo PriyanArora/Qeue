@@ -149,6 +149,27 @@ class NotificationRetryIntegrationTests {
     }
 
     @Test
+    void unknownEventTypeIsParkedWithoutRetry_OUT17() throws Exception {
+        UUID registrationId = UUID.randomUUID();
+        ObjectNode payload = (ObjectNode) objectMapper.readTree(confirmedMessage(registrationId));
+        payload.put("eventType", "EventReminder");
+        String json = objectMapper.writeValueAsString(payload);
+
+        rabbitTemplate.convertAndSend(
+                NotificationRabbitConfig.EXCHANGE,
+                NotificationRabbitConfig.REGISTRATION_CONFIRMED_ROUTING_KEY,
+                json);
+
+        Message deadLettered = rabbitTemplate.receive(NotificationRabbitConfig.DEAD_LETTER_QUEUE, 10_000);
+        assertThat(deadLettered).isNotNull();
+        assertThat(new String(deadLettered.getBody(), StandardCharsets.UTF_8)).isEqualTo(json);
+        // The message is read once: an unknown kind is permanent, so it is not retried.
+        verify(objectMapper, times(1)).readValue(eq(json), eq(RegistrationNotificationMessage.class));
+        assertThat(notificationLogRepository.findAll())
+                .noneMatch(notification -> notification.getRegistrationId().equals(registrationId));
+    }
+
+    @Test
     void nullBodyIsParkedWithoutRetry_NTF4() throws Exception {
         String json = "null";
 
@@ -176,6 +197,8 @@ class NotificationRetryIntegrationTests {
                 "registrationId", registrationId,
                 "eventId", UUID.randomUUID(),
                 "eventTitle", "Springfield Java Meetup",
+                "startsAt", "2026-11-20T18:00:00Z",
+                "timezone", "UTC",
                 "attendeeEmail", "attendee@example.com"
         ));
     }
