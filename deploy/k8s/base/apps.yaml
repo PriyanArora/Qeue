@@ -14,7 +14,7 @@ spec:
     spec:
       containers:
         - name: identity-service
-          image: qeue/identity-service:local
+          image: qeue/identity-service
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 4001
@@ -84,7 +84,7 @@ spec:
     spec:
       containers:
         - name: event-service
-          image: qeue/event-service:local
+          image: qeue/event-service
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 4000
@@ -154,7 +154,7 @@ spec:
     spec:
       containers:
         - name: registration-service
-          image: qeue/registration-service:local
+          image: qeue/registration-service
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 4002
@@ -230,7 +230,7 @@ spec:
     spec:
       containers:
         - name: notification-worker
-          image: qeue/notification-worker:local
+          image: qeue/notification-worker
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 4003
@@ -289,7 +289,7 @@ spec:
     spec:
       containers:
         - name: gateway-service
-          image: qeue/gateway-service:local
+          image: qeue/gateway-service
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8080
@@ -349,7 +349,7 @@ spec:
     spec:
       containers:
         - name: web-client
-          image: qeue/web-client:local
+          image: qeue/web-client
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8080

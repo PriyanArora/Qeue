@@ -35,7 +35,7 @@ services:
       - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres-data:/var/lib/postgresql
-      - ./deploy/k8s/base/01-create-databases.sh:/docker-entrypoint-initdb.d/01-create-databases.sh:ro
+      - ./deploy/k8s/overlays/local/01-create-databases.sh:/docker-entrypoint-initdb.d/01-create-databases.sh:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 10s
@@ -57,8 +57,8 @@ services:
       - "127.0.0.1:${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
     volumes:
       - rabbitmq-data:/var/lib/rabbitmq
-      - ./deploy/k8s/base/rabbitmq.conf:/etc/rabbitmq/conf.d/20-qeue.conf:ro
-      - ./deploy/k8s/base/enabled_plugins:/etc/rabbitmq/enabled_plugins:ro
+      - ./deploy/k8s/overlays/local/rabbitmq.conf:/etc/rabbitmq/conf.d/20-qeue.conf:ro
+      - ./deploy/k8s/overlays/local/enabled_plugins:/etc/rabbitmq/enabled_plugins:ro
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
       interval: 10s
