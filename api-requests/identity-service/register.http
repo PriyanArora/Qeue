@@ -10,5 +10,5 @@ Content-Type: application/json
 }
 
 > {%
-    client.test("sign-up succeeds", () => client.assert(response.status === 201, response.status));
+    client.test("sign-up is accepted, the account waits for its email", () => client.assert(response.status === 202, response.status));
 %}

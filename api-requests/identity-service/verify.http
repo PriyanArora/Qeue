@@ -1,0 +1,23 @@
+### Resend the verification link, the same answer for any email
+POST {{baseUrl}}/api/auth/verify/resend
+Content-Type: application/json
+
+{
+  "email": "someone-{{$random.uuid}}@example.com"
+}
+
+> {%
+    client.test("resend is accepted", () => client.assert(response.status === 202, response.status));
+%}
+
+### Verify with a token no link carries
+POST {{baseUrl}}/api/auth/verify
+Content-Type: application/json
+
+{
+  "token": "not-a-real-token"
+}
+
+> {%
+    client.test("an unknown token is refused", () => client.assert(response.status === 400, response.status));
+%}
