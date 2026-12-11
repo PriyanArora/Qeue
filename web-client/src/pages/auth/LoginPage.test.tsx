@@ -1,7 +1,8 @@
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { attendee, mockApi, organizer, renderApp } from '../../test/app';
+import { attendee, event, organizer, renderApp } from '@/test/app';
+import { mockApi } from '@/test/fetch';
 
 async function signIn(password: string, path = '/login', email = attendee.email) {
   const user = userEvent.setup();
@@ -13,9 +14,10 @@ async function signIn(password: string, path = '/login', email = attendee.email)
 
 describe('login', () => {
   it('takes an attendee to Browse events after a successful sign-in', async () => {
+    let sent: unknown;
     mockApi({
       'POST /api/auth/login': (body) => {
-        expect(body).toEqual({ email: attendee.email, password: 'correct-horse' });
+        sent = body;
         return { body: { ...attendee, tokenType: 'Bearer', accessToken: 'jwt', expiresAt: '2026-12-31T00:00:00Z' } };
       },
       'GET /api/events': () => ({ body: [] }),
@@ -26,6 +28,7 @@ describe('login', () => {
     expect(await screen.findByRole('heading', { name: 'Browse events' })).toBeInTheDocument();
     expect(document.title).toBe('Browse events | qeue');
     expect(localStorage.getItem('qeue.token')).toBe('jwt');
+    expect(sent).toEqual({ email: attendee.email, password: 'correct-horse' });
   });
 
   it('shows the server message and stays on the form for a bad password', async () => {
@@ -61,8 +64,8 @@ describe('login', () => {
       'GET /api/organizer/events': () => ({ body: [] }),
     });
 
-    // An anonymous visit to the attendee-only register page redirects here with from=/events/e1/register.
-    await signIn('correct-horse', '/events/e1/register', organizer.email);
+    // An anonymous visit to the attendee-only register page redirects here with from the event's register path.
+    await signIn('correct-horse', `/events/${event.id}/register`, organizer.email);
 
     await waitFor(() => expect(document.title).toBe('Organizer dashboard | qeue'));
     expect(screen.queryByText("You don't have access")).not.toBeInTheDocument();

@@ -1,7 +1,8 @@
 import { screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import type { Survey } from '../lib/types';
-import { attendee, event, mockApi, organizer, renderApp } from '../test/app';
+import { attendee, event, organizer, renderApp } from '@/test/app';
+import { mockApi } from '@/test/fetch';
 
 const path = `/events/${event.id}/survey`;
 const apiPath = `GET /api/events/${event.id}/surveys/active`;
@@ -31,7 +32,7 @@ describe('event survey page', () => {
   });
 
   it('disables submit for a signed-in organizer and says why', async () => {
-    mockApi({ 'GET /api/auth/me': () => ({ body: organizer }), [apiPath]: () => ({ body: survey }) });
+    mockApi({ [apiPath]: () => ({ body: survey }) });
     renderApp(path, organizer);
 
     expect(await screen.findByText('Sign in as an attendee to submit feedback.')).toBeInTheDocument();
@@ -39,7 +40,7 @@ describe('event survey page', () => {
   });
 
   it('keeps submit enabled for an attendee', async () => {
-    mockApi({ 'GET /api/auth/me': () => ({ body: attendee }), [apiPath]: () => ({ body: survey }) });
+    mockApi({ [apiPath]: () => ({ body: survey }) });
     renderApp(path, attendee);
 
     expect(await screen.findByRole('button', { name: 'Submit feedback' })).toBeEnabled();

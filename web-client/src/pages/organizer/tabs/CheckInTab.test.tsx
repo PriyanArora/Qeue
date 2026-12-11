@@ -2,16 +2,17 @@ import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import type { CheckInResponse } from '../../../lib/types';
-import { event, mockApi, organizer, renderApp } from '../../../test/app';
+import { event, organizer, renderApp } from '@/test/app';
+import { mockApi } from '@/test/fetch';
 
 describe('organizer check-in', () => {
   it('reports the first scan as checked in and a repeat scan as already checked in', async () => {
     let scans = 0;
+    const sent: unknown[] = [];
     mockApi({
-      'GET /api/auth/me': () => ({ body: organizer }),
       [`GET /api/organizer/events/${event.id}`]: () => ({ body: event }),
       [`POST /api/organizer/events/${event.id}/check-in`]: (body) => {
-        expect(body).toEqual({ ticketCode: 'K7QM2XWJ' });
+        sent.push(body);
         scans += 1;
         const reply: CheckInResponse = {
           registrationId: 'r1',
@@ -39,5 +40,6 @@ describe('organizer check-in', () => {
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Already checked in'));
     expect(screen.getByRole('status')).not.toHaveTextContent('Checked in successfully');
     expect(scans).toBe(2);
+    expect(sent).toEqual([{ ticketCode: 'K7QM2XWJ' }, { ticketCode: 'K7QM2XWJ' }]);
   });
 });

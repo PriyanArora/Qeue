@@ -1,39 +1,19 @@
 import { render } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
-import { vi } from 'vitest';
-import { App } from '../App';
-import { AuthProvider } from '../lib/auth';
-import { setToken } from '../lib/api';
-import type { EventDetail, User } from '../lib/types';
+import { App } from '@/App';
+import { setToken } from '@/lib/api';
+import { AuthProvider } from '@/lib/auth';
+import type { EventDetail, User } from '@/lib/types';
+import { mockApi } from '@/test/fetch';
 
-interface Reply {
-  status?: number;
-  body?: unknown;
-}
-
-/** Handlers keyed by "METHOD /path"; each gets the parsed JSON request body. */
-export type Routes = Record<string, (body: unknown) => Reply>;
-
-/** Replaces global fetch so api.ts runs for real against canned JSON replies. */
-export function mockApi(routes: Routes) {
-  const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-    const key = `${init?.method ?? 'GET'} ${String(input)}`;
-    const handler = routes[key];
-    const reply: Reply = handler
-      ? handler(typeof init?.body === 'string' ? JSON.parse(init.body) : undefined)
-      : { status: 500, body: { title: 'Unmocked', status: 500, detail: `Unmocked ${key}` } };
-    return new Response(reply.body === undefined ? null : JSON.stringify(reply.body), {
-      status: reply.status ?? 200,
-      headers: { 'Content-Type': 'application/json' },
-    });
-  });
-  vi.stubGlobal('fetch', fetchMock);
-  return fetchMock;
-}
-
-/** Mounts the real App at `path` with the same providers as main.tsx. */
+/** Mounts the real App at `path` with the same providers as main.tsx, signed in as `signedInAs` when given. */
 export function renderApp(path: string, signedInAs?: User) {
   setToken(signedInAs ? 'test-token' : null);
+
+  if (signedInAs) {
+    mockApi({ 'GET /api/auth/me': () => ({ body: signedInAs }) });
+  }
+
   return render(
     <MemoryRouter initialEntries={[path]}>
       <AuthProvider>

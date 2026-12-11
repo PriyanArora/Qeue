@@ -2,13 +2,13 @@ import { fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { toast } from 'sonner';
-import { event, mockApi, organizer, renderApp, type Routes } from '../../../test/app';
+import { event, organizer, renderApp } from '@/test/app';
+import { mockApi, type Routes } from '@/test/fetch';
 
 const detailsPath = `/organizer/events/${event.id}/details`;
 
 function mockEdit(save: Routes[string]) {
   mockApi({
-    'GET /api/auth/me': () => ({ body: organizer }),
     [`GET /api/organizer/events/${event.id}`]: () => ({ body: event }),
     [`PUT /api/organizer/events/${event.id}`]: save,
   });
@@ -50,7 +50,6 @@ describe('organizer event details', () => {
     const warn = vi.spyOn(toast, 'error').mockImplementation(() => '');
     let loads = 0;
     mockApi({
-      'GET /api/auth/me': () => ({ body: organizer }),
       [`GET /api/organizer/events/${event.id}`]: () => {
         loads += 1;
         return loads === 1 ? { body: event } : { status: 503, body: { status: 503, detail: 'Event service is down.' } };

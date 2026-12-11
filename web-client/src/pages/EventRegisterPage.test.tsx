@@ -1,8 +1,9 @@
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import type { RegistrationQuestion, RegistrationType } from '../lib/types';
-import { attendee, event, mockApi, renderApp } from '../test/app';
+import { attendee, event, renderApp } from '@/test/app';
+import { mockApi } from '@/test/fetch';
 
 const generalType: RegistrationType = {
   id: 't1',
@@ -26,15 +27,12 @@ const dietQuestion: RegistrationQuestion = {
 
 describe('event registration', () => {
   it('blocks submit until the required question is answered, then confirms', async () => {
-    const register = vi.fn((body: unknown) => {
-      expect(body).toMatchObject({
-        registrationTypeId: generalType.id,
-        answers: [{ questionId: dietQuestion.id, answerText: 'Vegan' }],
-      });
+    const sent: unknown[] = [];
+    const register = (body: unknown) => {
+      sent.push(body);
       return { status: 201, body: { registrationId: 'r1', status: 'CONFIRMED' } };
-    });
+    };
     mockApi({
-      'GET /api/auth/me': () => ({ body: attendee }),
       [`GET /api/events/${event.id}`]: () => ({ body: event }),
       [`GET /api/events/${event.id}/registration-types`]: () => ({ body: [generalType] }),
       [`GET /api/events/${event.id}/registration-questions`]: () => ({ body: [dietQuestion] }),
@@ -47,20 +45,23 @@ describe('event registration', () => {
     await user.click(screen.getByRole('button', { name: 'Confirm registration' }));
 
     expect(await screen.findByText('This question is required.')).toBeInTheDocument();
-    expect(register).not.toHaveBeenCalled();
+    expect(sent).toHaveLength(0);
 
     await user.type(screen.getByLabelText(/Dietary needs/), 'Vegan');
     await user.click(screen.getByRole('button', { name: 'Confirm registration' }));
 
     expect(await screen.findByText("You're registered!")).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'View my tickets' })).toHaveAttribute('href', '/my/registrations');
-    expect(register).toHaveBeenCalledTimes(1);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({
+      registrationTypeId: generalType.id,
+      answers: [{ questionId: dietQuestion.id, answerText: 'Vegan' }],
+    });
   });
 
   it('retries a failed submit with the same idempotency key', async () => {
     const keys: unknown[] = [];
     mockApi({
-      'GET /api/auth/me': () => ({ body: attendee }),
       [`GET /api/events/${event.id}`]: () => ({ body: event }),
       [`GET /api/events/${event.id}/registration-types`]: () => ({ body: [generalType] }),
       [`GET /api/events/${event.id}/registration-questions`]: () => ({ body: [] }),
@@ -91,7 +92,6 @@ describe('event registration', () => {
   it('shows registration closed once the event has started', async () => {
     const started = { ...event, startsAt: '2020-01-01T13:00:00Z', endsAt: '2099-01-01T21:00:00Z' };
     mockApi({
-      'GET /api/auth/me': () => ({ body: attendee }),
       [`GET /api/events/${event.id}`]: () => ({ body: started }),
       [`GET /api/events/${event.id}/registration-types`]: () => ({ body: [generalType] }),
       [`GET /api/events/${event.id}/registration-questions`]: () => ({ body: [] }),
@@ -106,7 +106,6 @@ describe('event registration', () => {
   it('shows an error with Retry instead of the form when the types fail to load, then recovers', async () => {
     let typeCalls = 0;
     mockApi({
-      'GET /api/auth/me': () => ({ body: attendee }),
       [`GET /api/events/${event.id}`]: () => ({ body: event }),
       [`GET /api/events/${event.id}/registration-types`]: () => {
         typeCalls += 1;
