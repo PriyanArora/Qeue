@@ -25,7 +25,6 @@ import {
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Spinner } from '@/components/ui/spinner';
 
-/** A unique idempotency key for registration submissions. */
 function idempotencyKey(): string {
   return `reg-${crypto.randomUUID()}`;
 }
@@ -65,7 +64,7 @@ export function EventRegisterPage() {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState(false);
-  // One key per form mount, so a retried submit replays the same registration (CAP-8).
+  // One key per form mount, so a retried submit replays the same registration.
   const [registrationKey] = useState(idempotencyKey);
 
   if (initialLoading) {
@@ -125,9 +124,9 @@ export function EventRegisterPage() {
             <EmptyMedia variant="icon">
               <CheckCircle2 />
             </EmptyMedia>
-            <EmptyTitle className="text-xl">You're registered!</EmptyTitle>
+            <EmptyTitle>You're registered!</EmptyTitle>
             <EmptyDescription>
-              You're confirmed for {event.title}. Your ticket is available in your tickets.
+              You're confirmed for {event.title}. Your ticket is in My registrations.
             </EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
@@ -182,7 +181,6 @@ export function EventRegisterPage() {
         answers: answerList,
       });
       setDone(true);
-      toast.success("You're registered! Your ticket is ready.");
     } catch (err) {
       toast.error(errorMessage(err, 'Could not complete registration.'));
 
@@ -262,7 +260,7 @@ export function EventRegisterPage() {
             Cancel
           </Link>
           <Button type="submit" size="lg" disabled={submitting}>
-            {submitting ? <Spinner aria-hidden /> : <Ticket />}
+            {submitting ? <Spinner data-icon="inline-start" aria-hidden /> : <Ticket data-icon="inline-start" />}
             Confirm registration
           </Button>
         </div>

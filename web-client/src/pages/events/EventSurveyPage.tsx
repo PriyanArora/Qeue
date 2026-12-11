@@ -19,7 +19,21 @@ export function EventSurveyPage() {
   const navigate = useNavigate();
   const { isAuthenticated, isAttendee } = useAuth();
 
-  const { data: survey, initialLoading, error, errorStatus, reload } = useApi((s) => eventsApi.activeSurvey(eventId, s), [eventId]);
+  const surveyLoad = useApi((s) => eventsApi.activeSurvey(eventId, s), [eventId]);
+  const eventLoad = useApi((s) => eventsApi.get(eventId, s), [eventId]);
+  const { data: survey, errorStatus } = surveyLoad;
+  const { data: event } = eventLoad;
+  const loads = [surveyLoad, eventLoad];
+  const initialLoading = loads.some((l) => l.initialLoading);
+  // A 404 survey means none is open, so only the event load and other survey errors are failures.
+  const failed = loads.find((l) => l.error && !(l === surveyLoad && errorStatus === 404));
+  const reload = () => {
+    for (const l of loads) {
+      if (l.error) {
+        l.reload();
+      }
+    }
+  };
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
@@ -31,14 +45,13 @@ export function EventSurveyPage() {
 
   const eventPath = `/events/${eventId}`;
 
-  // The API answers 404 when no survey is open; anything else is a real failure.
-  if (error && errorStatus !== 404) {
+  if (failed) {
     return (
       <Container size="md">
         <Alert variant="destructive">
           <AlertCircle />
           <AlertTitle>Could not load the survey</AlertTitle>
-          <AlertDescription>{error}</AlertDescription>
+          <AlertDescription>{failed.error}</AlertDescription>
           <AlertAction>
             <Button variant="outline" size="xs" onClick={reload}>
               Retry
@@ -49,7 +62,7 @@ export function EventSurveyPage() {
     );
   }
 
-  if (!survey) {
+  if (!survey || !event) {
     return (
       <Container size="md">
         <Empty className="border">
@@ -80,7 +93,7 @@ export function EventSurveyPage() {
             <EmptyMedia variant="icon">
               <CheckCircle2 />
             </EmptyMedia>
-            <EmptyTitle className="text-xl">Thank you!</EmptyTitle>
+            <EmptyTitle>Thank you!</EmptyTitle>
             <EmptyDescription>Your feedback has been recorded.</EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
@@ -133,7 +146,6 @@ export function EventSurveyPage() {
       });
       await registrationsApi.submitSurvey(eventId, survey.id, { answers: answerList });
       setDone(true);
-      toast.success('Thanks for your feedback!');
     } catch (err) {
       toast.error(errorMessage(err, 'Could not submit your response.'));
     } finally {
@@ -147,7 +159,7 @@ export function EventSurveyPage() {
       <PageHeader
         breadcrumbs={[
           { label: 'Events', to: '/events' },
-          { label: 'Event', to: eventPath },
+          { label: event.title, to: eventPath },
           { label: 'Survey' },
         ]}
         title={survey.title}
@@ -175,7 +187,7 @@ export function EventSurveyPage() {
             <p className="mr-4 self-center text-sm text-muted-foreground">Sign in as an attendee to submit feedback.</p>
           ) : null}
           <Button type="submit" size="lg" disabled={submitting || (isAuthenticated && !isAttendee)}>
-            {submitting ? <Spinner aria-hidden /> : null}
+            {submitting ? <Spinner data-icon="inline-start" aria-hidden /> : null}
             {isAuthenticated ? 'Submit feedback' : 'Sign in to submit'}
           </Button>
         </div>

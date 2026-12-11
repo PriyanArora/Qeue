@@ -10,7 +10,13 @@ export function AgendaList({ sessions, timezone }: { sessions: Session[]; timezo
 
   for (const s of sorted) {
     const day = formatDate(s.startsAt, timezone);
-    days.set(day, [...(days.get(day) ?? []), s]);
+    const daySessions = days.get(day);
+
+    if (daySessions) {
+      daySessions.push(s);
+    } else {
+      days.set(day, [s]);
+    }
   }
 
   return (

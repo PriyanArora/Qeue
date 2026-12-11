@@ -3,7 +3,7 @@ import { AlertCircle, CalendarX2, Search } from 'lucide-react';
 import { eventsApi } from '@/lib/api';
 import { useApi } from '@/hooks/useApi';
 import type { EventFormat } from '@/lib/types';
-import { EVENT_FORMATS, eventFormatLabel, isKeyOf } from '@/lib/labels';
+import { EVENT_FORMATS, eventFormatLabel, isKeyOf, countLabel } from '@/lib/labels';
 import { Container, PageHeader } from '@/components/layout/Page';
 import { EventCard, EventCardSkeleton } from '@/components/events/EventCard';
 import { Alert, AlertAction, AlertTitle } from '@/components/ui/alert';
@@ -11,7 +11,6 @@ import { Button } from '@/components/ui/button';
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
-
 
 export function BrowseEventsPage() {
   const { data, initialLoading, error, reload } = useApi((signal) => eventsApi.listPublished(signal), []);
@@ -120,7 +119,7 @@ export function BrowseEventsPage() {
       ) : (
         <>
           <p className="mb-4 text-sm text-muted-foreground">
-            {filtered.length} {filtered.length === 1 ? 'event' : 'events'}
+            {countLabel(filtered.length, 'event')}
           </p>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {filtered.map((e) => (

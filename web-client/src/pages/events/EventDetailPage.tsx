@@ -68,7 +68,7 @@ export function EventDetailPage() {
     <Container>
       <title>{`${event.title} | qeue`}</title>
       <AspectRatio ratio={21 / 8} className="overflow-hidden rounded-xl">
-        <EventBanner event={event} rounded="rounded-none" />
+        <EventBanner event={event} />
       </AspectRatio>
       <div className="mt-6 flex flex-wrap items-center gap-2">
         <Badge variant="secondary">{event.category}</Badge>
@@ -177,7 +177,7 @@ export function EventDetailPage() {
                 <>
                   <Button size="lg" onClick={onRegister}>
                     Sign in to register
-                    <ArrowRight />
+                    <ArrowRight data-icon="inline-end" />
                   </Button>
                   <p className="text-center text-xs text-muted-foreground">
                     New here?{' '}
@@ -188,7 +188,7 @@ export function EventDetailPage() {
                 </>
               ) : isAttendee ? (
                 <Button size="lg" onClick={onRegister}>
-                  <Ticket />
+                  <Ticket data-icon="inline-start" />
                   Register for this event
                 </Button>
               ) : (

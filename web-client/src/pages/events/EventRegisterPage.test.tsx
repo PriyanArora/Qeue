@@ -126,4 +126,21 @@ describe('event registration', () => {
     expect(await screen.findByRole('radio')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Confirm registration' })).toBeInTheDocument();
   });
+
+  it('shows one success message after registering', async () => {
+    mockApi({
+      [`GET /api/events/${event.id}`]: () => ({ body: event }),
+      [`GET /api/events/${event.id}/registration-types`]: () => ({ body: [generalType] }),
+      [`GET /api/events/${event.id}/registration-questions`]: () => ({ body: [] }),
+      [`POST /api/events/${event.id}/registrations`]: () => ({ status: 201, body: { registrationId: 'r1', status: 'CONFIRMED' } }),
+    });
+    const user = userEvent.setup();
+    renderApp(`/events/${event.id}/register`, attendee);
+
+    await user.click(await screen.findByRole('radio'));
+    await user.click(screen.getByRole('button', { name: 'Confirm registration' }));
+
+    expect(await screen.findByText("You're registered!")).toBeInTheDocument();
+    expect(screen.queryByRole('listitem', { name: /registered/i })).not.toBeInTheDocument();
+  });
 });
