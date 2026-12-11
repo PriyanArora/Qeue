@@ -1,5 +1,6 @@
 package io.github.priyanarora.qeue.notificationworker;
 
+import io.github.priyanarora.qeue.notificationworker.notification.AccountNotificationConsumer;
 import io.github.priyanarora.qeue.notificationworker.notification.NotificationLog;
 import io.github.priyanarora.qeue.notificationworker.notification.NotificationLogRepository;
 import io.github.priyanarora.qeue.notificationworker.notification.NotificationService;
@@ -64,6 +65,7 @@ import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 class NotificationWorkerIntegrationTests {
     // Set in the test config
     private static final String CONFIGURED_FROM = "noreply@qeue.test";
+    private static final String CONFIGURED_WEB_URL = "https://web.qeue.test";
     // A fixed past clock, so the startup retention run deletes nothing the other tests wrote
     private static final Instant NOW = Instant.parse("2026-06-01T00:00:00Z");
     private static final Duration RETENTION = Duration.ofDays(90);
@@ -77,6 +79,9 @@ class NotificationWorkerIntegrationTests {
 
     @Autowired
     private RegistrationNotificationConsumer consumer;
+
+    @Autowired
+    private AccountNotificationConsumer accountConsumer;
 
     @Autowired
     private NotificationLogRepository notificationLogRepository;
@@ -98,13 +103,93 @@ class NotificationWorkerIntegrationTests {
     }
 
     @ParameterizedTest
-    @CsvSource({"PROMOTION, SENT", "REGISTRATION_CONFIRMED, QUEUED", "REGISTRATION_CONFIRMED, SKIPPED"})
-    void databaseRejectsInvalidNotificationRow_NTF3(String type, String status) {
+    @CsvSource({
+            "PROMOTION, SENT, true",
+            "REGISTRATION_CONFIRMED, QUEUED, true",
+            "REGISTRATION_CONFIRMED, SKIPPED, true",
+            "REGISTRATION_CONFIRMED, SENT, false",
+            "ACCOUNT_VERIFICATION, SENT, true"
+    })
+    void databaseRejectsInvalidNotificationRow_NTF3(String type, String status, boolean withEventId) {
+        UUID eventId = withEventId ? UUID.randomUUID() : null;
+
         assertThatThrownBy(() -> jdbcTemplate.update("insert into notification_log "
-                        + "(id, registration_id, event_id, recipient_email, notification_type, status, created_at) "
+                        + "(id, source_id, event_id, recipient_email, notification_type, status, created_at) "
                         + "values (?, ?, ?, 'row@example.com', ?, ?, now())",
-                UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), type, status))
+                UUID.randomUUID(), UUID.randomUUID(), eventId, type, status))
                 .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void accountVerificationEmailCarriesTheLink_NTF15() throws Exception {
+        String email = uniqueAttendee();
+        String token = uniqueToken();
+
+        accountConsumer.consumeAccountMessage(accountMessage(UUID.randomUUID(), email, token));
+
+        JsonNode sent = emailsTo(email);
+        assertThat(sent).hasSize(1);
+        assertThat(sent.get(0).path("Subject").asString()).isEqualTo("Confirm your Qeue email").doesNotContain(token);
+        assertThat(emailBodyTo(email)).contains(CONFIGURED_WEB_URL + "/verify#token=" + token)
+                .contains("works once and expires in 24 hours");
+    }
+
+    @Test
+    void accountEmailLogStoresNoToken_NTF15() throws Exception {
+        UUID tokenId = UUID.randomUUID();
+        String token = uniqueToken();
+
+        accountConsumer.consumeAccountMessage(accountMessage(tokenId, uniqueAttendee(), token));
+
+        NotificationLog notification = notificationLogRepository
+                .findBySourceIdAndNotificationType(tokenId, NotificationType.ACCOUNT_VERIFICATION)
+                .orElseThrow();
+        assertThat(notification.getStatus()).isEqualTo(NotificationStatus.SENT);
+        assertThat(notification.getEventId()).isNull();
+        assertThat(jdbcTemplate.queryForList("SELECT * FROM notification_log WHERE source_id = ?", tokenId))
+                .singleElement()
+                .satisfies(row -> assertThat(row.values()).noneMatch(value -> String.valueOf(value).contains(token)));
+    }
+
+    @Test
+    void duplicateAccountMessageSendsOneEmail_NTF5() throws Exception {
+        UUID tokenId = UUID.randomUUID();
+        String email = uniqueAttendee();
+        String message = accountMessage(tokenId, email, uniqueToken());
+
+        accountConsumer.consumeAccountMessage(message);
+        accountConsumer.consumeAccountMessage(message);
+
+        assertThat(emailsTo(email)).hasSize(1);
+        assertThat(notificationLogRepository.findAll())
+                .filteredOn(notification -> notification.getSourceId().equals(tokenId))
+                .hasSize(1);
+    }
+
+    @Test
+    void accountEmailLogsNeverContainTheToken_NTF13(CapturedOutput output) throws Exception {
+        String email = uniqueAttendee();
+        String token = uniqueToken();
+
+        accountConsumer.consumeAccountMessage(accountMessage(UUID.randomUUID(), email, token));
+
+        assertThat(output.getAll()).contains("type=ACCOUNT_VERIFICATION").contains("status=SENT")
+                .doesNotContain(token)
+                .doesNotContain(email);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"token", "tokenId", "email", "eventType"})
+    void accountMessageMissingAFieldIsRejected_NTF4(String field) throws Exception {
+        UUID tokenId = UUID.randomUUID();
+        Map<String, Object> payload = accountPayload(tokenId, uniqueAttendee(), uniqueToken());
+        payload.remove(field);
+
+        assertThatThrownBy(() -> accountConsumer.consumeAccountMessage(objectMapper.writeValueAsString(payload)))
+                .isInstanceOf(ConstraintViolationException.class)
+                .hasMessageContaining(field + ": must not be");
+        assertThat(notificationLogRepository.findAll())
+                .noneMatch(notification -> notification.getSourceId().equals(tokenId));
     }
 
     @Test
@@ -143,7 +228,7 @@ class NotificationWorkerIntegrationTests {
         consumer.consumeRegistrationMessage(objectMapper.writeValueAsString(payload));
 
         NotificationLog notification = notificationLogRepository
-                .findByRegistrationIdAndNotificationType(registrationId, NotificationType.REGISTRATION_CONFIRMED)
+                .findBySourceIdAndNotificationType(registrationId, NotificationType.REGISTRATION_CONFIRMED)
                 .orElseThrow();
         assertThat(notification.getStatus()).isEqualTo(NotificationStatus.SENT);
         assertThat(notification.getRecipientEmail()).isEqualTo(attendee);
@@ -175,7 +260,7 @@ class NotificationWorkerIntegrationTests {
 
         consumer.consumeRegistrationMessage(registrationMessage("RegistrationConfirmed", registrationId));
 
-        assertThat(jdbcTemplate.queryForList("SELECT * FROM notification_log WHERE registration_id = ?",
+        assertThat(jdbcTemplate.queryForList("SELECT * FROM notification_log WHERE source_id = ?",
                 registrationId))
                 .singleElement()
                 .satisfies(row -> assertThat(row.values())
@@ -200,7 +285,7 @@ class NotificationWorkerIntegrationTests {
         consumer.consumeRegistrationMessage(cancelledMessage(registrationId, "ATTENDEE"));
 
         NotificationLog notification = notificationLogRepository
-                .findByRegistrationIdAndNotificationType(registrationId, NotificationType.REGISTRATION_CANCELLED)
+                .findBySourceIdAndNotificationType(registrationId, NotificationType.REGISTRATION_CANCELLED)
                 .orElseThrow();
         assertThat(notification.getStatus()).isEqualTo(NotificationStatus.SENT);
         assertThat(notification.getRenderedSubject()).isEqualTo("Registration cancelled: Springfield Java Meetup");
@@ -213,11 +298,11 @@ class NotificationWorkerIntegrationTests {
         consumer.consumeRegistrationMessage(cancelledMessage(registrationId, "EVENT_CANCELLED"));
 
         NotificationLog notification = notificationLogRepository
-                .findByRegistrationIdAndNotificationType(registrationId, NotificationType.EVENT_CANCELLED)
+                .findBySourceIdAndNotificationType(registrationId, NotificationType.EVENT_CANCELLED)
                 .orElseThrow();
         assertThat(notification.getStatus()).isEqualTo(NotificationStatus.SENT);
         assertThat(notification.getRenderedSubject()).isEqualTo("Event cancelled: Springfield Java Meetup");
-        assertThat(notificationLogRepository.findByRegistrationIdAndNotificationType(
+        assertThat(notificationLogRepository.findBySourceIdAndNotificationType(
                 registrationId, NotificationType.REGISTRATION_CANCELLED)).isEmpty();
     }
 
@@ -229,7 +314,7 @@ class NotificationWorkerIntegrationTests {
         consumer.consumeRegistrationMessage(cancelledMessage(registrationId, "EVENT_CANCELLED"));
 
         assertThat(notificationLogRepository.findAll())
-                .filteredOn(notification -> notification.getRegistrationId().equals(registrationId))
+                .filteredOn(notification -> notification.getSourceId().equals(registrationId))
                 .extracting(NotificationLog::getNotificationType)
                 .containsExactlyInAnyOrder(NotificationType.REGISTRATION_CANCELLED, NotificationType.EVENT_CANCELLED);
     }
@@ -243,7 +328,7 @@ class NotificationWorkerIntegrationTests {
                 .isInstanceOf(JacksonException.class)
                 .hasMessageContaining("ORGANIZER");
         assertThat(notificationLogRepository.findAll())
-                .noneMatch(notification -> notification.getRegistrationId().equals(registrationId));
+                .noneMatch(notification -> notification.getSourceId().equals(registrationId));
     }
 
     @Test
@@ -254,7 +339,7 @@ class NotificationWorkerIntegrationTests {
                 registrationMessage("RegistrationCancelled", registrationId)))
                 .isInstanceOf(IllegalArgumentException.class);
         assertThat(notificationLogRepository.findAll())
-                .noneMatch(notification -> notification.getRegistrationId().equals(registrationId));
+                .noneMatch(notification -> notification.getSourceId().equals(registrationId));
     }
 
     @Test
@@ -264,7 +349,7 @@ class NotificationWorkerIntegrationTests {
         consumer.consumeRegistrationMessage(registrationMessage("CheckInCompleted", registrationId));
 
         NotificationLog notification = notificationLogRepository
-                .findByRegistrationIdAndNotificationType(registrationId, NotificationType.CHECK_IN_CONFIRMATION)
+                .findBySourceIdAndNotificationType(registrationId, NotificationType.CHECK_IN_CONFIRMATION)
                 .orElseThrow();
         assertThat(notification.getStatus()).isEqualTo(NotificationStatus.SENT);
         assertThat(notification.getRenderedSubject()).isEqualTo("Checked in: Springfield Java Meetup");
@@ -279,7 +364,7 @@ class NotificationWorkerIntegrationTests {
         consumer.consumeRegistrationMessage(payload);
 
         assertThat(notificationLogRepository.findAll())
-                .filteredOn(notification -> notification.getRegistrationId().equals(registrationId))
+                .filteredOn(notification -> notification.getSourceId().equals(registrationId))
                 .singleElement()
                 .extracting(NotificationLog::getNotificationType)
                 .isEqualTo(NotificationType.REGISTRATION_CONFIRMED);
@@ -299,7 +384,7 @@ class NotificationWorkerIntegrationTests {
                 .isInstanceOf(rejection)
                 .hasMessageContaining(reason);
         assertThat(notificationLogRepository.findAll())
-                .noneMatch(notification -> notification.getRegistrationId().equals(registrationId));
+                .noneMatch(notification -> notification.getSourceId().equals(registrationId));
     }
 
     static Stream<Arguments> invalidMessages() {
@@ -358,6 +443,22 @@ class NotificationWorkerIntegrationTests {
         }
     }
 
+    private static String uniqueToken() {
+        return "token-" + UUID.randomUUID();
+    }
+
+    private String accountMessage(UUID tokenId, String email, String token) {
+        return objectMapper.writeValueAsString(accountPayload(tokenId, email, token));
+    }
+
+    private static Map<String, Object> accountPayload(UUID tokenId, String email, String token) {
+        return new HashMap<>(Map.of(
+                "eventType", "AccountVerificationRequested",
+                "tokenId", tokenId,
+                "email", email,
+                "token", token));
+    }
+
     private static String uniqueAttendee() {
         return "attendee-" + UUID.randomUUID() + "@example.com";
     }
@@ -365,7 +466,7 @@ class NotificationWorkerIntegrationTests {
     private UUID insertLogRow(Instant createdAt) {
         UUID id = UUID.randomUUID();
         jdbcTemplate.update("INSERT INTO notification_log "
-                        + "(id, registration_id, event_id, recipient_email, notification_type, status, created_at) "
+                        + "(id, source_id, event_id, recipient_email, notification_type, status, created_at) "
                         + "VALUES (?, ?, ?, 'old@example.com', 'REGISTRATION_CONFIRMED', 'SENT', ?)",
                 id, UUID.randomUUID(), UUID.randomUUID(), Timestamp.from(createdAt));
         return id;

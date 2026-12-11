@@ -19,7 +19,7 @@ import { Spinner } from '@/components/ui/spinner';
 import { useAuth } from '@/lib/auth';
 import { ApiError } from '@/lib/api';
 import type { Role } from '@/lib/types';
-import { PATHS, ROLE_HOME } from '@/paths';
+import { PATHS } from '@/paths';
 
 export function SignupPage() {
   const { register } = useAuth();
@@ -40,8 +40,8 @@ export function SignupPage() {
     setLoading(true);
 
     try {
-      const user = await register({ email, password, displayName, role });
-      void navigate(ROLE_HOME[user.role], { replace: true });
+      await register({ email, password, displayName, role });
+      void navigate(PATHS.checkEmail, { replace: true, state: { email } });
     } catch (err) {
       if (err instanceof ApiError) {
         setError(err.message);

@@ -4,6 +4,9 @@ metadata:
   name: identity-service
 spec:
   replicas: 1
+  # One pod at a time so a rollout never runs two publishers or consumers
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app.kubernetes.io/name: identity-service
@@ -40,6 +43,11 @@ spec:
                 secretKeyRef:
                   name: qeue-secret
                   key: IDENTITY_JWT_PRIVATE_KEY
+            - name: RABBITMQ_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: qeue-secret
+                  key: RABBITMQ_IDENTITY_PASSWORD
           startupProbe:
             httpGet:
               path: /actuator/health/liveness

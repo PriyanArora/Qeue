@@ -40,6 +40,7 @@ spec:
               - key: app.kubernetes.io/name
                 operator: In
                 values:
+                  - identity-service
                   - event-service
                   - registration-service
                   - notification-worker

@@ -49,6 +49,7 @@ services:
     mem_limit: 512m
     environment:
       RABBITMQ_ADMIN_PASSWORD: ${RABBITMQ_ADMIN_PASSWORD:?}
+      RABBITMQ_IDENTITY_PASSWORD: ${RABBITMQ_IDENTITY_PASSWORD:?}
       RABBITMQ_EVENT_PASSWORD: ${RABBITMQ_EVENT_PASSWORD:?}
       RABBITMQ_REGISTRATION_PASSWORD: ${RABBITMQ_REGISTRATION_PASSWORD:?}
       RABBITMQ_NOTIFICATION_PASSWORD: ${RABBITMQ_NOTIFICATION_PASSWORD:?}
@@ -88,18 +89,23 @@ services:
     restart: unless-stopped
     mem_limit: 512m
     environment:
+      <<: *rabbit-env
       SPRING_PROFILES_ACTIVE: local
       IDENTITY_DB_URL: jdbc:postgresql://postgres:5432/qeue_identity
       IDENTITY_DB_USERNAME: qeue_identity_user
       IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD:?}
       IDENTITY_JWT_PRIVATE_KEY: ${IDENTITY_JWT_PRIVATE_KEY:?}
       IDENTITY_JWT_EXPIRATION_MINUTES:
+      RABBITMQ_USERNAME: qeue_identity
+      RABBITMQ_PASSWORD: ${RABBITMQ_IDENTITY_PASSWORD:?}
     healthcheck:
       <<: *spring-healthcheck
       # The Java runtime image has no curl, so bash asks for readiness over a plain socket
       test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/localhost/4001 && printf 'GET /actuator/health/readiness HTTP/1.0\\r\\n\\r\\n' >&3 && head -n1 <&3 | grep -q ' 200 '"]
     depends_on:
       postgres:
+        condition: service_healthy
+      rabbitmq:
         condition: service_healthy
 
   event-service:
@@ -167,6 +173,8 @@ services:
       RABBITMQ_PASSWORD: ${RABBITMQ_NOTIFICATION_PASSWORD:?}
       SMTP_FROM: noreply@qeue.local
       SMTP_HOST: mailpit
+      # The verification link opens the web client on this machine
+      WEB_URL: http://localhost:${WEB_CLIENT_PORT:-3000}
     healthcheck:
       <<: *spring-healthcheck
       test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/localhost/4003 && printf 'GET /actuator/health/readiness HTTP/1.0\\r\\n\\r\\n' >&3 && head -n1 <&3 | grep -q ' 200 '"]

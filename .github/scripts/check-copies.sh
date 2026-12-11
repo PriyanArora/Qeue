@@ -45,21 +45,27 @@ check main web/CurrentUser.java identity event registration
 check main web/CurrentUserResolver.java identity event registration
 check main web/RequestIdFilter.java identity event registration
 check main web/ProblemInstanceInterceptor.java identity event registration gateway
-check main outbox/{Svc}OutboxPublisher.java event registration
-check main outbox/{Svc}OutboxMessage.java event registration
-check main outbox/{Svc}OutboxRepository.java event registration
-check main outbox/OutboxStatus.java event registration
+check main outbox/{Svc}OutboxPublisher.java event registration identity
+check main outbox/{Svc}OutboxMessage.java event registration identity
+check main outbox/{Svc}OutboxRepository.java event registration identity
+check main outbox/OutboxStatus.java event registration identity
 check test LockRaces.java event registration identity
-check test RabbitTestcontainersConfiguration.java event registration
-check test BrokerReadinessIntegrationTests.java event registration
-check test outbox/{Svc}OutboxBrokerIntegrationTests.java event registration
-check test outbox/AsyncApiContract.java event registration
+check test RabbitTestcontainersConfiguration.java event registration identity
+check test BrokerReadinessIntegrationTests.java event registration identity
+check test outbox/{Svc}OutboxBrokerIntegrationTests.java event registration identity
+check test outbox/AsyncApiContract.java event registration identity
 
 registration_outbox=services/registration-service/src/main/java/io/github/priyanarora/qeue/registrationservice/outbox
 notification=services/notification-worker/src/main/java/io/github/priyanarora/qeue/notificationworker/notification
 
 for message_file in RegistrationNotificationMessage.java RegistrationMessage.java CancellationReason.java; do
   check_pair "$registration_outbox/$message_file" "$notification/$message_file"
+done
+
+identity_outbox=services/identity-service/src/main/java/io/github/priyanarora/qeue/identityservice/outbox
+
+for message_file in AccountNotificationMessage.java AccountMessage.java; do
+  check_pair "$identity_outbox/$message_file" "$notification/$message_file"
 done
 
 check_pair services/registration-service/src/main/java/io/github/priyanarora/qeue/registrationservice/config/ConsumerRetry.java \

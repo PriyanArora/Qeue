@@ -38,6 +38,7 @@ configMapGenerator:
     behavior: merge
     literals:
       - IDENTITY_DB_URL=jdbc:postgresql://postgres:5432/qeue_identity
+      - RABBITMQ_HOST=rabbitmq
       - SPRING_PROFILES_ACTIVE=local
   - name: event-config
     behavior: merge
@@ -58,6 +59,7 @@ configMapGenerator:
       - RABBITMQ_HOST=rabbitmq
       - SMTP_FROM=noreply@qeue.local
       - SMTP_HOST=mailpit
+      - WEB_URL=http://localhost:3000
 secretGenerator:
   - name: qeue-secret
     envs:

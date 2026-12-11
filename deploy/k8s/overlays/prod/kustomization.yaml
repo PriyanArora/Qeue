@@ -40,6 +40,8 @@ configMapGenerator:
     behavior: merge
     literals:
       - IDENTITY_DB_URL=jdbc:postgresql://db.example.com:5432/qeue_identity?sslmode=verify-full&sslrootcert=/etc/qeue/postgres-ca/root.crt
+      - RABBITMQ_HOST=broker.example.com
+      - SPRING_RABBITMQ_SSL_ENABLED=true
   - name: event-config
     behavior: merge
     literals:
@@ -60,6 +62,7 @@ configMapGenerator:
       - SPRING_RABBITMQ_SSL_ENABLED=true
       - SMTP_HOST=smtp.example.com
       - SMTP_FROM=noreply@example.com
+      - WEB_URL=https://qeue.example.com
       - SPRING_MAIL_PORT=587
       - SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH=true
       - SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE=true

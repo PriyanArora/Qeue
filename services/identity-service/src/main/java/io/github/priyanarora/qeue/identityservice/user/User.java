@@ -42,6 +42,9 @@ public class User {
     @UpdateTimestamp
     private Instant updatedAt;
 
+    // Null until the owner proves the email
+    private Instant emailVerifiedAt;
+
     protected User() {
     }
 
@@ -70,5 +73,9 @@ public class User {
 
     public UserRole getRole() {
         return role;
+    }
+
+    public boolean isEmailVerified() {
+        return emailVerifiedAt != null;
     }
 }

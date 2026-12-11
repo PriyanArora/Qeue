@@ -40,6 +40,11 @@ spec:
                 secretKeyRef:
                   name: qeue-secret
                   key: RABBITMQ_ADMIN_PASSWORD
+            - name: RABBITMQ_IDENTITY_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: qeue-secret
+                  key: RABBITMQ_IDENTITY_PASSWORD
             - name: RABBITMQ_EVENT_PASSWORD
               valueFrom:
                 secretKeyRef:

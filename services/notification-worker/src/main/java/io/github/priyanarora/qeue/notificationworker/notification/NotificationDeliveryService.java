@@ -25,6 +25,8 @@ class NotificationDeliveryService {
     private static final DateTimeFormatter START = DateTimeFormatter.ofPattern("EEE d MMM yyyy, HH:mm zzz",
             Locale.ENGLISH);
     private static final int PERMANENT_REPLY = 500;
+    private static final String VERIFICATION_SUBJECT = "Confirm your Qeue email";
+    private static final String VERIFY_PATH = "/verify#token=";
 
     private final NotificationProperties properties;
     private final JavaMailSender mailSender;
@@ -35,12 +37,27 @@ class NotificationDeliveryService {
     }
 
     public NotificationDeliveryResult deliver(NotificationType type, RegistrationNotificationMessage message) {
-        String subject = subjectFor(type, message);
-        String body = bodyFor(type, message);
+        return send(type, message.attendeeEmail(), subjectFor(type, message), bodyFor(type, message),
+                "registrationId=" + message.registrationId() + " eventId=" + message.eventId());
+    }
 
+    // The subject holds no token, and only the body carries the link
+    public NotificationDeliveryResult deliverAccount(AccountNotificationMessage message) {
+        String link = properties.webUrl() + VERIFY_PATH + message.token();
+        String body = "Confirm your Qeue email by opening this link: " + link + "\n\n"
+                + "The link works once and expires in 24 hours. If you did not sign up for Qeue, ignore this email.";
+        return send(NotificationType.ACCOUNT_VERIFICATION, message.email(), VERIFICATION_SUBJECT, body,
+                "tokenId=" + message.tokenId());
+    }
+
+    private NotificationDeliveryResult send(NotificationType type,
+                                            String recipient,
+                                            String subject,
+                                            String body,
+                                            String source) {
         try {
             SimpleMailMessage email = new SimpleMailMessage();
-            email.setTo(message.attendeeEmail());
+            email.setTo(recipient);
             email.setFrom(properties.from());
             email.setSubject(subject);
             email.setText(body);
@@ -50,16 +67,9 @@ class NotificationDeliveryService {
             NotificationStatus status = recipientRejected(ex) ? NotificationStatus.REJECTED : NotificationStatus.FAILED;
             // SMTP rejections echo the address back, so it is masked
             String reason = String.valueOf(ex.getMessage())
-                    .replaceAll("(?i)" + Pattern.quote(message.attendeeEmail()), "<recipient>");
-            log.warn(
-                    "Notification delivery failed action=send_smtp type={} registrationId={} eventId={} status={} "
-                            + "reason={}",
-                    type,
-                    message.registrationId(),
-                    message.eventId(),
-                    status,
-                    reason
-            );
+                    .replaceAll("(?i)" + Pattern.quote(recipient), "<recipient>");
+            log.warn("Notification delivery failed action=send_smtp type={} {} status={} reason={}",
+                    type, source, status, reason);
             return new NotificationDeliveryResult(status, subject);
         }
     }
@@ -79,6 +89,7 @@ class NotificationDeliveryService {
             case REGISTRATION_CANCELLED -> "Registration cancelled: " + title;
             case CHECK_IN_CONFIRMATION -> "Checked in: " + title;
             case EVENT_CANCELLED -> "Event cancelled: " + title;
+            case ACCOUNT_VERIFICATION -> throw new IllegalArgumentException("Not a registration email");
         };
     }
 
@@ -92,6 +103,7 @@ class NotificationDeliveryService {
             case REGISTRATION_CANCELLED -> "Your registration for " + title + " was cancelled.";
             case CHECK_IN_CONFIRMATION -> "You are checked in for " + title + ".";
             case EVENT_CANCELLED -> title + " was cancelled.";
+            case ACCOUNT_VERIFICATION -> throw new IllegalArgumentException("Not a registration email");
         };
     }
 

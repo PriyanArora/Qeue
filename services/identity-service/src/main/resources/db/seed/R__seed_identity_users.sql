@@ -1,4 +1,4 @@
--- Local-only demo users, both with the password LocalDevPassword1!
+-- Local-only verified demo users, both with the password LocalDevPassword1!
 INSERT INTO identity_users (
     id,
     email,
@@ -6,7 +6,8 @@ INSERT INTO identity_users (
     display_name,
     role,
     created_at,
-    updated_at
+    updated_at,
+    email_verified_at
 ) VALUES
 (
     'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaa1',
@@ -14,6 +15,7 @@ INSERT INTO identity_users (
     '{bcrypt}$2a$10$3moS5c/ObAzRLLRKabmLYu8kT0eac8KjXPlY7nusPn0DzHxDDUuve',
     'Local Organizer',
     'ORGANIZER',
+    now(),
     now(),
     now()
 ),
@@ -23,6 +25,7 @@ INSERT INTO identity_users (
     '{bcrypt}$2a$10$3YEaS8zKseMw3wZUhElcIOIhPxJH0Y/G0GOTkWfPGWkcqlgMCrUQC',
     'Local Attendee',
     'ATTENDEE',
+    now(),
     now(),
     now()
 )

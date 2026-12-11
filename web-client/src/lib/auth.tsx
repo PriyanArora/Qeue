@@ -37,7 +37,7 @@ interface AuthState {
   isOrganizer: boolean;
   isAttendee: boolean;
   login: (email: LoginRequest['email'], password: LoginRequest['password']) => Promise<User>;
-  register: (input: RegisterRequest) => Promise<User>;
+  register: (input: RegisterRequest) => Promise<void>;
   logout: () => void;
 }
 
@@ -127,13 +127,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [signIn],
   );
 
-  const register = useCallback(
-    async (input: RegisterRequest) => {
-      const { data } = await publicClient.POST('/api/auth/register', { body: input });
-      return signIn(data);
-    },
-    [signIn],
-  );
+  // Sign-up never signs in: the account waits for its email to be confirmed.
+  const register = useCallback(async (input: RegisterRequest) => {
+    await publicClient.POST('/api/auth/register', { body: input, parseAs: 'text' });
+  }, []);
 
   const logout = useCallback(() => {
     setToken(null);

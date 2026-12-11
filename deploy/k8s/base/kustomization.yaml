@@ -11,6 +11,7 @@ configMapGenerator:
   - name: identity-config
     literals:
       - MANAGEMENT_SERVER_PORT=9090
+      - RABBITMQ_USERNAME=qeue_identity
   - name: event-config
     literals:
       - MANAGEMENT_SERVER_PORT=9090

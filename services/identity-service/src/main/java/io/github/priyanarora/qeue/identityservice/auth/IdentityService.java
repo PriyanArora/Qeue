@@ -1,6 +1,9 @@
 package io.github.priyanarora.qeue.identityservice.auth;
 
+import io.github.priyanarora.qeue.identityservice.account.AccountTokens;
 import io.github.priyanarora.qeue.identityservice.account.LoginLockout;
+import io.github.priyanarora.qeue.identityservice.account.TokenPurpose;
+import io.github.priyanarora.qeue.identityservice.outbox.IdentityOutbox;
 import io.github.priyanarora.qeue.identityservice.token.TokenIssuer;
 import io.github.priyanarora.qeue.identityservice.user.User;
 import io.github.priyanarora.qeue.identityservice.user.UserRepository;
@@ -11,8 +14,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Clock;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -21,31 +26,66 @@ class IdentityService {
     private static final Logger log = LoggerFactory.getLogger(IdentityService.class);
     // Logged for a failed login whose email matches no account
     private static final String UNKNOWN_USER = "none";
+    private static final String UNVERIFIED = "Confirm your email before signing in.";
+    private static final String INVALID_LINK = "This link is invalid or has expired.";
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final TokenIssuer tokenIssuer;
     private final LoginLockout loginLockout;
+    private final AccountTokens accountTokens;
+    private final IdentityOutbox outbox;
+    private final TransactionTemplate transactionTemplate;
+    private final Clock clock;
     private final String dummyPasswordHash;
 
     public IdentityService(UserRepository userRepository,
                            PasswordEncoder passwordEncoder,
                            TokenIssuer tokenIssuer,
-                           LoginLockout loginLockout) {
+                           LoginLockout loginLockout,
+                           AccountTokens accountTokens,
+                           IdentityOutbox outbox,
+                           TransactionTemplate transactionTemplate,
+                           Clock clock) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.tokenIssuer = tokenIssuer;
         this.loginLockout = loginLockout;
+        this.accountTokens = accountTokens;
+        this.outbox = outbox;
+        this.transactionTemplate = transactionTemplate;
+        this.clock = clock;
         this.dummyPasswordHash = passwordEncoder.encode("dummy-password-for-unknown-emails");
     }
 
-    // No transaction here so BCrypt never holds a database connection
-    public AuthResponseDTO register(RegisterRequestDTO request) {
-        User user = new User(request.email(), passwordEncoder.encode(request.password()),
-                request.displayName().trim(), request.role());
+    // BCrypt runs before the transaction, and a taken email answers like a new one
+    public void register(RegisterRequestDTO request) {
+        String passwordHash = passwordEncoder.encode(request.password());
+        transactionTemplate.executeWithoutResult(status -> userRepository
+                .saveUnlessVerified(request.email(), passwordHash, request.displayName().trim(), request.role().name())
+                .ifPresent(userId -> requestVerification(userId, request.email())));
+    }
 
-        // saveAndFlush so a duplicate email fails here as a 409 from the handler, not at commit
-        return toAuthResponse(userRepository.saveAndFlush(user));
+    // Used, expired, unknown and malformed tokens all get the same answer
+    public void verify(VerifyRequestDTO request) {
+        boolean verified = Boolean.TRUE.equals(transactionTemplate.execute(status -> accountTokens
+                .consume(request.token(), TokenPurpose.VERIFY_EMAIL)
+                .map(userId -> {
+                    userRepository.markEmailVerified(userId, clock.instant());
+                    return true;
+                })
+                .orElse(false)));
+
+        if (!verified) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, INVALID_LINK);
+        }
+    }
+
+    // Only an unverified account gets a new link, every email gets the same answer
+    public void resendVerification(ResendVerificationRequestDTO request) {
+        transactionTemplate.executeWithoutResult(status -> userRepository.findByEmail(request.email())
+                .filter(user -> !user.isEmailVerified())
+                .ifPresent(user -> requestVerification(user.getId(), user.getEmail())));
     }
 
     public AuthResponseDTO login(LoginRequestDTO request) {
@@ -56,8 +96,10 @@ class IdentityService {
         // Unknown emails still run BCrypt so response time does not reveal which emails exist
         String passwordHash = user.map(User::getPasswordHash).orElse(dummyPasswordHash);
         boolean passwordMatches = passwordEncoder.matches(request.password(), passwordHash);
+        // A right password reads the lock again, so a lock set while BCrypt ran still refuses it
+        boolean lockedNow = locked || passwordMatches && loginLockout.isLocked(email);
 
-        if (user.isEmpty() || !passwordMatches || locked) {
+        if (user.isEmpty() || !passwordMatches || lockedNow) {
             String userId = user.map(User::getId).map(UUID::toString).orElse(UNKNOWN_USER);
             log.warn("Login failed action=login_failed userId={}", userId);
 
@@ -69,6 +111,11 @@ class IdentityService {
         }
 
         loginLockout.clear(email);
+
+        if (!user.get().isEmailVerified()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, UNVERIFIED);
+        }
+
         return toAuthResponse(user.get());
     }
 
@@ -78,6 +125,12 @@ class IdentityService {
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.UNAUTHORIZED, "Current user no longer exists"));
         return AuthMapper.toUser(user);
+    }
+
+    // Inside the cooldown or over the daily cap no token is issued and no email is sent
+    private void requestVerification(UUID userId, String email) {
+        accountTokens.issue(userId, TokenPurpose.VERIFY_EMAIL)
+                .ifPresent(issued -> outbox.verificationRequested(userId, issued.id(), email, issued.token()));
     }
 
     private AuthResponseDTO toAuthResponse(User user) {

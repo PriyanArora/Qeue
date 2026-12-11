@@ -42,7 +42,7 @@ forbid "$check" "$base" 'postgres|rabbitmq|mailpit|:local|15672|kind: Namespace|
 check=singleWriterServicesUseRecreate
 expect "$check" "$base" \
   '[.[] | select(.kind == "Deployment") | .metadata.name + "=" + (.spec.strategy.type // "RollingUpdate")] | sort | join(" ")' \
-  'event-service=Recreate gateway-service=RollingUpdate identity-service=RollingUpdate notification-worker=Recreate registration-service=Recreate web-client=RollingUpdate'
+  'event-service=Recreate gateway-service=RollingUpdate identity-service=Recreate notification-worker=Recreate registration-service=Recreate web-client=RollingUpdate'
 
 check=everyAppPodProbesANamedPort
 deployments='[.[] | select(.kind == "Deployment")]'
@@ -76,7 +76,7 @@ expect "$check" "$prod" '.[] | select(.kind == "Deployment" and .metadata.name =
 expect "$check" "$prod" \
   '[.[] | select(.kind == "ConfigMap") | .data | to_entries | .[] | select(.key | test("_DB_URL$")) | .value
     | test("sslmode=verify-full&sslrootcert=")] | length == 4 and all' true
-expect "$check" "$prod" '[.[] | select(.kind == "ConfigMap" and .data.SPRING_RABBITMQ_SSL_ENABLED == "true")] | length' 3
+expect "$check" "$prod" '[.[] | select(.kind == "ConfigMap" and .data.SPRING_RABBITMQ_SSL_ENABLED == "true")] | length' 4
 expect "$check" "$prod" \
   '.[] | select(.kind == "ConfigMap" and (.metadata.name | test("^notification-config"))) | .data
     | .SPRING_MAIL_PORT == "587" and .SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_REQUIRED == "true"' true
@@ -84,7 +84,7 @@ expect "$check" "$prod" \
   '[.[] | select(.kind == "NetworkPolicy" and (.spec.policyTypes | any(. == "Egress")))
     | .spec.podSelector.matchLabels["app.kubernetes.io/name"] + "=" + ([.spec.egress[].ports[].port] | unique | join(","))]
     | sort | join(" ")' \
-  'event-service=53,5432,5671 identity-service=53,5432 notification-worker=53,587,5432,5671 registration-service=53,5432,5671'
+  'event-service=53,5432,5671 identity-service=53,5432,5671 notification-worker=53,587,5432,5671 registration-service=53,5432,5671'
 expect "$check" "$prod" '[.[] | select(.kind == "Deployment") | .metadata.name] | sort | join(" ")' \
   'event-service gateway-service identity-service notification-worker registration-service web-client'
 expect "$check" "$prod" \

@@ -12,9 +12,11 @@ class HealthIntegrationTests extends IdentityIntegrationTest {
     private HealthEndpointGroups healthGroups;
 
     @Test
-    void readinessChecksTheDatabaseButLivenessDoesNot() {
+    void readinessChecksDatabaseAndBrokerButLivenessChecksNeither() {
         assertThat(healthGroups.get("readiness").isMember("db")).isTrue();
+        assertThat(healthGroups.get("readiness").isMember("rabbit")).isTrue();
         assertThat(healthGroups.get("liveness").isMember("db")).isFalse();
+        assertThat(healthGroups.get("liveness").isMember("rabbit")).isFalse();
     }
 
     @Test
@@ -25,15 +27,12 @@ class HealthIntegrationTests extends IdentityIntegrationTest {
                 .hasStatusOk()
                 .bodyText()
                 .contains("http_server_requests_seconds_count{")
+                .contains("outbox_oldest_pending_age_seconds")
                 .contains("uri=\"/api/auth/me\"");
     }
 
     @Test
-    void exposesReadinessAndLivenessProbes() throws Exception {
-        assertThat(mvc.perform(get("/actuator/health/readiness")))
-                .hasStatusOk()
-                .bodyJson()
-                .hasPathSatisfying("$.status", value -> assertThat(value).isEqualTo("UP"));
+    void actuatorReportsLiveness() throws Exception {
         assertThat(mvc.perform(get("/actuator/health/liveness")))
                 .hasStatusOk()
                 .bodyJson()

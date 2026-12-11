@@ -29,6 +29,11 @@ public class NotificationRabbitConfig {
     public static final String DEAD_LETTER_EXCHANGE = "notification.registration-events.dlx";
     public static final String DEAD_LETTER_QUEUE = "notification.registration-events.dlq";
     public static final String DEAD_LETTER_ROUTING_KEY = "notification.registration-events.failed";
+    public static final String ACCOUNT_VERIFICATION_ROUTING_KEY = "account.verification-requested.v1";
+    public static final String ACCOUNT_QUEUE = "notification.account-events";
+    public static final String ACCOUNT_DEAD_LETTER_EXCHANGE = "notification.account-events.dlx";
+    public static final String ACCOUNT_DEAD_LETTER_QUEUE = "notification.account-events.dlq";
+    public static final String ACCOUNT_DEAD_LETTER_ROUTING_KEY = "notification.account-events.failed";
 
     @Bean
     TopicExchange eventExchange() {
@@ -86,6 +91,35 @@ public class NotificationRabbitConfig {
     @Bean
     Declarables notificationRetryTopology(ConsumerRetry notificationRetry) {
         return notificationRetry.topology();
+    }
+
+    // Account messages have their own queue, dead-letter queue and delay queues
+    @Bean
+    Declarables accountQueues(TopicExchange eventExchange) {
+        DirectExchange deadLetterExchange =
+                ExchangeBuilder.directExchange(ACCOUNT_DEAD_LETTER_EXCHANGE).durable(true).build();
+        Queue queue = QueueBuilder.durable(ACCOUNT_QUEUE)
+                .deadLetterExchange(ACCOUNT_DEAD_LETTER_EXCHANGE)
+                .deadLetterRoutingKey(ACCOUNT_DEAD_LETTER_ROUTING_KEY)
+                .build();
+        Queue deadLetterQueue = QueueBuilder.durable(ACCOUNT_DEAD_LETTER_QUEUE).build();
+        return new Declarables(
+                deadLetterExchange,
+                queue,
+                deadLetterQueue,
+                BindingBuilder.bind(queue).to(eventExchange).with(ACCOUNT_VERIFICATION_ROUTING_KEY),
+                BindingBuilder.bind(deadLetterQueue).to(deadLetterExchange).with(ACCOUNT_DEAD_LETTER_ROUTING_KEY));
+    }
+
+    @Bean
+    ConsumerRetry accountRetry(@Value("${" + ConsumerRetry.DELAYS_PROPERTY + "}") List<Duration> retryDelays,
+                               RabbitTemplate rabbitTemplate) {
+        return new ConsumerRetry(ACCOUNT_QUEUE, retryDelays, rabbitTemplate);
+    }
+
+    @Bean
+    Declarables accountRetryTopology(ConsumerRetry accountRetry) {
+        return accountRetry.topology();
     }
 
     @Bean
