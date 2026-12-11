@@ -85,7 +85,7 @@ describe('event page', () => {
 
     expect(await screen.findByRole('button', { name: 'Sold out' })).toBeDisabled();
     expect(screen.getByText('General').closest('[data-slot="item"]')).toHaveTextContent('Sold out');
-    expect(screen.queryByRole('button', { name: /Sign in to register/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Sign in to register/ })).not.toBeInTheDocument();
   });
 
   it('registeredAttendeeSeesAlreadyRegisteredBeforeTheForm (WEB11)', async () => {
@@ -99,7 +99,7 @@ describe('event page', () => {
 
     expect(await screen.findByText('Already registered')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'View your ticket' })).toHaveAttribute('href', '/my/registrations');
-    expect(screen.queryByRole('button', { name: /Register for this event/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Register for this event/ })).not.toBeInTheDocument();
   });
 
   it('missingAvailabilityKeepsRegisterButton (WEB11)', async () => {
@@ -112,7 +112,7 @@ describe('event page', () => {
 
     renderApp(`/events/${event.id}`, attendee);
 
-    expect(await screen.findByRole('button', { name: /Register for this event/ })).toBeEnabled();
+    expect(await screen.findByRole('link', { name: /Register for this event/ })).toHaveAttribute('href', `/events/${event.id}/register`);
   });
 
   it('organizerImagesSendNoReferrer (WEB9)', async () => {

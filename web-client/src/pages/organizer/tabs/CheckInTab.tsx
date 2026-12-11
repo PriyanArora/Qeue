@@ -3,7 +3,6 @@ import { ScanLine, CheckCircle2, XCircle, AlertTriangle } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { api, errorMessage } from '@/lib/api';
 import { eventQueries } from '@/pages/organizer/eventQueries';
-import type { CheckInResponse } from '@/lib/types';
 import { formatTime } from '@/lib/datetime';
 import { useEventContext } from '@/pages/organizer/eventContext';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -23,6 +22,7 @@ import { Spinner } from '@/components/ui/spinner';
 
 type Outcome = 'CHECKED_IN' | 'ALREADY' | 'ERROR';
 interface LogEntry {
+  id: string;
   outcome: Outcome;
   email?: string;
   message: string;
@@ -47,7 +47,6 @@ export function CheckInTab() {
   const { event } = useEventContext();
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
-  const [last, setLast] = useState<{ outcome: Outcome; data?: CheckInResponse; message: string } | null>(null);
   const [log, setLog] = useState<LogEntry[]>([]);
   const inputRef = useRef<HTMLInputElement>(null);
   const queryClient = useQueryClient();
@@ -59,6 +58,10 @@ export function CheckInTab() {
         queryClient.invalidateQueries({ queryKey: queries.analytics.queryKey }),
       ]),
   });
+
+  const addToLog = (entry: Omit<LogEntry, 'id'>) =>
+    setLog((prev) => [{ id: crypto.randomUUID(), ...entry }, ...prev].slice(0, LOG_LIMIT));
+  const last = log[0];
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -74,14 +77,12 @@ export function CheckInTab() {
       const res = await checkIn.mutateAsync({ params: { path: { eventId: event.id } }, body: { ticketCode } });
       const outcome: Outcome = res.firstCheckIn ? 'CHECKED_IN' : 'ALREADY';
       const message = outcome === 'CHECKED_IN' ? 'Checked in successfully' : 'Already checked in';
-      setLast({ outcome, data: res, message });
-      setLog((prev) => [{ outcome, email: res.attendeeEmail, message, at: res.checkedInAt }, ...prev].slice(0, LOG_LIMIT));
+      addToLog({ outcome, email: res.attendeeEmail, message, at: res.checkedInAt });
     } catch (err) {
       // A cancelled registration answers 409, a repeat scan answers 200 with firstCheckIn false.
       const message = errorMessage(err, 'Check-in failed.');
       const outcome: Outcome = 'ERROR';
-      setLast({ outcome, message });
-      setLog((prev) => [{ outcome, message, at: new Date().toISOString() }, ...prev].slice(0, LOG_LIMIT));
+      addToLog({ outcome, message, at: new Date().toISOString() });
     } finally {
       setBusy(false);
       setCode('');
@@ -124,9 +125,9 @@ export function CheckInTab() {
             <Alert role="status" variant={last.outcome === 'ERROR' ? 'destructive' : 'default'}>
               <OutcomeIcon outcome={last.outcome} />
               <AlertTitle>{last.message}</AlertTitle>
-              {last.data ? (
+              {last.email ? (
                 <AlertDescription>
-                  {last.data.attendeeEmail} · {formatTime(last.data.checkedInAt, event.timezone)}
+                  {last.email} · {formatTime(last.at, event.timezone)}
                 </AlertDescription>
               ) : null}
             </Alert>
@@ -144,8 +145,8 @@ export function CheckInTab() {
             <p className="py-8 text-center text-sm text-muted-foreground">No check-ins yet this session.</p>
           ) : (
             <ItemGroup>
-              {log.map((entry, i) => (
-                <Item key={i} size="xs" className={entry.outcome === 'ERROR' ? 'text-destructive' : undefined}>
+              {log.map((entry) => (
+                <Item key={entry.id} size="xs" className={entry.outcome === 'ERROR' ? 'text-destructive' : undefined}>
                   <ItemMedia variant="icon"><OutcomeIcon outcome={entry.outcome} /></ItemMedia>
                   <ItemContent>
                     <ItemTitle>{entry.email ?? entry.message}</ItemTitle>

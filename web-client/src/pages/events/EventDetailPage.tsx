@@ -1,4 +1,4 @@
-import { generatePath, Link, useNavigate, useParams } from 'react-router';
+import { generatePath, Link, useParams } from 'react-router';
 import { AlertCircle, ArrowRight, Building2, CheckCircle2, ClipboardList, Ticket } from 'lucide-react';
 import { api, errorMessage, publicApi } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -189,19 +189,11 @@ interface RegisterActionProps {
 /** The footer action: the first of already registered, closed, sold out, then sign in, register or the organizer note. */
 function RegisterAction({ eventId, registrationClosed, soldOut }: RegisterActionProps) {
   const { isAuthenticated, isAttendee } = useAuth();
-  const navigate = useNavigate();
   const byEvent = { params: { path: { eventId } } };
   const { data: mine } = api.useQuery('get', '/api/me/events/{eventId}/registration', byEvent, { enabled: isAttendee });
   const alreadyRegistered = Boolean(mine?.registrationId);
+  // A signed-out visitor is sent to sign in by the register route itself.
   const registerPath = generatePath(PATHS.eventRegister, { eventId });
-
-  const onRegister = () => {
-    if (isAuthenticated) {
-      void navigate(registerPath);
-    } else {
-      void navigate(PATHS.login, { state: { from: registerPath } });
-    }
-  };
 
   if (alreadyRegistered) {
     return (
@@ -228,10 +220,10 @@ function RegisterAction({ eventId, registrationClosed, soldOut }: RegisterAction
   if (!isAuthenticated) {
     return (
       <>
-        <Button size="lg" onClick={onRegister}>
+        <Link to={registerPath} className={buttonVariants({ size: 'lg' })}>
           Sign in to register
           <ArrowRight data-icon="inline-end" />
-        </Button>
+        </Link>
         <p className="text-center text-xs text-muted-foreground">
           New here?{' '}
           <Link to={PATHS.signup} className="underline underline-offset-4 hover:text-foreground">
@@ -252,9 +244,9 @@ function RegisterAction({ eventId, registrationClosed, soldOut }: RegisterAction
   }
 
   return (
-    <Button size="lg" onClick={onRegister}>
+    <Link to={registerPath} className={buttonVariants({ size: 'lg' })}>
       <Ticket data-icon="inline-start" />
       Register for this event
-    </Button>
+    </Link>
   );
 }

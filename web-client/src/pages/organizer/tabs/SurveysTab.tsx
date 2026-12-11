@@ -24,6 +24,9 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 
 const RATING_MAX = 5;
 
+/** A survey question being written, with a draft id that keeps its row when others are removed. */
+type DraftQuestion = Omit<SurveyQuestionRequest, 'sortOrder'> & { draftId: string };
+
 export function SurveysTab() {
   const { event } = useEventContext();
   const surveysQuery = useQuery(eventQueries(event.id).surveys);
@@ -105,20 +108,20 @@ function CreateSurveyDialog({
   onClose: () => void;
 }) {
   const [title, setTitle] = useState('');
-  const [questions, setQuestions] = useState<SurveyQuestionRequest[]>([
-    { questionText: '', questionType: 'RATING_1_TO_5', required: true, sortOrder: 0 },
+  const [questions, setQuestions] = useState<DraftQuestion[]>(() => [
+    { draftId: crypto.randomUUID(), questionText: '', questionType: 'RATING_1_TO_5', required: true },
   ]);
 
   const addQuestion = () =>
-    setQuestions((q) => [...q, { questionText: '', questionType: 'TEXT', required: false, sortOrder: q.length }]);
-  const removeQuestion = (i: number) =>
-    setQuestions((q) => q.filter((_, idx) => idx !== i).map((x, idx) => ({ ...x, sortOrder: idx })));
-  const update = (i: number, patch: Partial<SurveyQuestionRequest>) =>
-    setQuestions((q) => q.map((x, idx) => (idx === i ? { ...x, ...patch } : x)));
+    setQuestions((q) => [...q, { draftId: crypto.randomUUID(), questionText: '', questionType: 'TEXT', required: false }]);
+  const removeQuestion = (draftId: string) => setQuestions((q) => q.filter((x) => x.draftId !== draftId));
+  const update = (draftId: string, patch: Partial<DraftQuestion>) =>
+    setQuestions((q) => q.map((x) => (x.draftId === draftId ? { ...x, ...patch } : x)));
 
-  const cleaned = questions
+  // The list order is the sort order sent to the server.
+  const cleaned: SurveyQuestionRequest[] = questions
     .filter((q) => q.questionText.trim())
-    .map((q, i) => ({ ...q, questionText: q.questionText.trim(), sortOrder: i }));
+    .map(({ questionText, questionType, required }, i) => ({ questionText: questionText.trim(), questionType, required, sortOrder: i }));
   const { busy, run } = useSave(
     () =>
       client.POST('/api/organizer/events/{eventId}/surveys', {
@@ -175,12 +178,12 @@ function CreateSurveyDialog({
             </Button>
           </div>
           {questions.map((q, i) => (
-            <Item key={i} variant="outline" className="items-start">
+            <Item key={q.draftId} variant="outline" className="items-start">
               <span className="pt-1.5 text-sm font-semibold text-muted-foreground">{i + 1}</span>
               <ItemContent className="gap-3">
                 <Input
                   value={q.questionText}
-                  onChange={(e) => update(i, { questionText: e.target.value })}
+                  onChange={(e) => update(q.draftId, { questionText: e.target.value })}
                   placeholder="How would you rate the event?"
                   aria-label={`Question ${i + 1}`}
                 />
@@ -188,7 +191,7 @@ function CreateSurveyDialog({
                   <NativeSelect
                     aria-label={`Question ${i + 1} type`}
                     value={q.questionType}
-                    onChange={(e) => isKeyOf(questionTypeLabel, e.target.value) && update(i, { questionType: e.target.value })}
+                    onChange={(e) => isKeyOf(questionTypeLabel, e.target.value) && update(q.draftId, { questionType: e.target.value })}
                   >
                     {QUESTION_TYPES.map((t) => (
                       <NativeSelectOption key={t} value={t}>{questionTypeLabel[t]}</NativeSelectOption>
@@ -198,7 +201,7 @@ function CreateSurveyDialog({
                     <Checkbox
                       id={`question-${i}-required`}
                       checked={q.required}
-                      onCheckedChange={(checked) => update(i, { required: checked })}
+                      onCheckedChange={(checked) => update(q.draftId, { required: checked })}
                     />
                     <FieldLabel htmlFor={`question-${i}-required`}>Required</FieldLabel>
                   </Field>
@@ -206,7 +209,7 @@ function CreateSurveyDialog({
               </ItemContent>
               {questions.length > 1 ? (
                 <ItemActions>
-                  <Button size="icon-sm" variant="ghost" onClick={() => removeQuestion(i)} aria-label={`Remove question ${i + 1}`}>
+                  <Button size="icon-sm" variant="ghost" onClick={() => removeQuestion(q.draftId)} aria-label={`Remove question ${i + 1}`}>
                     <Trash2 />
                   </Button>
                 </ItemActions>
@@ -266,11 +269,11 @@ function SubmissionsDialog({
               <Item key={sub.submissionId} variant="muted" className="flex-col items-stretch">
                 <ItemDescription>Submitted {formatDateTime(sub.submittedAt)}</ItemDescription>
                 <ul className="flex flex-col gap-2.5">
-                  {sub.answers.map((a, i) => {
+                  {sub.answers.map((a) => {
                     const question = questionById(a.questionId);
                     const rating = a.ratingValue;
                     return (
-                      <li key={i}>
+                      <li key={a.questionId}>
                         <p className="text-xs font-medium text-muted-foreground">{question?.questionText ?? 'Question'}</p>
                         {question?.questionType === 'RATING_1_TO_5' && rating != null ? (
                           <span className="mt-0.5 inline-flex items-center gap-1 text-sm" aria-label={`${rating} out of ${RATING_MAX}`}>

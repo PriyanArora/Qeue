@@ -41,6 +41,7 @@ const STATUSES: { value: RegistrationStatus | null; label: string }[] = [
 
 const ALL_VALUE = 'all';
 const SEARCH_DEBOUNCE_MS = 300;
+const DOWNLOAD_START_MS = 1_000;
 
 export function AttendeesTab() {
   const { event } = useEventContext();
@@ -108,7 +109,8 @@ export function AttendeesTab() {
       document.body.appendChild(a);
       a.click();
       a.remove();
-      URL.revokeObjectURL(url);
+      // Some browsers start the download after click returns, so the URL lives a little longer.
+      setTimeout(() => URL.revokeObjectURL(url), DOWNLOAD_START_MS);
       toast.success('CSV downloaded.');
     } catch (err) {
       toast.error(errorMessage(err, 'Could not export CSV.'));
