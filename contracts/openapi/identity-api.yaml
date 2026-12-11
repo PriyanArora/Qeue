@@ -32,13 +32,15 @@ paths:
               schema:
                 $ref: "#/components/schemas/AuthResponse"
         "400":
-          $ref: "#/components/responses/BadRequest"
+          $ref: "common.yaml#/components/responses/BadRequest"
         "409":
-          $ref: "#/components/responses/Conflict"
+          $ref: "common.yaml#/components/responses/Conflict"
         "429":
-          $ref: "#/components/responses/TooManyRequests"
+          $ref: "common.yaml#/components/responses/TooManyRequests"
         "502":
-          $ref: "#/components/responses/BadGateway"
+          $ref: "common.yaml#/components/responses/BadGateway"
+        default:
+          $ref: "common.yaml#/components/responses/Problem"
   /api/auth/login:
     post:
       operationId: login
@@ -62,13 +64,15 @@ paths:
               schema:
                 $ref: "#/components/schemas/AuthResponse"
         "400":
-          $ref: "#/components/responses/BadRequest"
+          $ref: "common.yaml#/components/responses/BadRequest"
         "401":
-          $ref: "#/components/responses/Unauthorized"
+          $ref: "common.yaml#/components/responses/Unauthorized"
         "429":
-          $ref: "#/components/responses/TooManyRequests"
+          $ref: "common.yaml#/components/responses/TooManyRequests"
         "502":
-          $ref: "#/components/responses/BadGateway"
+          $ref: "common.yaml#/components/responses/BadGateway"
+        default:
+          $ref: "common.yaml#/components/responses/Problem"
   /api/auth/me:
     get:
       operationId: me
@@ -80,51 +84,17 @@ paths:
               schema:
                 $ref: "#/components/schemas/User"
         "401":
-          $ref: "#/components/responses/Unauthorized"
+          $ref: "common.yaml#/components/responses/Unauthorized"
         "502":
-          $ref: "#/components/responses/BadGateway"
+          $ref: "common.yaml#/components/responses/BadGateway"
+        default:
+          $ref: "common.yaml#/components/responses/Problem"
 components:
   securitySchemes:
     bearerAuth:
       type: http
       scheme: bearer
       bearerFormat: JWT
-  responses:
-    BadRequest:
-      description: Bad request.
-      content:
-        application/problem+json:
-          schema:
-            $ref: "#/components/schemas/ProblemDetail"
-    Unauthorized:
-      description: Authentication failed.
-      headers:
-        WWW-Authenticate:
-          description: 'The gateway''s challenge: `Bearer` when no token was sent, `Bearer error="invalid_token"` for a bad or expired token.'
-          schema:
-            type: string
-      content:
-        application/problem+json:
-          schema:
-            $ref: "#/components/schemas/ProblemDetail"
-    TooManyRequests:
-      description: nginx throttled this client IP.
-      content:
-        application/problem+json:
-          schema:
-            $ref: "#/components/schemas/ProblemDetail"
-    BadGateway:
-      description: The gateway could not reach this service.
-      content:
-        application/problem+json:
-          schema:
-            $ref: "#/components/schemas/ProblemDetail"
-    Conflict:
-      description: Conflict.
-      content:
-        application/problem+json:
-          schema:
-            $ref: "#/components/schemas/ProblemDetail"
   schemas:
     RegisterRequest:
       type: object
@@ -146,8 +116,7 @@ components:
           minLength: 1
           maxLength: 120
         role:
-          type: string
-          enum: [ORGANIZER, ATTENDEE]
+          $ref: "common.yaml#/components/schemas/Role"
     LoginRequest:
       type: object
       required: [email, password]
@@ -175,11 +144,10 @@ components:
         displayName:
           type: string
         role:
-          type: string
-          enum: [ORGANIZER, ATTENDEE]
+          $ref: "common.yaml#/components/schemas/Role"
         tokenType:
           type: string
-          example: Bearer
+          const: Bearer
         accessToken:
           type: string
           description: RS256 JWT with claims iss, aud, sub (userId), email, name (displayName), role, iat, exp.
@@ -199,24 +167,4 @@ components:
         displayName:
           type: string
         role:
-          type: string
-          enum: [ORGANIZER, ATTENDEE]
-    ProblemDetail:
-      type: object
-      description: RFC 9457 problem detail. `type` is omitted, which means `about:blank`. `fields` appears only on validation errors.
-      required: [title, status]
-      properties:
-        type:
-          type: string
-        title:
-          type: string
-        status:
-          type: integer
-        detail:
-          type: string
-        instance:
-          type: string
-        fields:
-          type: object
-          additionalProperties:
-            type: string
+          $ref: "common.yaml#/components/schemas/Role"

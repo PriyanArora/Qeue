@@ -14,14 +14,14 @@ import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { organizerApi, errorMessage } from '@/lib/api';
 import { useApi } from '@/hooks/useApi';
 import { useSave } from '@/pages/organizer/tabs/useSave';
-import type { EventStatus, Session, SessionRequest, Speaker } from '@/lib/types';
+import type { Session, SessionRequest, SessionStatus, Speaker } from '@/lib/types';
 import { eventStatusMeta, isKeyOf } from '@/lib/labels';
 import { formatDate, formatTime, fromZonedInputValue, toZonedInputValue } from '@/lib/datetime';
 import { DEFAULT_CAPACITY, parseWholeNumber } from '@/pages/organizer/tabs/numberField';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { ResourceSection } from '@/pages/organizer/tabs/ResourceSection';
 
-const SESSION_STATUSES: EventStatus[] = ['DRAFT', 'PUBLISHED', 'CANCELLED'];
+const SESSION_STATUSES: SessionStatus[] = ['DRAFT', 'PUBLISHED', 'CANCELLED'];
 
 export function SessionsSection({
   eventId,

@@ -21,13 +21,15 @@ paths:
                 items:
                   $ref: "#/components/schemas/EventSummary"
         "502":
-          $ref: "#/components/responses/BadGateway"
+          $ref: "common.yaml#/components/responses/BadGateway"
+        default:
+          $ref: "common.yaml#/components/responses/Problem"
   /api/events/{eventId}:
     get:
       operationId: getPublishedEvent
       security: []
       parameters:
-        - $ref: "#/components/parameters/EventId"
+        - $ref: "common.yaml#/components/parameters/EventId"
       responses:
         "200":
           description: Published event.
@@ -36,67 +38,77 @@ paths:
               schema:
                 $ref: "#/components/schemas/EventDetail"
         "404":
-          $ref: "#/components/responses/NotFound"
+          $ref: "common.yaml#/components/responses/NotFound"
         "502":
-          $ref: "#/components/responses/BadGateway"
+          $ref: "common.yaml#/components/responses/BadGateway"
+        default:
+          $ref: "common.yaml#/components/responses/Problem"
   /api/events/{eventId}/registration-questions:
     get:
       operationId: listPublicRegistrationQuestions
       security: []
       parameters:
-        - $ref: "#/components/parameters/EventId"
+        - $ref: "common.yaml#/components/parameters/EventId"
       responses:
         "200":
           $ref: "#/components/responses/RegistrationQuestions"
         "404":
-          $ref: "#/components/responses/NotFound"
+          $ref: "common.yaml#/components/responses/NotFound"
         "502":
-          $ref: "#/components/responses/BadGateway"
+          $ref: "common.yaml#/components/responses/BadGateway"
+        default:
+          $ref: "common.yaml#/components/responses/Problem"
   /api/events/{eventId}/registration-types:
     get:
       operationId: listPublicRegistrationTypes
       security: []
       parameters:
-        - $ref: "#/components/parameters/EventId"
+        - $ref: "common.yaml#/components/parameters/EventId"
       responses:
         "200":
           $ref: "#/components/responses/RegistrationTypes"
         "404":
-          $ref: "#/components/responses/NotFound"
+          $ref: "common.yaml#/components/responses/NotFound"
         "502":
-          $ref: "#/components/responses/BadGateway"
+          $ref: "common.yaml#/components/responses/BadGateway"
+        default:
+          $ref: "common.yaml#/components/responses/Problem"
   /api/events/{eventId}/speakers:
     get:
       operationId: listPublicSpeakers
       security: []
       parameters:
-        - $ref: "#/components/parameters/EventId"
+        - $ref: "common.yaml#/components/parameters/EventId"
       responses:
         "200":
           $ref: "#/components/responses/Speakers"
         "404":
-          $ref: "#/components/responses/NotFound"
+          $ref: "common.yaml#/components/responses/NotFound"
         "502":
-          $ref: "#/components/responses/BadGateway"
+          $ref: "common.yaml#/components/responses/BadGateway"
+        default:
+          $ref: "common.yaml#/components/responses/Problem"
   /api/events/{eventId}/sessions:
     get:
       operationId: listPublicSessions
       security: []
       parameters:
-        - $ref: "#/components/parameters/EventId"
+        - $ref: "common.yaml#/components/parameters/EventId"
       responses:
         "200":
           $ref: "#/components/responses/Sessions"
         "404":
-          $ref: "#/components/responses/NotFound"
+          $ref: "common.yaml#/components/responses/NotFound"
         "502":
-          $ref: "#/components/responses/BadGateway"
+          $ref: "common.yaml#/components/responses/BadGateway"
+        default:
+          $ref: "common.yaml#/components/responses/Problem"
   /api/events/{eventId}/surveys/active:
     get:
       operationId: getActiveSurvey
       security: []
       parameters:
-        - $ref: "#/components/parameters/EventId"
+        - $ref: "common.yaml#/components/parameters/EventId"
       responses:
         "200":
           description: Active survey.
@@ -105,9 +117,11 @@ paths:
               schema:
                 $ref: "#/components/schemas/Survey"
         "404":
-          $ref: "#/components/responses/NotFound"
+          $ref: "common.yaml#/components/responses/NotFound"
         "502":
-          $ref: "#/components/responses/BadGateway"
+          $ref: "common.yaml#/components/responses/BadGateway"
+        default:
+          $ref: "common.yaml#/components/responses/Problem"
   /api/organizer/events:
     get:
       operationId: listOrganizerEvents
@@ -121,11 +135,13 @@ paths:
                 items:
                   $ref: "#/components/schemas/EventSummary"
         "401":
-          $ref: "#/components/responses/Unauthorized"
+          $ref: "common.yaml#/components/responses/Unauthorized"
         "403":
-          $ref: "#/components/responses/Forbidden"
+          $ref: "common.yaml#/components/responses/Forbidden"
         "502":
-          $ref: "#/components/responses/BadGateway"
+          $ref: "common.yaml#/components/responses/BadGateway"
+        default:
+          $ref: "common.yaml#/components/responses/Problem"
     post:
       operationId: createEvent
       requestBody:
@@ -134,147 +150,161 @@ paths:
         "201":
           $ref: "#/components/responses/EventDetail"
         "400":
-          $ref: "#/components/responses/BadRequest"
+          $ref: "common.yaml#/components/responses/BadRequest"
         "401":
-          $ref: "#/components/responses/Unauthorized"
+          $ref: "common.yaml#/components/responses/Unauthorized"
         "403":
-          $ref: "#/components/responses/Forbidden"
+          $ref: "common.yaml#/components/responses/Forbidden"
         "429":
-          $ref: "#/components/responses/TooManyRequests"
+          $ref: "common.yaml#/components/responses/TooManyRequests"
         "502":
-          $ref: "#/components/responses/BadGateway"
+          $ref: "common.yaml#/components/responses/BadGateway"
+        default:
+          $ref: "common.yaml#/components/responses/Problem"
   /api/organizer/events/{eventId}:
     get:
       operationId: getOrganizerEvent
       parameters:
-        - $ref: "#/components/parameters/EventId"
+        - $ref: "common.yaml#/components/parameters/EventId"
       responses:
         "200":
           $ref: "#/components/responses/EventDetail"
         "401":
-          $ref: "#/components/responses/Unauthorized"
+          $ref: "common.yaml#/components/responses/Unauthorized"
         "403":
-          $ref: "#/components/responses/Forbidden"
+          $ref: "common.yaml#/components/responses/Forbidden"
         "404":
-          $ref: "#/components/responses/NotFound"
+          $ref: "common.yaml#/components/responses/NotFound"
         "502":
-          $ref: "#/components/responses/BadGateway"
+          $ref: "common.yaml#/components/responses/BadGateway"
+        default:
+          $ref: "common.yaml#/components/responses/Problem"
     put:
       operationId: updateEvent
       parameters:
-        - $ref: "#/components/parameters/EventId"
+        - $ref: "common.yaml#/components/parameters/EventId"
       requestBody:
         $ref: "#/components/requestBodies/EventRequest"
       responses:
         "200":
           $ref: "#/components/responses/EventDetail"
         "400":
-          $ref: "#/components/responses/BadRequest"
+          $ref: "common.yaml#/components/responses/BadRequest"
         "401":
-          $ref: "#/components/responses/Unauthorized"
+          $ref: "common.yaml#/components/responses/Unauthorized"
         "403":
-          $ref: "#/components/responses/Forbidden"
+          $ref: "common.yaml#/components/responses/Forbidden"
         "404":
-          $ref: "#/components/responses/NotFound"
+          $ref: "common.yaml#/components/responses/NotFound"
         "409":
-          $ref: "#/components/responses/Conflict"
+          $ref: "common.yaml#/components/responses/Conflict"
         "429":
-          $ref: "#/components/responses/TooManyRequests"
+          $ref: "common.yaml#/components/responses/TooManyRequests"
         "502":
-          $ref: "#/components/responses/BadGateway"
+          $ref: "common.yaml#/components/responses/BadGateway"
         "503":
-          $ref: "#/components/responses/ServiceUnavailable"
+          $ref: "common.yaml#/components/responses/ServiceUnavailable"
+        default:
+          $ref: "common.yaml#/components/responses/Problem"
   /api/organizer/events/{eventId}/publish:
     post:
       operationId: publishEvent
       description: Only a draft whose start time is still in the future can be published (409 otherwise).
       parameters:
-        - $ref: "#/components/parameters/EventId"
+        - $ref: "common.yaml#/components/parameters/EventId"
       responses:
         "200":
           $ref: "#/components/responses/EventDetail"
         "401":
-          $ref: "#/components/responses/Unauthorized"
+          $ref: "common.yaml#/components/responses/Unauthorized"
         "403":
-          $ref: "#/components/responses/Forbidden"
+          $ref: "common.yaml#/components/responses/Forbidden"
         "404":
-          $ref: "#/components/responses/NotFound"
+          $ref: "common.yaml#/components/responses/NotFound"
         "409":
-          $ref: "#/components/responses/Conflict"
+          $ref: "common.yaml#/components/responses/Conflict"
         "429":
-          $ref: "#/components/responses/TooManyRequests"
+          $ref: "common.yaml#/components/responses/TooManyRequests"
         "502":
-          $ref: "#/components/responses/BadGateway"
+          $ref: "common.yaml#/components/responses/BadGateway"
         "503":
-          $ref: "#/components/responses/ServiceUnavailable"
+          $ref: "common.yaml#/components/responses/ServiceUnavailable"
+        default:
+          $ref: "common.yaml#/components/responses/Problem"
   /api/organizer/events/{eventId}/cancel:
     post:
       operationId: cancelEvent
       parameters:
-        - $ref: "#/components/parameters/EventId"
+        - $ref: "common.yaml#/components/parameters/EventId"
       responses:
         "200":
           $ref: "#/components/responses/EventDetail"
         "401":
-          $ref: "#/components/responses/Unauthorized"
+          $ref: "common.yaml#/components/responses/Unauthorized"
         "403":
-          $ref: "#/components/responses/Forbidden"
+          $ref: "common.yaml#/components/responses/Forbidden"
         "404":
-          $ref: "#/components/responses/NotFound"
+          $ref: "common.yaml#/components/responses/NotFound"
         "409":
-          $ref: "#/components/responses/Conflict"
+          $ref: "common.yaml#/components/responses/Conflict"
         "429":
-          $ref: "#/components/responses/TooManyRequests"
+          $ref: "common.yaml#/components/responses/TooManyRequests"
         "502":
-          $ref: "#/components/responses/BadGateway"
+          $ref: "common.yaml#/components/responses/BadGateway"
         "503":
-          $ref: "#/components/responses/ServiceUnavailable"
+          $ref: "common.yaml#/components/responses/ServiceUnavailable"
+        default:
+          $ref: "common.yaml#/components/responses/Problem"
   /api/organizer/events/{eventId}/registration-questions:
     get:
       operationId: listOrganizerRegistrationQuestions
       parameters:
-        - $ref: "#/components/parameters/EventId"
+        - $ref: "common.yaml#/components/parameters/EventId"
       responses:
         "200":
           $ref: "#/components/responses/RegistrationQuestions"
         "401":
-          $ref: "#/components/responses/Unauthorized"
+          $ref: "common.yaml#/components/responses/Unauthorized"
         "403":
-          $ref: "#/components/responses/Forbidden"
+          $ref: "common.yaml#/components/responses/Forbidden"
         "404":
-          $ref: "#/components/responses/NotFound"
+          $ref: "common.yaml#/components/responses/NotFound"
         "502":
-          $ref: "#/components/responses/BadGateway"
+          $ref: "common.yaml#/components/responses/BadGateway"
+        default:
+          $ref: "common.yaml#/components/responses/Problem"
     post:
       operationId: createRegistrationQuestion
       parameters:
-        - $ref: "#/components/parameters/EventId"
+        - $ref: "common.yaml#/components/parameters/EventId"
       requestBody:
         $ref: "#/components/requestBodies/RegistrationQuestionRequest"
       responses:
         "201":
           $ref: "#/components/responses/RegistrationQuestion"
         "400":
-          $ref: "#/components/responses/BadRequest"
+          $ref: "common.yaml#/components/responses/BadRequest"
         "401":
-          $ref: "#/components/responses/Unauthorized"
+          $ref: "common.yaml#/components/responses/Unauthorized"
         "403":
-          $ref: "#/components/responses/Forbidden"
+          $ref: "common.yaml#/components/responses/Forbidden"
         "404":
-          $ref: "#/components/responses/NotFound"
+          $ref: "common.yaml#/components/responses/NotFound"
         "409":
-          $ref: "#/components/responses/Conflict"
+          $ref: "common.yaml#/components/responses/Conflict"
         "429":
-          $ref: "#/components/responses/TooManyRequests"
+          $ref: "common.yaml#/components/responses/TooManyRequests"
         "502":
-          $ref: "#/components/responses/BadGateway"
+          $ref: "common.yaml#/components/responses/BadGateway"
         "503":
-          $ref: "#/components/responses/ServiceUnavailable"
+          $ref: "common.yaml#/components/responses/ServiceUnavailable"
+        default:
+          $ref: "common.yaml#/components/responses/Problem"
   /api/organizer/events/{eventId}/registration-questions/{questionId}:
     put:
       operationId: updateRegistrationQuestion
       parameters:
-        - $ref: "#/components/parameters/EventId"
+        - $ref: "common.yaml#/components/parameters/EventId"
         - $ref: "#/components/parameters/QuestionId"
       requestBody:
         $ref: "#/components/requestBodies/RegistrationQuestionRequest"
@@ -282,67 +312,73 @@ paths:
         "200":
           $ref: "#/components/responses/RegistrationQuestion"
         "400":
-          $ref: "#/components/responses/BadRequest"
+          $ref: "common.yaml#/components/responses/BadRequest"
         "401":
-          $ref: "#/components/responses/Unauthorized"
+          $ref: "common.yaml#/components/responses/Unauthorized"
         "403":
-          $ref: "#/components/responses/Forbidden"
+          $ref: "common.yaml#/components/responses/Forbidden"
         "404":
-          $ref: "#/components/responses/NotFound"
+          $ref: "common.yaml#/components/responses/NotFound"
         "409":
-          $ref: "#/components/responses/Conflict"
+          $ref: "common.yaml#/components/responses/Conflict"
         "429":
-          $ref: "#/components/responses/TooManyRequests"
+          $ref: "common.yaml#/components/responses/TooManyRequests"
         "502":
-          $ref: "#/components/responses/BadGateway"
+          $ref: "common.yaml#/components/responses/BadGateway"
         "503":
-          $ref: "#/components/responses/ServiceUnavailable"
+          $ref: "common.yaml#/components/responses/ServiceUnavailable"
+        default:
+          $ref: "common.yaml#/components/responses/Problem"
   /api/organizer/events/{eventId}/registration-types:
     get:
       operationId: listOrganizerRegistrationTypes
       parameters:
-        - $ref: "#/components/parameters/EventId"
+        - $ref: "common.yaml#/components/parameters/EventId"
       responses:
         "200":
           $ref: "#/components/responses/RegistrationTypes"
         "401":
-          $ref: "#/components/responses/Unauthorized"
+          $ref: "common.yaml#/components/responses/Unauthorized"
         "403":
-          $ref: "#/components/responses/Forbidden"
+          $ref: "common.yaml#/components/responses/Forbidden"
         "404":
-          $ref: "#/components/responses/NotFound"
+          $ref: "common.yaml#/components/responses/NotFound"
         "502":
-          $ref: "#/components/responses/BadGateway"
+          $ref: "common.yaml#/components/responses/BadGateway"
+        default:
+          $ref: "common.yaml#/components/responses/Problem"
     post:
       operationId: createRegistrationType
       parameters:
-        - $ref: "#/components/parameters/EventId"
+        - $ref: "common.yaml#/components/parameters/EventId"
       requestBody:
         $ref: "#/components/requestBodies/RegistrationTypeRequest"
       responses:
         "201":
           $ref: "#/components/responses/RegistrationType"
         "400":
-          $ref: "#/components/responses/BadRequest"
+          $ref: "common.yaml#/components/responses/BadRequest"
         "401":
-          $ref: "#/components/responses/Unauthorized"
+          $ref: "common.yaml#/components/responses/Unauthorized"
         "403":
-          $ref: "#/components/responses/Forbidden"
+          $ref: "common.yaml#/components/responses/Forbidden"
         "404":
-          $ref: "#/components/responses/NotFound"
+          $ref: "common.yaml#/components/responses/NotFound"
         "409":
-          $ref: "#/components/responses/Conflict"
+          $ref: "common.yaml#/components/responses/Conflict"
         "429":
-          $ref: "#/components/responses/TooManyRequests"
+          $ref: "common.yaml#/components/responses/TooManyRequests"
         "502":
-          $ref: "#/components/responses/BadGateway"
+          $ref: "common.yaml#/components/responses/BadGateway"
         "503":
-          $ref: "#/components/responses/ServiceUnavailable"
+          $ref: "common.yaml#/components/responses/ServiceUnavailable"
+        default:
+          $ref: "common.yaml#/components/responses/Problem"
   /api/organizer/events/{eventId}/registration-types/{typeId}:
     put:
       operationId: updateRegistrationType
       parameters:
-        - $ref: "#/components/parameters/EventId"
+        - $ref: "common.yaml#/components/parameters/EventId"
         - $ref: "#/components/parameters/TypeId"
       requestBody:
         $ref: "#/components/requestBodies/RegistrationTypeRequest"
@@ -350,67 +386,73 @@ paths:
         "200":
           $ref: "#/components/responses/RegistrationType"
         "400":
-          $ref: "#/components/responses/BadRequest"
+          $ref: "common.yaml#/components/responses/BadRequest"
         "401":
-          $ref: "#/components/responses/Unauthorized"
+          $ref: "common.yaml#/components/responses/Unauthorized"
         "403":
-          $ref: "#/components/responses/Forbidden"
+          $ref: "common.yaml#/components/responses/Forbidden"
         "404":
-          $ref: "#/components/responses/NotFound"
+          $ref: "common.yaml#/components/responses/NotFound"
         "409":
-          $ref: "#/components/responses/Conflict"
+          $ref: "common.yaml#/components/responses/Conflict"
         "429":
-          $ref: "#/components/responses/TooManyRequests"
+          $ref: "common.yaml#/components/responses/TooManyRequests"
         "502":
-          $ref: "#/components/responses/BadGateway"
+          $ref: "common.yaml#/components/responses/BadGateway"
         "503":
-          $ref: "#/components/responses/ServiceUnavailable"
+          $ref: "common.yaml#/components/responses/ServiceUnavailable"
+        default:
+          $ref: "common.yaml#/components/responses/Problem"
   /api/organizer/events/{eventId}/speakers:
     get:
       operationId: listOrganizerSpeakers
       parameters:
-        - $ref: "#/components/parameters/EventId"
+        - $ref: "common.yaml#/components/parameters/EventId"
       responses:
         "200":
           $ref: "#/components/responses/Speakers"
         "401":
-          $ref: "#/components/responses/Unauthorized"
+          $ref: "common.yaml#/components/responses/Unauthorized"
         "403":
-          $ref: "#/components/responses/Forbidden"
+          $ref: "common.yaml#/components/responses/Forbidden"
         "404":
-          $ref: "#/components/responses/NotFound"
+          $ref: "common.yaml#/components/responses/NotFound"
         "502":
-          $ref: "#/components/responses/BadGateway"
+          $ref: "common.yaml#/components/responses/BadGateway"
+        default:
+          $ref: "common.yaml#/components/responses/Problem"
     post:
       operationId: createSpeaker
       parameters:
-        - $ref: "#/components/parameters/EventId"
+        - $ref: "common.yaml#/components/parameters/EventId"
       requestBody:
         $ref: "#/components/requestBodies/SpeakerRequest"
       responses:
         "201":
           $ref: "#/components/responses/Speaker"
         "400":
-          $ref: "#/components/responses/BadRequest"
+          $ref: "common.yaml#/components/responses/BadRequest"
         "401":
-          $ref: "#/components/responses/Unauthorized"
+          $ref: "common.yaml#/components/responses/Unauthorized"
         "403":
-          $ref: "#/components/responses/Forbidden"
+          $ref: "common.yaml#/components/responses/Forbidden"
         "404":
-          $ref: "#/components/responses/NotFound"
+          $ref: "common.yaml#/components/responses/NotFound"
         "409":
-          $ref: "#/components/responses/Conflict"
+          $ref: "common.yaml#/components/responses/Conflict"
         "429":
-          $ref: "#/components/responses/TooManyRequests"
+          $ref: "common.yaml#/components/responses/TooManyRequests"
         "502":
-          $ref: "#/components/responses/BadGateway"
+          $ref: "common.yaml#/components/responses/BadGateway"
         "503":
-          $ref: "#/components/responses/ServiceUnavailable"
+          $ref: "common.yaml#/components/responses/ServiceUnavailable"
+        default:
+          $ref: "common.yaml#/components/responses/Problem"
   /api/organizer/events/{eventId}/speakers/{speakerId}:
     put:
       operationId: updateSpeaker
       parameters:
-        - $ref: "#/components/parameters/EventId"
+        - $ref: "common.yaml#/components/parameters/EventId"
         - $ref: "#/components/parameters/SpeakerId"
       requestBody:
         $ref: "#/components/requestBodies/SpeakerRequest"
@@ -418,89 +460,97 @@ paths:
         "200":
           $ref: "#/components/responses/Speaker"
         "400":
-          $ref: "#/components/responses/BadRequest"
+          $ref: "common.yaml#/components/responses/BadRequest"
         "401":
-          $ref: "#/components/responses/Unauthorized"
+          $ref: "common.yaml#/components/responses/Unauthorized"
         "403":
-          $ref: "#/components/responses/Forbidden"
+          $ref: "common.yaml#/components/responses/Forbidden"
         "404":
-          $ref: "#/components/responses/NotFound"
+          $ref: "common.yaml#/components/responses/NotFound"
         "409":
-          $ref: "#/components/responses/Conflict"
+          $ref: "common.yaml#/components/responses/Conflict"
         "429":
-          $ref: "#/components/responses/TooManyRequests"
+          $ref: "common.yaml#/components/responses/TooManyRequests"
         "502":
-          $ref: "#/components/responses/BadGateway"
+          $ref: "common.yaml#/components/responses/BadGateway"
         "503":
-          $ref: "#/components/responses/ServiceUnavailable"
+          $ref: "common.yaml#/components/responses/ServiceUnavailable"
+        default:
+          $ref: "common.yaml#/components/responses/Problem"
     delete:
       operationId: deleteSpeaker
       parameters:
-        - $ref: "#/components/parameters/EventId"
+        - $ref: "common.yaml#/components/parameters/EventId"
         - $ref: "#/components/parameters/SpeakerId"
       responses:
         "204":
           description: Deleted.
         "401":
-          $ref: "#/components/responses/Unauthorized"
+          $ref: "common.yaml#/components/responses/Unauthorized"
         "403":
-          $ref: "#/components/responses/Forbidden"
+          $ref: "common.yaml#/components/responses/Forbidden"
         "404":
-          $ref: "#/components/responses/NotFound"
+          $ref: "common.yaml#/components/responses/NotFound"
         "409":
-          $ref: "#/components/responses/Conflict"
+          $ref: "common.yaml#/components/responses/Conflict"
         "429":
-          $ref: "#/components/responses/TooManyRequests"
+          $ref: "common.yaml#/components/responses/TooManyRequests"
         "502":
-          $ref: "#/components/responses/BadGateway"
+          $ref: "common.yaml#/components/responses/BadGateway"
         "503":
-          $ref: "#/components/responses/ServiceUnavailable"
+          $ref: "common.yaml#/components/responses/ServiceUnavailable"
+        default:
+          $ref: "common.yaml#/components/responses/Problem"
   /api/organizer/events/{eventId}/sessions:
     get:
       operationId: listOrganizerSessions
       parameters:
-        - $ref: "#/components/parameters/EventId"
+        - $ref: "common.yaml#/components/parameters/EventId"
       responses:
         "200":
           $ref: "#/components/responses/Sessions"
         "401":
-          $ref: "#/components/responses/Unauthorized"
+          $ref: "common.yaml#/components/responses/Unauthorized"
         "403":
-          $ref: "#/components/responses/Forbidden"
+          $ref: "common.yaml#/components/responses/Forbidden"
         "404":
-          $ref: "#/components/responses/NotFound"
+          $ref: "common.yaml#/components/responses/NotFound"
         "502":
-          $ref: "#/components/responses/BadGateway"
+          $ref: "common.yaml#/components/responses/BadGateway"
+        default:
+          $ref: "common.yaml#/components/responses/Problem"
     post:
       operationId: createSession
       parameters:
-        - $ref: "#/components/parameters/EventId"
+        - $ref: "common.yaml#/components/parameters/EventId"
       requestBody:
         $ref: "#/components/requestBodies/SessionRequest"
       responses:
         "201":
           $ref: "#/components/responses/Session"
         "400":
-          $ref: "#/components/responses/BadRequest"
+          $ref: "common.yaml#/components/responses/BadRequest"
         "401":
-          $ref: "#/components/responses/Unauthorized"
+          $ref: "common.yaml#/components/responses/Unauthorized"
         "403":
-          $ref: "#/components/responses/Forbidden"
+          $ref: "common.yaml#/components/responses/Forbidden"
         "404":
-          $ref: "#/components/responses/NotFound"
+          $ref: "common.yaml#/components/responses/NotFound"
         "409":
-          $ref: "#/components/responses/Conflict"
+          $ref: "common.yaml#/components/responses/Conflict"
         "429":
-          $ref: "#/components/responses/TooManyRequests"
+          $ref: "common.yaml#/components/responses/TooManyRequests"
         "502":
-          $ref: "#/components/responses/BadGateway"
+          $ref: "common.yaml#/components/responses/BadGateway"
         "503":
-          $ref: "#/components/responses/ServiceUnavailable"
+          $ref: "common.yaml#/components/responses/ServiceUnavailable"
+        default:
+          $ref: "common.yaml#/components/responses/Problem"
   /api/organizer/events/{eventId}/sessions/{sessionId}:
     put:
       operationId: updateSession
       parameters:
-        - $ref: "#/components/parameters/EventId"
+        - $ref: "common.yaml#/components/parameters/EventId"
         - $ref: "#/components/parameters/SessionId"
       requestBody:
         $ref: "#/components/requestBodies/SessionRequest"
@@ -508,48 +558,52 @@ paths:
         "200":
           $ref: "#/components/responses/Session"
         "400":
-          $ref: "#/components/responses/BadRequest"
+          $ref: "common.yaml#/components/responses/BadRequest"
         "401":
-          $ref: "#/components/responses/Unauthorized"
+          $ref: "common.yaml#/components/responses/Unauthorized"
         "403":
-          $ref: "#/components/responses/Forbidden"
+          $ref: "common.yaml#/components/responses/Forbidden"
         "404":
-          $ref: "#/components/responses/NotFound"
+          $ref: "common.yaml#/components/responses/NotFound"
         "409":
-          $ref: "#/components/responses/Conflict"
+          $ref: "common.yaml#/components/responses/Conflict"
         "429":
-          $ref: "#/components/responses/TooManyRequests"
+          $ref: "common.yaml#/components/responses/TooManyRequests"
         "502":
-          $ref: "#/components/responses/BadGateway"
+          $ref: "common.yaml#/components/responses/BadGateway"
         "503":
-          $ref: "#/components/responses/ServiceUnavailable"
+          $ref: "common.yaml#/components/responses/ServiceUnavailable"
+        default:
+          $ref: "common.yaml#/components/responses/Problem"
     delete:
       operationId: deleteSession
       parameters:
-        - $ref: "#/components/parameters/EventId"
+        - $ref: "common.yaml#/components/parameters/EventId"
         - $ref: "#/components/parameters/SessionId"
       responses:
         "204":
           description: Deleted.
         "401":
-          $ref: "#/components/responses/Unauthorized"
+          $ref: "common.yaml#/components/responses/Unauthorized"
         "403":
-          $ref: "#/components/responses/Forbidden"
+          $ref: "common.yaml#/components/responses/Forbidden"
         "404":
-          $ref: "#/components/responses/NotFound"
+          $ref: "common.yaml#/components/responses/NotFound"
         "409":
-          $ref: "#/components/responses/Conflict"
+          $ref: "common.yaml#/components/responses/Conflict"
         "429":
-          $ref: "#/components/responses/TooManyRequests"
+          $ref: "common.yaml#/components/responses/TooManyRequests"
         "502":
-          $ref: "#/components/responses/BadGateway"
+          $ref: "common.yaml#/components/responses/BadGateway"
         "503":
-          $ref: "#/components/responses/ServiceUnavailable"
+          $ref: "common.yaml#/components/responses/ServiceUnavailable"
+        default:
+          $ref: "common.yaml#/components/responses/Problem"
   /api/organizer/events/{eventId}/surveys:
     get:
       operationId: listSurveys
       parameters:
-        - $ref: "#/components/parameters/EventId"
+        - $ref: "common.yaml#/components/parameters/EventId"
       responses:
         "200":
           description: Surveys.
@@ -560,17 +614,19 @@ paths:
                 items:
                   $ref: "#/components/schemas/Survey"
         "401":
-          $ref: "#/components/responses/Unauthorized"
+          $ref: "common.yaml#/components/responses/Unauthorized"
         "403":
-          $ref: "#/components/responses/Forbidden"
+          $ref: "common.yaml#/components/responses/Forbidden"
         "404":
-          $ref: "#/components/responses/NotFound"
+          $ref: "common.yaml#/components/responses/NotFound"
         "502":
-          $ref: "#/components/responses/BadGateway"
+          $ref: "common.yaml#/components/responses/BadGateway"
+        default:
+          $ref: "common.yaml#/components/responses/Problem"
     post:
       operationId: createSurvey
       parameters:
-        - $ref: "#/components/parameters/EventId"
+        - $ref: "common.yaml#/components/parameters/EventId"
       requestBody:
         $ref: "#/components/requestBodies/SurveyRequest"
       responses:
@@ -581,21 +637,23 @@ paths:
               schema:
                 $ref: "#/components/schemas/Survey"
         "400":
-          $ref: "#/components/responses/BadRequest"
+          $ref: "common.yaml#/components/responses/BadRequest"
         "401":
-          $ref: "#/components/responses/Unauthorized"
+          $ref: "common.yaml#/components/responses/Unauthorized"
         "403":
-          $ref: "#/components/responses/Forbidden"
+          $ref: "common.yaml#/components/responses/Forbidden"
         "404":
-          $ref: "#/components/responses/NotFound"
+          $ref: "common.yaml#/components/responses/NotFound"
         "409":
-          $ref: "#/components/responses/Conflict"
+          $ref: "common.yaml#/components/responses/Conflict"
         "429":
-          $ref: "#/components/responses/TooManyRequests"
+          $ref: "common.yaml#/components/responses/TooManyRequests"
         "502":
-          $ref: "#/components/responses/BadGateway"
+          $ref: "common.yaml#/components/responses/BadGateway"
         "503":
-          $ref: "#/components/responses/ServiceUnavailable"
+          $ref: "common.yaml#/components/responses/ServiceUnavailable"
+        default:
+          $ref: "common.yaml#/components/responses/Problem"
 components:
   securitySchemes:
     bearerAuth:
@@ -603,13 +661,6 @@ components:
       scheme: bearer
       bearerFormat: JWT
   parameters:
-    EventId:
-      name: eventId
-      in: path
-      required: true
-      schema:
-        type: string
-        format: uuid
     QuestionId:
       name: questionId
       in: path
@@ -753,59 +804,6 @@ components:
             type: array
             items:
               $ref: "#/components/schemas/Session"
-    BadRequest:
-      description: Bad request.
-      content:
-        application/problem+json:
-          schema:
-            $ref: "#/components/schemas/ProblemDetail"
-    Unauthorized:
-      description: Missing, invalid or expired bearer token (the gateway answers).
-      headers:
-        WWW-Authenticate:
-          description: 'The gateway''s challenge: `Bearer` when no token was sent, `Bearer error="invalid_token"` for a bad or expired token.'
-          schema:
-            type: string
-      content:
-        application/problem+json:
-          schema:
-            $ref: "#/components/schemas/ProblemDetail"
-    TooManyRequests:
-      description: nginx throttled this client IP.
-      content:
-        application/problem+json:
-          schema:
-            $ref: "#/components/schemas/ProblemDetail"
-    BadGateway:
-      description: The gateway could not reach this service.
-      content:
-        application/problem+json:
-          schema:
-            $ref: "#/components/schemas/ProblemDetail"
-    Forbidden:
-      description: Forbidden.
-      content:
-        application/problem+json:
-          schema:
-            $ref: "#/components/schemas/ProblemDetail"
-    NotFound:
-      description: Not found.
-      content:
-        application/problem+json:
-          schema:
-            $ref: "#/components/schemas/ProblemDetail"
-    Conflict:
-      description: Conflict, for example the event is no longer a draft, is cancelled, or has already started.
-      content:
-        application/problem+json:
-          schema:
-            $ref: "#/components/schemas/ProblemDetail"
-    ServiceUnavailable:
-      description: The event's row lock timed out; nothing changed, retry (CAP-7).
-      content:
-        application/problem+json:
-          schema:
-            $ref: "#/components/schemas/ProblemDetail"
   schemas:
     EventRequest:
       type: object
@@ -821,8 +819,7 @@ components:
           minLength: 1
           maxLength: 4000
         eventFormat:
-          type: string
-          enum: [IN_PERSON, ONLINE, HYBRID]
+          $ref: "common.yaml#/components/schemas/EventFormat"
         category:
           type: string
           minLength: 1
@@ -873,8 +870,7 @@ components:
         title:
           type: string
         eventFormat:
-          type: string
-          enum: [IN_PERSON, ONLINE, HYBRID]
+          $ref: "common.yaml#/components/schemas/EventFormat"
         category:
           type: string
         bannerImageUrl:
@@ -897,8 +893,7 @@ components:
           type: integer
           minimum: 1
         status:
-          type: string
-          enum: [DRAFT, PUBLISHED, CANCELLED]
+          $ref: "common.yaml#/components/schemas/EventStatus"
     EventDetail:
       type: object
       required: [id, title, eventFormat, category, venueName, venueCity, venueAddress, timezone, startsAt, endsAt, capacity, status, description, createdAt, updatedAt]
@@ -909,8 +904,7 @@ components:
         title:
           type: string
         eventFormat:
-          type: string
-          enum: [IN_PERSON, ONLINE, HYBRID]
+          $ref: "common.yaml#/components/schemas/EventFormat"
         category:
           type: string
         bannerImageUrl:
@@ -933,8 +927,7 @@ components:
           type: integer
           minimum: 1
         status:
-          type: string
-          enum: [DRAFT, PUBLISHED, CANCELLED]
+          $ref: "common.yaml#/components/schemas/EventStatus"
         description:
           type: string
         createdAt:
@@ -953,8 +946,7 @@ components:
           maxLength: 500
           pattern: '^[^\x00-\x1F\x7F-\x9F]*$'
         questionType:
-          type: string
-          enum: [TEXT, LONG_TEXT, YES_NO, RATING_1_TO_5]
+          $ref: "common.yaml#/components/schemas/QuestionType"
         required:
           type: boolean
         sortOrder:
@@ -975,8 +967,7 @@ components:
         questionText:
           type: string
         questionType:
-          type: string
-          enum: [TEXT, LONG_TEXT, YES_NO, RATING_1_TO_5]
+          $ref: "common.yaml#/components/schemas/QuestionType"
         required:
           type: boolean
         sortOrder:
@@ -1102,8 +1093,7 @@ components:
           type: integer
           minimum: 1
         status:
-          type: string
-          enum: [DRAFT, PUBLISHED, CANCELLED]
+          $ref: "common.yaml#/components/schemas/SessionStatus"
         speakerIds:
           type: array
           maxItems: 50
@@ -1136,8 +1126,7 @@ components:
           type: integer
           minimum: 1
         status:
-          type: string
-          enum: [DRAFT, PUBLISHED, CANCELLED]
+          $ref: "common.yaml#/components/schemas/SessionStatus"
         speakers:
           type: array
           items:
@@ -1167,8 +1156,7 @@ components:
           maxLength: 500
           pattern: '^[^\x00-\x1F\x7F-\x9F]*$'
         questionType:
-          type: string
-          enum: [TEXT, LONG_TEXT, YES_NO, RATING_1_TO_5]
+          $ref: "common.yaml#/components/schemas/QuestionType"
         required:
           type: boolean
         sortOrder:
@@ -1204,28 +1192,8 @@ components:
         questionText:
           type: string
         questionType:
-          type: string
-          enum: [TEXT, LONG_TEXT, YES_NO, RATING_1_TO_5]
+          $ref: "common.yaml#/components/schemas/QuestionType"
         required:
           type: boolean
         sortOrder:
           type: integer
-    ProblemDetail:
-      type: object
-      description: RFC 9457 problem detail. `type` is omitted, which means `about:blank`. `fields` appears only on validation errors.
-      required: [title, status]
-      properties:
-        type:
-          type: string
-        title:
-          type: string
-        status:
-          type: integer
-        detail:
-          type: string
-        instance:
-          type: string
-        fields:
-          type: object
-          additionalProperties:
-            type: string

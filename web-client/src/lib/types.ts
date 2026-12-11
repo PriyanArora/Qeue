@@ -7,17 +7,17 @@ type RegSchemas = Reg.components['schemas'];
 
 export type User = IdentitySchemas['User'];
 export type AuthResponse = IdentitySchemas['AuthResponse'];
-export type Role = User['role'];
+export type Role = IdentitySchemas['Role'];
 
 export type EventSummary = EventSchemas['EventSummary'];
 export type EventDetail = EventSchemas['EventDetail'];
 export type EventRequest = EventSchemas['EventRequest'];
-export type EventFormat = EventRequest['eventFormat'];
-export type EventStatus = EventSummary['status'];
+export type EventFormat = EventSchemas['EventFormat'];
+export type EventStatus = EventSchemas['EventStatus'];
 
 export type RegistrationQuestionRequest = EventSchemas['RegistrationQuestionRequest'];
 export type RegistrationQuestion = EventSchemas['RegistrationQuestion'];
-export type QuestionType = RegistrationQuestionRequest['questionType'];
+export type QuestionType = EventSchemas['QuestionType'];
 export type RegistrationTypeRequest = EventSchemas['RegistrationTypeRequest'];
 export type RegistrationType = EventSchemas['RegistrationType'];
 
@@ -25,6 +25,7 @@ export type SpeakerRequest = EventSchemas['SpeakerRequest'];
 export type Speaker = EventSchemas['Speaker'];
 export type SessionRequest = EventSchemas['SessionRequest'];
 export type Session = EventSchemas['Session'];
+export type SessionStatus = EventSchemas['SessionStatus'];
 
 export type SurveyRequest = EventSchemas['SurveyRequest'];
 export type SurveyQuestionRequest = EventSchemas['SurveyQuestionRequest'];
@@ -33,8 +34,8 @@ export type Survey = EventSchemas['Survey'];
 export type RegistrationRequest = RegSchemas['RegistrationRequest'];
 export type RegistrationAnswer = RegSchemas['RegistrationAnswer'];
 export type Registration = RegSchemas['Registration'];
-export type RegistrationStatus = Registration['status'];
-export type CheckInStatus = Registration['checkInStatus'];
+export type RegistrationStatus = RegSchemas['RegistrationStatus'];
+export type CheckInStatus = RegSchemas['CheckInStatus'];
 export type Ticket = RegSchemas['Ticket'];
 export type CheckInResponse = RegSchemas['CheckInResponse'];
 export type Analytics = RegSchemas['Analytics'];
