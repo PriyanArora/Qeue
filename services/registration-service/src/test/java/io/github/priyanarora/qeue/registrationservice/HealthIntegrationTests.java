@@ -22,6 +22,7 @@ class HealthIntegrationTests extends RegistrationIntegrationTest {
         assertThat(mvc.get().uri("/actuator/prometheus"))
                 .hasStatusOk()
                 .bodyText()
+                .contains("outbox_oldest_pending_age_seconds")
                 .contains("uri=\"/api/events/{eventId}/availability\"")
                 .doesNotContain(eventId);
     }

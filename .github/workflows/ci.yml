@@ -84,6 +84,9 @@ jobs:
         run: |
           cp deploy/k8s/overlays/local/local.env.example deploy/k8s/overlays/local/local.env
           kubectl kustomize deploy/k8s/overlays/local > /dev/null
+      - name: Check alert rules
+        # Dependabot does not read this image tag, so bump it by hand
+        run: docker run --rm -v "$PWD/deploy/prometheus:/p:ro" --entrypoint promtool prom/prometheus:v3.13.7 check rules /p/alerts.yml
 
   workflow-lint:
     runs-on: ubuntu-latest

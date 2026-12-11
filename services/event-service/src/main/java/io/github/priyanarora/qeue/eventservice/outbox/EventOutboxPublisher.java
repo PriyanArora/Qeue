@@ -2,8 +2,11 @@ package io.github.priyanarora.qeue.eventservice.outbox;
 
 import io.github.priyanarora.qeue.eventservice.web.RequestIdFilter;
 
+import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.amqp.AmqpException;
 import org.springframework.amqp.core.MessagePostProcessor;
 import org.springframework.amqp.core.MessageProperties;
@@ -30,6 +33,7 @@ public class EventOutboxPublisher {
     private static final long PUBLISH_INTERVAL_MS = 5000;
     private static final int BATCH_SIZE = 100;
     private static final Duration RETENTION = Duration.ofDays(7);
+    private static final String OLDEST_PENDING_AGE = "outbox.oldest.pending.age";
 
     private final EventOutboxRepository outboxRepository;
     private final RabbitTemplate rabbitTemplate;
@@ -40,11 +44,15 @@ public class EventOutboxPublisher {
             EventOutboxRepository outboxRepository,
             RabbitTemplate rabbitTemplate,
             @Value("${qeue.rabbitmq.publisher-enabled}") boolean publisherEnabled,
-            Clock clock) {
+            Clock clock,
+            MeterRegistry meterRegistry) {
         this.outboxRepository = outboxRepository;
         this.rabbitTemplate = rabbitTemplate;
         this.publisherEnabled = publisherEnabled;
         this.clock = clock;
+        Gauge.builder(OLDEST_PENDING_AGE, this, publisher -> publisher.oldestPendingAgeSeconds())
+                .baseUnit("seconds")
+                .register(meterRegistry);
     }
 
     @Scheduled(fixedDelay = PUBLISH_INTERVAL_MS)
@@ -76,7 +84,7 @@ public class EventOutboxPublisher {
         int publishedCount = 0;
 
         for (EventOutboxMessage message : pending) {
-            if (!publishOne(message)) {
+            if (!publishTagged(message)) {
                 // Stops so later rows never overtake this one, and the next run retries it
                 break;
             }
@@ -85,6 +93,17 @@ public class EventOutboxPublisher {
         }
 
         return publishedCount;
+    }
+
+    // The row's request id tags every line logged while it is sent
+    private boolean publishTagged(EventOutboxMessage message) {
+        if (message.getRequestId() == null) {
+            return publishOne(message);
+        }
+
+        try (MDC.MDCCloseable ignored = MDC.putCloseable(RequestIdFilter.MDC_KEY, message.getRequestId())) {
+            return publishOne(message);
+        }
     }
 
     // ponytail: one confirm and one row save per message, use a @Modifying update when volume needs it
@@ -117,12 +136,21 @@ public class EventOutboxPublisher {
             return false;
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
+            log.warn("Outbox send interrupted, will retry action=publish_outbox messageId={}", message.getId());
             return false;
         }
 
         message.markPublished(clock.instant());
         outboxRepository.save(message);
         return true;
+    }
+
+    // The head pending row by seq is the one every later row waits behind
+    private long oldestPendingAgeSeconds() {
+        return outboxRepository.findByStatusOrderBySeqAsc(OutboxStatus.PENDING, Limit.of(1)).stream()
+                .findFirst()
+                .map(head -> Duration.between(head.getCreatedAt(), clock.instant()).toSeconds())
+                .orElse(0L);
     }
 
     private void logRetry(EventOutboxMessage message, String reason) {
