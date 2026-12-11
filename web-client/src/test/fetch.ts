@@ -3,6 +3,7 @@ import { vi } from 'vitest';
 interface Reply {
   status?: number;
   body?: unknown;
+  headers?: Record<string, string>;
 }
 
 /** Handlers keyed by "METHOD /path?query", each given the parsed JSON request body. */
@@ -21,7 +22,7 @@ async function replyFor(key: string, bodyText: string): Promise<Response> {
 
   const reply = await handler(bodyText ? JSON.parse(bodyText) : undefined);
   const body = reply.body === undefined ? null : JSON.stringify(reply.body);
-  return new Response(body, { status: reply.status ?? 200, headers: { 'Content-Type': 'application/json' } });
+  return new Response(body, { status: reply.status ?? 200, headers: { 'Content-Type': 'application/json', ...reply.headers } });
 }
 
 /** The "METHOD /path?query" key and body text of a fetch call. */

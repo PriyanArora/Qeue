@@ -37,6 +37,8 @@ type Paths = Identity.paths & EventApi.paths & RegistrationApi.paths;
 
 const UNEXPECTED_RESPONSE = 'The server sent an unexpected response. Try again.';
 const NETWORK_ERROR = 'Could not reach the server. Check your connection and try again.';
+const REQUEST_ID_HEADER = 'X-Request-ID';
+const FIRST_SERVER_ERROR = 500;
 
 /** Maps every non-2xx to ApiError, a failed fetch to status 0 and a non-JSON 2xx JSON call to an error. */
 const problemMiddleware: Middleware = {
@@ -44,7 +46,8 @@ const problemMiddleware: Middleware = {
     if (!response.ok) {
       const body: unknown = await response.json().catch(() => null);
       const problem: Partial<ProblemDetail> = typeof body === 'object' && body !== null ? body : {};
-      throw new ApiError(response.status, problem.detail || defaultMessage(response.status), problem.fields);
+      const detail = problem.detail || defaultMessage(response.status);
+      throw new ApiError(response.status, withRequestId(detail, response), problem.fields);
     }
 
     const text = options.parseAs === 'json' ? await response.clone().text() : '';
@@ -114,6 +117,17 @@ export const PAGED_LIST = { pageParamName: 'page', initialPageParam: 0, getNextP
 /** Message to show for a failed call: the server's own text for ApiError, else `fallback`. */
 export function errorMessage(err: unknown, fallback: string): string {
   return err instanceof ApiError ? err.message : fallback;
+}
+
+// ponytail: browser errors are not reported until a log sink exists, so a 5xx shows the id to quote instead
+function withRequestId(detail: string, response: Response): string {
+  const requestId = response.headers.get(REQUEST_ID_HEADER);
+
+  if (response.status < FIRST_SERVER_ERROR || !requestId) {
+    return detail;
+  }
+
+  return `${detail} Request ID: ${requestId}`;
 }
 
 function defaultMessage(status: number): string {

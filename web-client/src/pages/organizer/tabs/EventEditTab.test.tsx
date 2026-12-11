@@ -67,6 +67,21 @@ describe('organizer event details', () => {
     expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
   });
 
+  it('serverErrorToastShowsRequestId (ERR14)', async () => {
+    const failed = vi.spyOn(toast, 'error').mockImplementation(() => '');
+    mockEdit(() => ({
+      status: 500,
+      body: { status: 500, detail: 'Unexpected server error' },
+      headers: { 'X-Request-ID': 'req-500' },
+    }));
+    const user = userEvent.setup();
+    renderApp(detailsPath, organizer);
+
+    await user.click(await screen.findByRole('button', { name: 'Save changes' }));
+
+    await vi.waitFor(() => expect(failed).toHaveBeenCalledWith('Unexpected server error Request ID: req-500'));
+  });
+
   it('publishedEventDetailsAreReadOnly (WEB7)', async () => {
     mockApi({ [`GET /api/organizer/events/${event.id}`]: () => ({ body: event }) });
     renderApp(detailsPath, organizer);
