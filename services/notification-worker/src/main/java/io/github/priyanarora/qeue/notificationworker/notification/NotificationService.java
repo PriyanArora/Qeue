@@ -33,7 +33,7 @@ class NotificationService {
         deliver(notificationLog, message, notificationType);
     }
 
-    // A missing or FAILED row is sent again and saved with the new status
+    // A missing, FAILED or REJECTED row is sent again and saved with the new status
     private void deliver(NotificationLog notificationLog,
                          RegistrationNotificationMessage message,
                          NotificationType notificationType) {

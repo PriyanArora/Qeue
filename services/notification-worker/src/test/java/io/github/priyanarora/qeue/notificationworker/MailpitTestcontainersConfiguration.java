@@ -14,7 +14,8 @@ public class MailpitTestcontainersConfiguration {
     private static final int API_PORT = 8025;
     // The same image as Compose
     private static final GenericContainer<?> MAILPIT = new GenericContainer<>("axllent/mailpit:v1.34")
-            .withExposedPorts(SMTP_PORT, API_PORT);
+            .withExposedPorts(SMTP_PORT, API_PORT)
+            .withEnv("MP_ENABLE_CHAOS", "true");
 
     // No destroy method, so a closing context leaves the shared container running.
     @Bean(destroyMethod = "")
