@@ -112,7 +112,7 @@ components:
           schema:
             $ref: "#/components/schemas/ProblemDetail"
     ServiceUnavailable:
-      description: The event's row lock timed out. Nothing changed, so retry.
+      description: A row lock wait, a statement or a wait for a pooled connection ran past its limit. Nothing changed, so retry.
       headers:
         X-Request-ID:
           $ref: "#/components/headers/RequestId"

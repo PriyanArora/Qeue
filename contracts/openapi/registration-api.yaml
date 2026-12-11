@@ -66,6 +66,8 @@ paths:
           description: The event is unknown, a draft or cancelled.
         "502":
           $ref: "common.yaml#/components/responses/BadGateway"
+        "503":
+          $ref: "common.yaml#/components/responses/ServiceUnavailable"
         default:
           $ref: "common.yaml#/components/responses/Problem"
   /api/registrations/{registrationId}/cancel:
@@ -111,6 +113,8 @@ paths:
           $ref: "common.yaml#/components/responses/Forbidden"
         "502":
           $ref: "common.yaml#/components/responses/BadGateway"
+        "503":
+          $ref: "common.yaml#/components/responses/ServiceUnavailable"
         default:
           $ref: "common.yaml#/components/responses/Problem"
   /api/me/events/{eventId}/registration:
@@ -131,6 +135,8 @@ paths:
           $ref: "common.yaml#/components/responses/Forbidden"
         "502":
           $ref: "common.yaml#/components/responses/BadGateway"
+        "503":
+          $ref: "common.yaml#/components/responses/ServiceUnavailable"
         default:
           $ref: "common.yaml#/components/responses/Problem"
   /api/me/registrations/{registrationId}/ticket:
@@ -160,6 +166,8 @@ paths:
           $ref: "common.yaml#/components/responses/Conflict"
         "502":
           $ref: "common.yaml#/components/responses/BadGateway"
+        "503":
+          $ref: "common.yaml#/components/responses/ServiceUnavailable"
         default:
           $ref: "common.yaml#/components/responses/Problem"
   /api/organizer/events/{eventId}/registrations:
@@ -200,6 +208,8 @@ paths:
           $ref: "common.yaml#/components/responses/NotFound"
         "502":
           $ref: "common.yaml#/components/responses/BadGateway"
+        "503":
+          $ref: "common.yaml#/components/responses/ServiceUnavailable"
         default:
           $ref: "common.yaml#/components/responses/Problem"
   /api/organizer/events/{eventId}/registrations/{registrationId}:
@@ -223,6 +233,8 @@ paths:
           $ref: "common.yaml#/components/responses/NotFound"
         "502":
           $ref: "common.yaml#/components/responses/BadGateway"
+        "503":
+          $ref: "common.yaml#/components/responses/ServiceUnavailable"
         default:
           $ref: "common.yaml#/components/responses/Problem"
   /api/organizer/events/{eventId}/registrations/export.csv:
@@ -249,6 +261,8 @@ paths:
           $ref: "common.yaml#/components/responses/NotFound"
         "502":
           $ref: "common.yaml#/components/responses/BadGateway"
+        "503":
+          $ref: "common.yaml#/components/responses/ServiceUnavailable"
         default:
           $ref: "common.yaml#/components/responses/Problem"
   /api/organizer/events/{eventId}/check-in:
@@ -311,6 +325,8 @@ paths:
           $ref: "common.yaml#/components/responses/NotFound"
         "502":
           $ref: "common.yaml#/components/responses/BadGateway"
+        "503":
+          $ref: "common.yaml#/components/responses/ServiceUnavailable"
         default:
           $ref: "common.yaml#/components/responses/Problem"
   /api/events/{eventId}/surveys/{surveyId}/responses:
@@ -346,6 +362,8 @@ paths:
           $ref: "common.yaml#/components/responses/TooManyRequests"
         "502":
           $ref: "common.yaml#/components/responses/BadGateway"
+        "503":
+          $ref: "common.yaml#/components/responses/ServiceUnavailable"
         default:
           $ref: "common.yaml#/components/responses/Problem"
   /api/organizer/events/{eventId}/surveys/{surveyId}/responses:
@@ -371,6 +389,8 @@ paths:
           $ref: "common.yaml#/components/responses/NotFound"
         "502":
           $ref: "common.yaml#/components/responses/BadGateway"
+        "503":
+          $ref: "common.yaml#/components/responses/ServiceUnavailable"
         default:
           $ref: "common.yaml#/components/responses/Problem"
 components:
