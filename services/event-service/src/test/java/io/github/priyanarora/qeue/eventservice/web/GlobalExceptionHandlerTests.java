@@ -3,42 +3,27 @@ package io.github.priyanarora.qeue.eventservice.web;
 import io.github.priyanarora.qeue.eventservice.EventIntegrationTest;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.dao.DataIntegrityViolationException;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 class GlobalExceptionHandlerTests extends EventIntegrationTest {
-    private final MockMvcTester throwing = MockMvcTester.of(List.of(new ThrowingController()),
-            builder -> builder.setControllerAdvice(new GlobalExceptionHandler()).build());
-
-    @Test
-    void uniqueConstraintHitIsConflictNot500() {
-        assertThat(throwing.get().uri("/conflict"))
-                .hasStatus(HttpStatus.CONFLICT)
-                .bodyJson()
-                .extractingPath("$.detail").isEqualTo("Request conflicts with an existing record");
-    }
-
-    @Test
-    void staleVersionIsConflictNot500() {
-        assertThat(throwing.get().uri("/stale"))
-                .hasStatus(HttpStatus.CONFLICT)
-                .bodyJson()
-                .extractingPath("$.detail").isEqualTo("The event was changed by another request; reload and try again");
-    }
-
     @Test
     void unexpectedErrorReturnsProblem_ERR8() {
-        MvcTestResult result = throwing.get().uri("/boom").exchange();
+        MvcTestResult result = throwing().get().uri("/boom").exchange();
 
         assertThat(result)
                 .hasStatus(HttpStatus.INTERNAL_SERVER_ERROR)
@@ -48,21 +33,39 @@ class GlobalExceptionHandlerTests extends EventIntegrationTest {
         assertMatchesDefaultProblem(result.getResponse());
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"capacity = 0", "title = null"})
+    void checkViolationIsServerErrorNotConflict_ERR3(String change) throws Exception {
+        UUID eventId = createDraftEvent("Broken Row " + UUID.randomUUID(), 20).id();
+
+        assertThat(throwing().post().uri("/break-event").param("eventId", eventId.toString())
+                        .param("change", change))
+                .hasStatus(HttpStatus.INTERNAL_SERVER_ERROR)
+                .bodyJson()
+                .extractingPath("$.detail").isEqualTo("Unexpected server error");
+    }
+
+    private MockMvcTester throwing() {
+        return MockMvcTester.of(List.of(new ThrowingController(jdbcTemplate)),
+                builder -> builder.setControllerAdvice(new GlobalExceptionHandler()).build());
+    }
+
     @RestController
     static class ThrowingController {
-        @GetMapping("/conflict")
-        void conflict() {
-            throw new DataIntegrityViolationException("duplicate key value violates unique constraint");
-        }
+        private final JdbcTemplate jdbc;
 
-        @GetMapping("/stale")
-        void stale() {
-            throw new ObjectOptimisticLockingFailureException(Object.class, "id");
+        ThrowingController(JdbcTemplate jdbc) {
+            this.jdbc = jdbc;
         }
 
         @GetMapping("/boom")
         void boom() {
             throw new IllegalStateException("boom");
+        }
+
+        @PostMapping("/break-event")
+        void breakEvent(@RequestParam UUID eventId, @RequestParam String change) {
+            jdbc.update("update events set " + change + " where id = ?", eventId);
         }
     }
 }

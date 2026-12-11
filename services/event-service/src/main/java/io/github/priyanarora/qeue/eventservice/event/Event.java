@@ -8,7 +8,6 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
-import jakarta.persistence.Version;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
@@ -66,10 +65,6 @@ public class Event {
     @Column(nullable = false, length = 24)
     private EventStatus status;
 
-    // Concurrent writes to one event: the later commit gets 409 instead of overwriting.
-    @Version
-    private long version;
-
     @Column(nullable = false)
     @CreationTimestamp
     private Instant createdAt;
@@ -80,10 +75,6 @@ public class Event {
 
     public UUID getId() {
         return id;
-    }
-
-    public void setId(UUID id) {
-        this.id = id;
     }
 
     public UUID getOrganizerId() {

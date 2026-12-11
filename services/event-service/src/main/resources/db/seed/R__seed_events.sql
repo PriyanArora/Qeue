@@ -28,12 +28,12 @@ INSERT INTO events (
     'IN_PERSON',
     'Technology',
     'UTC',
-    (date_trunc('day', now() AT TIME ZONE 'UTC') + interval '30 days 18 hours'),
-    (date_trunc('day', now() AT TIME ZONE 'UTC') + interval '30 days 20 hours'),
+    (date_trunc('day', now(), 'UTC') + interval '30 days 18 hours'),
+    (date_trunc('day', now(), 'UTC') + interval '30 days 20 hours'),
     80,
     'PUBLISHED',
-    (now() AT TIME ZONE 'UTC'),
-    (now() AT TIME ZONE 'UTC')
+    now(),
+    now()
 ),
 (
     '11111111-1111-1111-1111-111111111002',
@@ -46,12 +46,12 @@ INSERT INTO events (
     'IN_PERSON',
     'Technology',
     'UTC',
-    (date_trunc('day', now() AT TIME ZONE 'UTC') + interval '45 days 14 hours'),
-    (date_trunc('day', now() AT TIME ZONE 'UTC') + interval '45 days 17 hours'),
+    (date_trunc('day', now(), 'UTC') + interval '45 days 14 hours'),
+    (date_trunc('day', now(), 'UTC') + interval '45 days 17 hours'),
     40,
     'PUBLISHED',
-    (now() AT TIME ZONE 'UTC'),
-    (now() AT TIME ZONE 'UTC')
+    now(),
+    now()
 ),
 (
     '11111111-1111-1111-1111-111111111003',
@@ -64,12 +64,12 @@ INSERT INTO events (
     'ONLINE',
     'Technology',
     'UTC',
-    (date_trunc('day', now() AT TIME ZONE 'UTC') + interval '60 days 15 hours'),
-    (date_trunc('day', now() AT TIME ZONE 'UTC') + interval '60 days 16 hours'),
+    (date_trunc('day', now(), 'UTC') + interval '60 days 15 hours'),
+    (date_trunc('day', now(), 'UTC') + interval '60 days 16 hours'),
     25,
     'DRAFT',
-    (now() AT TIME ZONE 'UTC'),
-    (now() AT TIME ZONE 'UTC')
+    now(),
+    now()
 ),
 (
     '11111111-1111-1111-1111-111111111004',
@@ -82,12 +82,12 @@ INSERT INTO events (
     'IN_PERSON',
     'Technology',
     'UTC',
-    (date_trunc('day', now() AT TIME ZONE 'UTC') + interval '75 days 13 hours'),
-    (date_trunc('day', now() AT TIME ZONE 'UTC') + interval '75 days 16 hours'),
+    (date_trunc('day', now(), 'UTC') + interval '75 days 13 hours'),
+    (date_trunc('day', now(), 'UTC') + interval '75 days 16 hours'),
     60,
     'CANCELLED',
-    (now() AT TIME ZONE 'UTC'),
-    (now() AT TIME ZONE 'UTC')
+    now(),
+    now()
 ),
 (
     '11111111-1111-1111-1111-111111111005',
@@ -100,11 +100,35 @@ INSERT INTO events (
     'IN_PERSON',
     'Technology',
     'UTC',
-    (date_trunc('day', now() AT TIME ZONE 'UTC') + interval '50 days 17 hours'),
-    (date_trunc('day', now() AT TIME ZONE 'UTC') + interval '50 days 18 hours'),
+    (date_trunc('day', now(), 'UTC') + interval '50 days 17 hours'),
+    (date_trunc('day', now(), 'UTC') + interval '50 days 18 hours'),
     1,
     'PUBLISHED',
-    (now() AT TIME ZONE 'UTC'),
-    (now() AT TIME ZONE 'UTC')
+    now(),
+    now()
+)
+ON CONFLICT (id) DO NOTHING;
+
+-- The sold-out event's only type, already full in registration-service's seed
+INSERT INTO registration_types (
+    id,
+    event_id,
+    name,
+    description,
+    capacity,
+    active,
+    sort_order,
+    created_at,
+    updated_at
+) VALUES (
+    '22222222-2222-2222-2222-222222222005',
+    '11111111-1111-1111-1111-111111111005',
+    'General admission',
+    'One seat, already taken.',
+    1,
+    true,
+    0,
+    now(),
+    now()
 )
 ON CONFLICT (id) DO NOTHING;

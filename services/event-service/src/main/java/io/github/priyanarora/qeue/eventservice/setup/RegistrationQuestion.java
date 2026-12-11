@@ -54,10 +54,6 @@ public class RegistrationQuestion {
         return id;
     }
 
-    public void setId(UUID id) {
-        this.id = id;
-    }
-
     public UUID getEventId() {
         return eventId;
     }
