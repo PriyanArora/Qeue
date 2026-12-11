@@ -30,6 +30,7 @@ class IdentityService {
     private static final String UNVERIFIED = "Confirm your email before signing in.";
     private static final String INVALID_LINK = "This link is invalid or has expired.";
     private static final String WRONG_PASSWORD = "Wrong password.";
+    private static final String USER_GONE = "Current user no longer exists";
     private static final AccountMessage VERIFY_MESSAGE = AccountMessage.ACCOUNT_VERIFICATION_REQUESTED;
     private static final AccountMessage RESET_MESSAGE = AccountMessage.PASSWORD_RESET_REQUESTED;
 
@@ -114,7 +115,7 @@ class IdentityService {
                 .consume(request.token(), TokenPurpose.RESET_PASSWORD)
                 .flatMap(userRepository::findById)
                 .map(user -> {
-                    userRepository.resetPassword(user.getId(), passwordHash, clock.instant());
+                    userRepository.replacePassword(user.getId(), passwordHash, clock.instant());
                     accountTokens.voidAll(user.getId());
                     loginLockout.clear(user.getEmail());
                     return true;
@@ -124,6 +125,18 @@ class IdentityService {
         if (!reset) {
             throw invalidLink();
         }
+    }
+
+    // The current password is one guess through the lockout, and BCrypt runs before the transaction
+    public void changePassword(UUID userId, ChangePasswordRequestDTO request) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, USER_GONE));
+        requirePassword(user, request.currentPassword());
+        String passwordHash = passwordEncoder.encode(request.newPassword());
+        transactionTemplate.executeWithoutResult(status -> {
+            userRepository.replacePassword(userId, passwordHash, clock.instant());
+            accountTokens.voidAll(userId);
+        });
     }
 
     public AuthResponseDTO login(LoginRequestDTO request) {
@@ -144,7 +157,7 @@ class IdentityService {
     public UserResponseDTO getCurrentUser(UUID userId) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.UNAUTHORIZED, "Current user no longer exists"));
+                        HttpStatus.UNAUTHORIZED, USER_GONE));
         return AuthMapper.toUser(user);
     }
 

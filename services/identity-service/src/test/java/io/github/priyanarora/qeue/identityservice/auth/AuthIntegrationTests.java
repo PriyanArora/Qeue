@@ -327,8 +327,19 @@ class AuthIntegrationTests extends IdentityIntegrationTest {
                         .content(objectMapper.writeValueAsString(Map.of("token", resetToken, "password", PASSWORD)))))
                 .hasStatus(HttpStatus.NO_CONTENT);
 
-        // Sign-up encodes, verify and each login match, reset encodes
-        assertThat(transactionOpen).containsExactly(false, false, false, false, false);
+        UUID userId = jdbc.queryForObject("select id from identity_users where email = ?", UUID.class, email);
+        assertThat(mvc.perform(post("/api/auth/password/change")
+                        .header("X-User-Id", userId)
+                        .header("X-User-Email", email)
+                        .header("X-User-Name", "Bcrypt User")
+                        .header("X-User-Role", "ATTENDEE")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                Map.of("currentPassword", PASSWORD, "newPassword", "BrandNewPassword7!")))))
+                .hasStatus(HttpStatus.NO_CONTENT);
+
+        // Sign-up encodes, verify and each login match, reset encodes, change matches then encodes
+        assertThat(transactionOpen).containsExactly(false, false, false, false, false, false, false);
     }
 
     @Test

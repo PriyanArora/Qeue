@@ -52,6 +52,12 @@ class AuthController {
         identityService.resetPassword(request);
     }
 
+    @PostMapping("/password/change")
+    @ResponseStatus(NO_CONTENT)
+    public void changePassword(CurrentUser user, @Valid @RequestBody ChangePasswordRequestDTO request) {
+        identityService.changePassword(user.id(), request);
+    }
+
     @PostMapping("/login")
     public AuthResponseDTO login(@Valid @RequestBody LoginRequestDTO request) {
         return identityService.login(request);
