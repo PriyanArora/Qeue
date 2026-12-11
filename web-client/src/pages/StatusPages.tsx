@@ -46,7 +46,7 @@ function StatusShell({
       <Empty>
         <EmptyHeader>
           <EmptyMedia className="font-mono text-6xl font-medium text-muted-foreground">{code}</EmptyMedia>
-          <EmptyTitle className="text-2xl">{title}</EmptyTitle>
+          <EmptyTitle>{title}</EmptyTitle>
           <EmptyDescription>{description}</EmptyDescription>
         </EmptyHeader>
         <EmptyContent className="flex-row justify-center">

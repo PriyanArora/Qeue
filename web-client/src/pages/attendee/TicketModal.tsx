@@ -22,7 +22,7 @@ import {
 } from '@/components/ui/input-group';
 import { Item, ItemContent, ItemDescription, ItemMedia, ItemTitle } from '@/components/ui/item';
 
-/** Shows the ticket code of a confirmed registration; the code is the same on every view. */
+/** Shows the ticket code of a confirmed registration, the same code on every view. */
 export function TicketModal({
   registration,
   open,

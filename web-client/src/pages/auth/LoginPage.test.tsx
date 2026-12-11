@@ -1,6 +1,7 @@
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
+import { TOKEN_KEY } from '@/lib/api';
 import { attendee, event, organizer, renderApp } from '@/test/app';
 import { mockApi } from '@/test/fetch';
 
@@ -27,7 +28,7 @@ describe('login', () => {
 
     expect(await screen.findByRole('heading', { name: 'Browse events' })).toBeInTheDocument();
     expect(document.title).toBe('Browse events | qeue');
-    expect(localStorage.getItem('qeue.token')).toBe('jwt');
+    expect(localStorage.getItem(TOKEN_KEY)).toBe('jwt');
     expect(sent).toEqual({ email: attendee.email, password: 'correct-horse' });
   });
 
@@ -44,7 +45,7 @@ describe('login', () => {
     expect(await screen.findByText('Invalid email or password.')).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled());
     expect(document.title).toBe('Sign in | qeue');
-    expect(localStorage.getItem('qeue.token')).toBeNull();
+    expect(localStorage.getItem(TOKEN_KEY)).toBeNull();
   });
 
   it('tells the user to wait when sign-in is rate limited (ERR-10)', async () => {
@@ -64,7 +65,7 @@ describe('login', () => {
       'GET /api/organizer/events': () => ({ body: [] }),
     });
 
-    // An anonymous visit to the attendee-only register page redirects here with from the event's register path.
+    // An anonymous visit to the attendee-only register page redirects here, remembering that page.
     await signIn('correct-horse', `/events/${event.id}/register`, organizer.email);
 
     await waitFor(() => expect(document.title).toBe('Organizer dashboard | qeue'));

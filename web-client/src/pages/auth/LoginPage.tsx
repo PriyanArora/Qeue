@@ -54,7 +54,7 @@ export function LoginPage() {
       title="Welcome back"
       subtitle={
         <>
-          New to Qeue?{' '}
+          New to qeue?{' '}
           <Link to="/signup" className="underline underline-offset-4 hover:text-foreground">
             Create an account
           </Link>
@@ -95,7 +95,7 @@ export function LoginPage() {
             />
           </Field>
           <Button type="submit" size="lg" className="w-full" disabled={loading}>
-            {loading ? <Spinner aria-hidden /> : null}
+            {loading ? <Spinner data-icon="inline-start" aria-hidden /> : null}
             Sign in
           </Button>
         </FieldGroup>

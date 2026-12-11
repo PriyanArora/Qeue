@@ -111,7 +111,7 @@ export function MyRegistrationsPage() {
           </EmptyContent>
         </Empty>
       ) : (
-        <div className="space-y-10">
+        <div className="flex flex-col gap-10">
           <RegSection title="Upcoming" regs={upcoming} onTicket={setTicketFor} onCancel={setCancelFor} />
           <RegSection title="Past" regs={past} onTicket={setTicketFor} onCancel={setCancelFor} past />
         </div>
@@ -182,7 +182,7 @@ function RegSection({
               <ItemActions>
                 {!cancelled ? (
                   <Button size="sm" onClick={() => onTicket(r)}>
-                    <TicketIcon />
+                    <TicketIcon data-icon="inline-start" />
                     Ticket
                   </Button>
                 ) : null}
@@ -193,7 +193,7 @@ function RegSection({
                   </Link>
                 ) : !cancelled ? (
                   <Button size="sm" variant="destructive" onClick={() => onCancel(r)}>
-                    <BanIcon />
+                    <BanIcon data-icon="inline-start" />
                     Cancel
                   </Button>
                 ) : null}

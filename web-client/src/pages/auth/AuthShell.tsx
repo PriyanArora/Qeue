@@ -45,7 +45,7 @@ export function AuthShell({
           <h2 className="max-w-md text-3xl font-semibold leading-tight tracking-tight">
             The exact way to build, publish, and run your events.
           </h2>
-          <ul className="mt-8 space-y-3">
+          <ul className="mt-8 flex flex-col gap-3">
             {PITCH.map((p) => (
               <li key={p} className="flex items-center gap-3 text-sm text-muted-foreground">
                 <CheckIcon className="size-4" aria-hidden />

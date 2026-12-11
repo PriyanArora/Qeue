@@ -47,7 +47,7 @@ export function SignupPage() {
       if (err instanceof ApiError) {
         setError(err.message);
 
-        // The UTF-8 byte-limit error arrives under its own key; show it on the password field.
+        // The UTF-8 byte-limit error arrives under its own key, so it is shown on the password field.
         if (err.fields) {
           setFields({ password: err.fields.passwordWithinBcryptLimit, ...err.fields });
         }
@@ -155,7 +155,7 @@ export function SignupPage() {
             <FieldError>{fields.password}</FieldError>
           </Field>
           <Button type="submit" size="lg" className="w-full" disabled={loading}>
-            {loading ? <Spinner aria-hidden /> : null}
+            {loading ? <Spinner data-icon="inline-start" aria-hidden /> : null}
             Create account
           </Button>
         </FieldGroup>
