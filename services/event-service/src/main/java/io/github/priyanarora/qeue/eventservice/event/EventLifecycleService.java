@@ -5,12 +5,16 @@ import io.github.priyanarora.qeue.eventservice.outbox.EventOutbox;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static io.github.priyanarora.qeue.eventservice.config.EventRabbitConfig.EVENT_CANCELLED_ROUTING_KEY;
+import static org.springframework.http.HttpStatus.BAD_REQUEST;
 
 /** Event drafts, publish and cancel, plus the public and organizer event reads. */
 @Service
@@ -65,6 +69,7 @@ public class EventLifecycleService {
     public EventDetailResponseDTO updateDraft(UUID organizerId, UUID eventId, EventRequestDTO request) {
         Event event = access.lockOwnedEvent(organizerId, eventId);
         event.requireDraft();
+        requireSessionsInside(eventId, request);
         applyEventRequest(event, request);
         return flushedDetail(event);
     }
@@ -87,6 +92,25 @@ public class EventLifecycleService {
         }
 
         return flushedDetail(event);
+    }
+
+    // Session writes hold the same event lock, so no session can move in after this check
+    private void requireSessionsInside(UUID eventId, EventRequestDTO request) {
+        Map<String, String> fields = new LinkedHashMap<>();
+
+        if (eventRepository.hasSessionStartingBefore(eventId, request.startsAt())) {
+            fields.put("startsAt", "A session starts before this time");
+        }
+
+        if (eventRepository.hasSessionEndingAfter(eventId, request.endsAt())) {
+            fields.put("endsAt", "A session ends after this time");
+        }
+
+        if (!fields.isEmpty()) {
+            ResponseStatusException invalid = new ResponseStatusException(BAD_REQUEST, "Validation failed");
+            invalid.getBody().setProperty("fields", fields);
+            throw invalid;
+        }
     }
 
     // Flush so Hibernate fills createdAt/updatedAt before the response reads them.

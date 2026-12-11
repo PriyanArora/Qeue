@@ -20,4 +20,17 @@ public interface EventRepository extends JpaRepository<Event, UUID> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select event from Event event where event.id = :eventId")
     Optional<Event> findByIdForUpdate(@Param("eventId") UUID eventId);
+
+    // Named by entity, so the event package needs no import from agenda
+    @Query("""
+            select count(session) > 0 from EventSession session
+            where session.eventId = :eventId and session.startsAt < :startsAt
+            """)
+    boolean hasSessionStartingBefore(@Param("eventId") UUID eventId, @Param("startsAt") Instant startsAt);
+
+    @Query("""
+            select count(session) > 0 from EventSession session
+            where session.eventId = :eventId and session.endsAt > :endsAt
+            """)
+    boolean hasSessionEndingAfter(@Param("eventId") UUID eventId, @Param("endsAt") Instant endsAt);
 }

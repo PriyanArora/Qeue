@@ -5,7 +5,9 @@ import io.github.priyanarora.qeue.eventservice.outbox.OutboxStatus;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpMethod;
@@ -18,6 +20,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -483,5 +486,58 @@ class EventLifecycleIntegrationTests extends EventIntegrationTest {
 
         assertThat(statuses).containsExactly(200);
         assertThat(rowStatus(eventId, "EventCancelled")).isEqualTo(OutboxStatus.PENDING);
+    }
+
+    private static final String SESSION_STARTS_BEFORE = "A session starts before this time";
+    private static final String SESSION_ENDS_AFTER = "A session ends after this time";
+
+    // The session runs from 600 to 1800 seconds after the event start, and the event ends at 3600
+    static Stream<Arguments> rangesThatLeaveTheSessionOutside() {
+        return Stream.of(
+                Arguments.of(700, 3600, Map.of("startsAt", SESSION_STARTS_BEFORE)),
+                Arguments.of(0, 1700, Map.of("endsAt", SESSION_ENDS_AFTER)),
+                Arguments.of(700, 1700, Map.of("startsAt", SESSION_STARTS_BEFORE, "endsAt", SESSION_ENDS_AFTER)));
+    }
+
+    @ParameterizedTest
+    @MethodSource("rangesThatLeaveTheSessionOutside")
+    void draftDateChangeRejectsSessionsOutsideRange_EVT4(int startOffset, int endOffset, Map<String, String> fields)
+            throws Exception {
+        String title = "Session Range " + UUID.randomUUID();
+        DraftEvent created = createDraftEvent(title, 20);
+        addSession(created);
+
+        assertThat(mvc.perform(put("/api/organizer/events/{eventId}", created.id())
+                        .headers(organizerHeaders())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(eventRequest("Moved", 20, created.startsAt().plusSeconds(startOffset),
+                                created.startsAt().plusSeconds(endOffset)))))
+                .hasStatus(HttpStatus.BAD_REQUEST)
+                .bodyJson()
+                .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo("Validation failed"))
+                .hasPathSatisfying("$.fields", value -> assertThat(value).isEqualTo(fields));
+
+        assertThat(eventRepository.findById(created.id()).orElseThrow().getTitle()).isEqualTo(title);
+    }
+
+    @Test
+    void draftMayStartExactlyAtItsFirstSession_EVT4() throws Exception {
+        DraftEvent created = createDraftEvent("Session Boundary " + UUID.randomUUID(), 20);
+        addSession(created);
+
+        assertThat(mvc.perform(put("/api/organizer/events/{eventId}", created.id())
+                        .headers(organizerHeaders())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(eventRequest("Moved", 20, created.startsAt().plusSeconds(600),
+                                created.startsAt().plusSeconds(1800)))))
+                .hasStatusOk();
+    }
+
+    private void addSession(DraftEvent event) throws Exception {
+        assertThat(mvc.perform(post("/api/organizer/events/{eventId}/sessions", event.id())
+                        .headers(organizerHeaders())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(sessionRequest("Inside", event.startsAt()))))
+                .hasStatus(HttpStatus.CREATED);
     }
 }

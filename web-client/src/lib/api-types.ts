@@ -608,12 +608,12 @@ export interface components {
             timezone: string;
             /**
              * Format: date-time
-             * @description Must be in the future.
+             * @description Must be in the future. On a draft update, no session may start before it.
              */
             startsAt: string;
             /**
              * Format: date-time
-             * @description Must be after startsAt.
+             * @description Must be after startsAt. On a draft update, no session may end after it.
              */
             endsAt: string;
             capacity: number;
