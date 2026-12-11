@@ -225,7 +225,7 @@ RABBITMQ_PASSWORD=<RABBITMQ_EVENT_PASSWORD from .env> \
 ./mvnw -pl services/event-service spring-boot:run
 ```
 
-The other services follow the same pattern: their database user is `qeue_<service>_user`, and each property's default lives in its `application.properties`.
+The other services follow the same pattern: their database user is `qeue_<service>_user`, and each property's default lives in its `application.properties`. Identity, registration and the gateway also need their secrets from [Configuration Notes](#configuration-notes).
 
 ## Verification
 
@@ -293,7 +293,7 @@ Two GitHub Actions workflows run on each pull request and each push to `main`; a
 - `.github/workflows/ci.yml`: `./mvnw verify`, the web client's `npm run gen:api` drift check, lint, tests, build and `npm audit`, the Docker image builds, the Kubernetes render, and actionlint.
 - `.github/workflows/gitleaks.yml`: a gitleaks scan of the full history. `.gitleaksignore` lists the reviewed false positives.
 
-Dependabot (`.github/dependabot.yml`) opens weekly updates for Maven, npm, Docker base images and the actions.
+Dependabot (`.github/dependabot.yml`) opens monthly updates for Maven, npm, Docker base images and the actions.
 
 Run the two scanners locally with Docker:
 
