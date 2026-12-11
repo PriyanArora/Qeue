@@ -26,8 +26,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -225,21 +223,19 @@ class RegistrationIntegrationTests extends RegistrationIntegrationTest {
     }
 
     @Test
-    void concurrentRegistrationsDoNotExceedCapacity() throws Exception {
+    void concurrentRegistrationsDoNotExceedCapacity_CAP3() {
         UUID eventId = UUID.randomUUID();
         inventoryRepository.saveAndFlush(inventory(eventId, UUID.randomUUID(), 1, 0, EventStatus.PUBLISHED));
 
-        try (var executor = Executors.newFixedThreadPool(2)) {
-            var first = executor.submit(() -> tryRegister(eventId, UUID.randomUUID(), "concurrent-one@example.com",
-                    "concurrent-one", null));
-            var second = executor.submit(() -> tryRegister(eventId, UUID.randomUUID(), "concurrent-two@example.com",
-                    "concurrent-two", null));
+        List<Boolean> results = lockRaces().runWhileLocked(
+                () -> lockEvent(eventId),
+                2,
+                () -> tryRegister(eventId, UUID.randomUUID(), "concurrent@example.com", UUID.randomUUID().toString(),
+                        null)
+        );
 
-            executor.shutdown();
-            assertThat(executor.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
-            assertThat(List.of(first.get(), second.get())).containsExactlyInAnyOrder(true, false);
-            assertThat(inventoryRepository.findById(eventId).orElseThrow().getConfirmedCount()).isEqualTo(1);
-        }
+        assertThat(results).containsExactlyInAnyOrder(true, false);
+        assertThat(inventoryRepository.findById(eventId).orElseThrow().getConfirmedCount()).isEqualTo(1);
     }
 
     @Test
@@ -377,24 +373,21 @@ class RegistrationIntegrationTests extends RegistrationIntegrationTest {
     }
 
     @Test
-    void registrationTypeCapacityIsEnforcedUnderConcurrentRegistrations() throws Exception {
+    void registrationTypeCapacityIsEnforcedUnderConcurrentRegistrations_CAP4() {
         UUID eventId = UUID.randomUUID();
         UUID typeId = UUID.randomUUID();
         inventoryRepository.saveAndFlush(inventory(eventId, UUID.randomUUID(), 2, 0, EventStatus.PUBLISHED));
         typeInventoryRepository.saveAndFlush(typeInventory(eventId, typeId, "Student", 1));
 
-        try (var executor = Executors.newFixedThreadPool(2)) {
-            var first = executor.submit(() -> tryRegister(eventId, UUID.randomUUID(), "type-one@example.com",
-                    "type-one", typeId));
-            var second = executor.submit(() -> tryRegister(eventId, UUID.randomUUID(), "type-two@example.com",
-                    "type-two", typeId));
+        List<Boolean> results = lockRaces().runWhileLocked(
+                () -> lockEvent(eventId),
+                2,
+                () -> tryRegister(eventId, UUID.randomUUID(), "type@example.com", UUID.randomUUID().toString(), typeId)
+        );
 
-            executor.shutdown();
-            assertThat(executor.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
-            assertThat(List.of(first.get(), second.get())).containsExactlyInAnyOrder(true, false);
-            assertThat(inventoryRepository.findById(eventId).orElseThrow().getConfirmedCount()).isEqualTo(1);
-            assertThat(typeInventoryRepository.findById(typeId).orElseThrow().getConfirmedCount()).isEqualTo(1);
-        }
+        assertThat(results).containsExactlyInAnyOrder(true, false);
+        assertThat(inventoryRepository.findById(eventId).orElseThrow().getConfirmedCount()).isEqualTo(1);
+        assertThat(typeInventoryRepository.findById(typeId).orElseThrow().getConfirmedCount()).isEqualTo(1);
     }
 
     @Test
