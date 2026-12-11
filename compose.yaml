@@ -58,6 +58,7 @@ services:
     volumes:
       - rabbitmq-data:/var/lib/rabbitmq
       - ./deploy/k8s/base/rabbitmq.conf:/etc/rabbitmq/conf.d/20-qeue.conf:ro
+      - ./deploy/k8s/base/enabled_plugins:/etc/rabbitmq/enabled_plugins:ro
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
       interval: 10s

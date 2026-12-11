@@ -18,6 +18,7 @@ configMapGenerator:
   - name: rabbitmq-config
     files:
       - rabbitmq.conf
+      - enabled_plugins
   - name: identity-config
     literals:
       - IDENTITY_DB_URL=jdbc:postgresql://postgres:5432/qeue_identity
