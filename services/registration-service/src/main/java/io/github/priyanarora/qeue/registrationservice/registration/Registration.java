@@ -117,69 +117,55 @@ public class Registration {
         return id;
     }
 
-
     public UUID getEventId() {
         return eventId;
     }
-
 
     public UUID getAttendeeId() {
         return attendeeId;
     }
 
-
     public String getAttendeeEmail() {
         return attendeeEmail;
     }
-
 
     public String getAttendeeDisplayNameSnapshot() {
         return attendeeDisplayNameSnapshot;
     }
 
-
     public UUID getRegistrationTypeId() {
         return registrationTypeId;
     }
-
 
     public String getRegistrationTypeNameSnapshot() {
         return registrationTypeNameSnapshot;
     }
 
-
     public RegistrationStatus getStatus() {
         return status;
     }
-
 
     public CheckInStatus getCheckInStatus() {
         return checkInStatus;
     }
 
-
     public Instant getCheckedInAt() {
         return checkedInAt;
     }
-
 
     public String getTicketCodeHash() {
         return ticketCodeHash;
     }
 
-
     public String getIdempotencyKey() {
         return idempotencyKey;
     }
-
 
     public Instant getCreatedAt() {
         return createdAt;
     }
 
-
     public Instant getCancelledAt() {
         return cancelledAt;
     }
-
 }

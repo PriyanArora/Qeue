@@ -922,7 +922,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["ProblemDetail"];
             };
         };
-        /** @description Wrong role. */
+        /** @description Wrong role, or a survey submit without a confirmed registration. */
         Forbidden: {
             headers: {
                 "X-Request-ID": components["headers"]["RequestId"];
@@ -2068,7 +2068,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["ProblemDetail"];
             };
         };
-        /** @description Wrong role. */
+        /** @description Wrong role, or a survey submit without a confirmed registration. */
         Forbidden: {
             headers: {
                 "X-Request-ID": components["headers"]["RequestId"];
