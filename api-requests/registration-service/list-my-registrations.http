@@ -1,5 +1,7 @@
-@baseUrl = http://localhost:8080
-@attendeeToken = paste-attendee-access-token-from-login-response
-
+### List my registrations
 GET {{baseUrl}}/api/me/registrations
 Authorization: Bearer {{attendeeToken}}
+
+> {%
+    client.test("registrations listed", () => client.assert(response.status === 200, response.status));
+%}

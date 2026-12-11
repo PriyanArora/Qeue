@@ -1,0 +1,6 @@
+### Public event list
+GET {{baseUrl}}/api/events
+
+> {%
+    client.test("public events listed", () => client.assert(response.status === 200, response.status));
+%}

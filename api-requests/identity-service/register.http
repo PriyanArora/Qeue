@@ -1,12 +1,14 @@
-@baseUrl = http://localhost:8080
-
 ### Register organizer
 POST {{baseUrl}}/api/auth/register
 Content-Type: application/json
 
 {
-  "email": "new.organizer@example.com",
+  "email": "organizer-{{$random.uuid}}@example.com",
   "password": "ValidPassword1!",
   "displayName": "New Organizer",
   "role": "ORGANIZER"
 }
+
+> {%
+    client.test("sign-up succeeds", () => client.assert(response.status === 201, response.status));
+%}

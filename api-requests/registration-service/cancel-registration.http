@@ -1,6 +1,7 @@
-@baseUrl = http://localhost:8080
-@attendeeToken = paste-attendee-access-token-from-login-response
-@registrationId = paste-registration-id-here
-
+### Cancel the registration from create-registration.http
 DELETE {{baseUrl}}/api/registrations/{{registrationId}}
 Authorization: Bearer {{attendeeToken}}
+
+> {%
+    client.test("registration cancelled", () => client.assert(response.status === 200, response.status));
+%}

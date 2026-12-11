@@ -71,7 +71,7 @@ All active runtime code lives under `services/` and `web-client/`.
 | `services/notification-worker` | `4003` | RabbitMQ notification consumer, email rendering, notification logs, and optional SMTP delivery (Mailpit locally). |
 | `web-client` | Compose `3000`, Vite `5173` | React and Vite browser UI for public browsing, auth, organizer workflows, attendee registration, tickets, check-in, analytics, and surveys. |
 
-Backend services publish no ports; the web client, gateway, Postgres, RabbitMQ and Mailpit bind to `127.0.0.1` ([infra/README.md](infra/README.md)).
+Backend services publish no ports; the web client, gateway, Postgres, RabbitMQ and Mailpit bind to `127.0.0.1` ([compose.yaml](compose.yaml)).
 
 ## How It Works
 
@@ -81,7 +81,7 @@ Two flows are worth understanding before reading the code.
 
 1. The browser sends API calls to `/api` on its own origin; nginx (or Vite in dev mode) forwards them to the gateway. It never calls the backend services directly.
 2. The gateway validates the JWT, checks the caller's role, and routes the request to the correct downstream service with the caller's identity in `X-User-*` headers.
-3. Services trust those headers only because nothing but the gateway can reach them: Compose publishes no service ports ([infra/README.md](infra/README.md)), and Kubernetes keeps them cluster-internal, with one known gap ([deploy/k8s/README.md](deploy/k8s/README.md)).
+3. Services trust those headers only because nothing but the gateway can reach them: Compose publishes no service ports ([compose.yaml](compose.yaml)), and Kubernetes keeps them cluster-internal, with one known gap ([deploy/k8s/README.md](deploy/k8s/README.md)).
 
 This keeps the browser pointed at one API origin and keeps authentication logic in one place.
 
@@ -111,9 +111,10 @@ qeue/
     openapi/             HTTP API specs (identity, event, registration)
     asyncapi/            RabbitMQ message specs
   api-requests/          Manual HTTP request examples per service
-  infra/                 Local Docker Compose stack
+  compose.yaml           Local Docker Compose stack
+  Dockerfile             One image build for every service
   deploy/k8s/            Kubernetes manifests with Kustomize overlays
-  .env.example           Local-only credentials and ports template
+  .env.example           Local-only secrets template for Compose
 ```
 
 ## Tech Stack
@@ -153,12 +154,12 @@ From the repository root:
 ```sh
 cp .env.example .env
 # Generate the JWT key pair into .env and set REGISTRATION_TICKET_SECRET first (see Configuration Notes below).
-docker compose --env-file .env -f infra/docker-compose.yml up --build
+docker compose up --build -d
 ```
 
-Compose reads the root `.env` only through `--env-file`, and will not start until the key pair and the ticket secret are set ([Configuration Notes](#configuration-notes)).
+Compose reads the root `.env` and will not start until every key in `.env.example` has a value ([Configuration Notes](#configuration-notes)).
 
-A stack first started on PostgreSQL 16 needs `docker compose -f infra/docker-compose.yml down -v` once, because PostgreSQL 18 cannot open a 16 data folder. This wipes the local data. The seed data returns on the next `up`.
+A stack started before Compose moved to the root runs under the project name `infra`. Remove it once with `docker compose -p infra down -v`, which wipes its local data. The seed data returns on the next `up`.
 
 Local URLs:
 
@@ -174,14 +175,25 @@ Seed accounts (loaded only under the `local` Spring profile, never in production
 | Organizer | `organizer@qeue.local` | `LocalDevPassword1!` |
 | Attendee | `attendee@qeue.local` | `LocalDevPassword1!` |
 
-Status, stop, and reset commands are in [infra/README.md](infra/README.md).
+Everyday commands, from the repository root:
+
+```sh
+docker compose ps                 # status
+docker compose logs -f <service>  # follow one service
+docker compose down               # stop
+docker compose down -v            # stop and wipe the database and broker volumes
+```
+
+`deploy/k8s/base/01-create-databases.sh` creates the four service databases and users, and `deploy/k8s/base/rabbitmq.conf` creates one broker user per service plus the `qeue_admin` login. Both run only on an empty volume, so changing a password in `.env` needs `down -v`.
+
+A second checkout can run beside the first: set `COMPOSE_PROJECT_NAME` and its own host ports in that checkout's `.env`.
 
 ## Run The UI In Vite Dev Mode
 
 Use this when you want hot reload while the backend services run in Compose:
 
 ```sh
-docker compose --env-file .env -f infra/docker-compose.yml up --build postgres rabbitmq mailpit identity-service event-service registration-service notification-worker gateway-service
+docker compose up --build -d postgres rabbitmq mailpit identity-service event-service registration-service notification-worker gateway-service
 cd web-client
 npm install
 npm run dev
@@ -200,13 +212,12 @@ http://localhost:5173
 Start shared infrastructure first:
 
 ```sh
-docker compose --env-file .env -f infra/docker-compose.yml up postgres rabbitmq mailpit
+docker compose up -d postgres rabbitmq mailpit
 ```
 
 Then run a service from the repository root, with values from your `.env`. Example:
 
 ```sh
-EVENT_DB_URL=jdbc:postgresql://localhost:5432/qeue_event \
 EVENT_DB_USERNAME=qeue_event_user \
 EVENT_DB_PASSWORD=<from .env> \
 RABBITMQ_USERNAME=qeue_event \
@@ -214,7 +225,7 @@ RABBITMQ_PASSWORD=<RABBITMQ_EVENT_PASSWORD from .env> \
 ./mvnw -pl services/event-service spring-boot:run
 ```
 
-The other services follow the same pattern. Every variable they need is in `.env.example`.
+The other services follow the same pattern: their database user is `qeue_<service>_user`, and each property's default lives in its `application.properties`.
 
 ## Verification
 
@@ -251,7 +262,7 @@ kubectl kustomize deploy/k8s/overlays/local
 
 After editing an OpenAPI file, run `npm run gen:api` in `web-client/` to regenerate `src/lib/api-types.ts`; CI fails if it is stale (see [CI](#ci)).
 
-Manual request examples live in `api-requests/`.
+Manual request examples live in `api-requests/`, in the JetBrains HTTP Client format. Run `identity-service/login.http` first: it stores the tokens the other files use.
 
 ## Local Kubernetes
 
@@ -259,7 +270,7 @@ To run the stack on kind, follow [deploy/k8s/README.md](deploy/k8s/README.md).
 
 ## Configuration Notes
 
-- `.env.example` contains local-only dummy credentials and ports.
+- `.env.example` lists every key Compose needs, with local-only dummy passwords. The optional keys are named in its last line.
 - Keep real secrets out of Git.
 - `IDENTITY_JWT_PRIVATE_KEY` and `IDENTITY_JWT_PUBLIC_KEY` are required: the base64 of a PEM RSA key pair of at least 2048 bits. Identity signs with the private key; the gateway verifies with the public key. Generate them into the gitignored `secrets/` folder and `.env`:
 
@@ -273,7 +284,7 @@ To run the stack on kind, follow [deploy/k8s/README.md](deploy/k8s/README.md).
 
 - `REGISTRATION_TICKET_SECRET` is required and must be at least 32 bytes. Registration derives ticket codes from it, so changing it changes every ticket code.
 - Listeners and outbox publishers always run; tests turn them off. `RABBITMQ_USERNAME` and `RABBITMQ_PASSWORD` are required, with no default. Each broker service has its own user (`qeue_event`, `qeue_registration`, `qeue_notification`), with its password in `RABBITMQ_EVENT_PASSWORD`, `RABBITMQ_REGISTRATION_PASSWORD` or `RABBITMQ_NOTIFICATION_PASSWORD`.
-- `SMTP_ENABLED=true` sends rendered notification emails to Mailpit. Otherwise notification logs are still recorded with status `SKIPPED`.
+- Compose sets `SMTP_ENABLED=true`, so rendered notification emails go to Mailpit. With it off, the default, notification logs are still recorded with status `SKIPPED`.
 
 ## CI
 

@@ -1,21 +1,10 @@
-@baseUrl = http://localhost:8080
-@accessToken = paste-attendee-access-token-from-login-response
-
 ### Attendee token rejected from organizer route
 POST {{baseUrl}}/api/organizer/events
-Authorization: Bearer {{accessToken}}
+Authorization: Bearer {{attendeeToken}}
 Content-Type: application/json
 
-{
-  "title": "Should Be Rejected",
-  "description": "Attendees cannot create organizer events.",
-  "eventFormat": "IN_PERSON",
-  "category": "Engineering",
-  "venueName": "Gateway Hall",
-  "venueCity": "Springfield",
-  "venueAddress": "200 Main Street",
-  "timezone": "America/Halifax",
-  "startsAt": "{{$datetime iso8601 30 d}}",
-  "endsAt": "{{$datetime iso8601 31 d}}",
-  "capacity": 50
-}
+{}
+
+> {%
+    client.test("gateway rejects the attendee", () => client.assert(response.status === 403, response.status));
+%}

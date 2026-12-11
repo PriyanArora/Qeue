@@ -20,40 +20,29 @@ configMapGenerator:
       - rabbitmq.conf
   - name: identity-config
     literals:
-      - IDENTITY_SERVICE_PORT=4001
       - IDENTITY_DB_URL=jdbc:postgresql://postgres:5432/qeue_identity
-      - IDENTITY_JWT_ISSUER=qeue-identity
   - name: event-config
     literals:
-      - EVENT_SERVICE_PORT=4000
       - EVENT_DB_URL=jdbc:postgresql://postgres:5432/qeue_event
       - RABBITMQ_HOST=rabbitmq
-      - RABBITMQ_PORT=5672
       - RABBITMQ_USERNAME=qeue_event
   - name: registration-config
     literals:
-      - REGISTRATION_SERVICE_PORT=4002
       - REGISTRATION_DB_URL=jdbc:postgresql://postgres:5432/qeue_registration
       - RABBITMQ_HOST=rabbitmq
-      - RABBITMQ_PORT=5672
       - RABBITMQ_USERNAME=qeue_registration
   - name: notification-config
     literals:
-      - NOTIFICATION_WORKER_PORT=4003
       - NOTIFICATION_DB_URL=jdbc:postgresql://postgres:5432/qeue_notification
       - RABBITMQ_HOST=rabbitmq
-      - RABBITMQ_PORT=5672
       - RABBITMQ_USERNAME=qeue_notification
       - SMTP_ENABLED=true
       - SMTP_HOST=mailpit
-      - SMTP_PORT=1025
   - name: gateway-config
     literals:
-      - GATEWAY_PORT=8080
       - IDENTITY_SERVICE_URL=http://identity-service:4001
       - EVENT_SERVICE_URL=http://event-service:4000
       - REGISTRATION_SERVICE_URL=http://registration-service:4002
-      - IDENTITY_JWT_ISSUER=qeue-identity
 patches:
   # Every pod runs non-root with the default seccomp profile and no service-account token
   - target:

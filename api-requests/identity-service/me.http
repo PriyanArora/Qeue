@@ -1,6 +1,7 @@
-@baseUrl = http://localhost:8080
-@accessToken = paste-accessToken-from-login-response
-
 ### Get current user
 GET {{baseUrl}}/api/auth/me
-Authorization: Bearer {{accessToken}}
+Authorization: Bearer {{organizerToken}}
+
+> {%
+    client.test("current user returned", () => client.assert(response.status === 200, response.status));
+%}
