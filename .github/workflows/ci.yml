@@ -31,15 +31,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Copied files match across services
         run: bash .github/scripts/check-copies.sh
-      - name: No rule ids in code or poms
+      - name: No rule ids in code, poms or config
         run: bash .github/scripts/check-rule-ids.sh
       - name: Compose accepts .env.example plus the generated secrets
         run: IDENTITY_JWT_PRIVATE_KEY=x IDENTITY_JWT_PUBLIC_KEY=x REGISTRATION_TICKET_SECRET=x docker compose --env-file .env.example config -q
       - name: Compose refuses to start without the secrets
         run: |
-          if docker compose config -q; then
+          if docker compose config -q 2>err.txt; then
             exit 1
           fi
+
+          grep -q 'required variable' err.txt
 
   web:
     runs-on: ubuntu-latest
