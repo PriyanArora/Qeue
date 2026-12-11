@@ -63,7 +63,7 @@ describe('organizer event details', () => {
     await user.click(await screen.findByRole('button', { name: 'Save changes' }));
 
     await vi.waitFor(() => expect(warn).toHaveBeenCalledWith('Event service is down.'));
-    expect(screen.getByRole('tab', { name: /Agenda/ })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Agenda/ })).toBeInTheDocument();
     expect(screen.queryByText('Could not load this event')).not.toBeInTheDocument();
   });
 

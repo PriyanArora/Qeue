@@ -1,10 +1,9 @@
 import { useState } from 'react';
-import { generatePath, Link, NavLink, Outlet, useMatch, useParams } from 'react-router';
+import { generatePath, Link, NavLink, Outlet, useParams } from 'react-router';
 import { AlertCircle, Ban, ExternalLink, Send } from 'lucide-react';
 import { Alert, AlertAction, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useQuery } from '@tanstack/react-query';
 import { client, errorMessage } from '@/lib/api';
 import { eventQueries, organizerEvents } from '@/pages/organizer/eventQueries';
@@ -15,13 +14,12 @@ import { Container, Breadcrumbs, PageLoading } from '@/components/layout/Page';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { EVENT_TABS, PATHS } from '@/paths';
 import type { EventDetail } from '@/lib/types';
+import { cn } from 'cn';
 
 const TABS = Object.values(EVENT_TABS);
-const TAB_PATTERN = `${PATHS.organizerEvent}/:tab`;
 
 export function EventManageLayout() {
   const { eventId = '' } = useParams();
-  const activeTab = useMatch(TAB_PATTERN)?.params.tab ?? '.';
   const eventQuery = eventQueries(eventId).event;
   const { data: event, isPending, error, refetch } = useQuery(eventQuery);
   const byEvent = { params: { path: { eventId } } };
@@ -99,21 +97,22 @@ export function EventManageLayout() {
             </div>
           </div>
 
-          <Tabs value={activeTab} className="overflow-x-auto">
-            <TabsList variant="line">
-              {TABS.map((t) => (
-                <TabsTrigger
-                  key={t.to}
-                  value={t.to}
-                  nativeButton={false}
-                  render={<NavLink to={t.to} end={t.to === '.'} />}
-                >
-                  <t.icon />
-                  {t.label}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
+          <nav aria-label="Event sections" className="flex overflow-x-auto">
+            {TABS.map((t) => (
+              <NavLink
+                key={t.to}
+                to={t.to}
+                end={t.to === '.'}
+                className={cn(
+                  buttonVariants({ variant: 'ghost', size: 'sm' }),
+                  'rounded-none border-b-2 border-transparent text-muted-foreground aria-[current=page]:border-foreground aria-[current=page]:text-foreground',
+                )}
+              >
+                <t.icon data-icon="inline-start" />
+                {t.label}
+              </NavLink>
+            ))}
+          </nav>
         </Container>
       </div>
 

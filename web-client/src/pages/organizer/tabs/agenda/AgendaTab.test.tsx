@@ -37,7 +37,7 @@ describe('cancelled event agenda and surveys', () => {
     expect(screen.queryByRole('button', { name: /Add speaker|Add session/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^(Edit|Remove) / })).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('tab', { name: /Surveys/ }));
+    await user.click(screen.getByRole('link', { name: /Surveys/ }));
 
     expect(await screen.findByRole('button', { name: 'View submissions' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Create/ })).not.toBeInTheDocument();
