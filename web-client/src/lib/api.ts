@@ -55,7 +55,7 @@ export class ApiError extends Error {
   }
 }
 
-/** RFC 9457 error body from the gateway and services; `fields` maps form field to message. */
+/** RFC 9457 error body from the gateway and services, where `fields` maps form field to message. */
 interface ProblemDetail {
   detail?: string;
   fields?: Record<string, string>;
