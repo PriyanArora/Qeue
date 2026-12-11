@@ -4,17 +4,28 @@ import io.github.priyanarora.qeue.registrationservice.web.CurrentUser;
 
 import jakarta.validation.Valid;
 import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 import java.util.UUID;
 
+import static org.springframework.http.HttpStatus.CREATED;
+
 @RestController
 @RequestMapping("/api")
 class RegistrationController {
+    private static final MediaType TEXT_CSV = new MediaType("text", "csv");
+
     private final RegistrationService registrationService;
     private final OrganizerRegistrationService organizerService;
 
@@ -30,11 +41,12 @@ class RegistrationController {
     }
 
     @PostMapping("/events/{eventId}/registrations")
-    public ResponseEntity<RegistrationResponseDTO> register(@PathVariable UUID eventId,
-                                                            CurrentUser user,
-                                                            @Valid @RequestBody RegistrationRequestDTO request) {
-        RegistrationResponseDTO response = registrationService.register(eventId, user.requireAttendeeId(), user.email(), user.name(), request);
-        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    @ResponseStatus(CREATED)
+    public RegistrationResponseDTO register(
+            @PathVariable UUID eventId,
+            CurrentUser user,
+            @Valid @RequestBody RegistrationRequestDTO request) {
+        return registrationService.register(eventId, user.requireAttendeeId(), user.email(), user.name(), request);
     }
 
     @DeleteMapping("/registrations/{registrationId}")
@@ -43,21 +55,24 @@ class RegistrationController {
     }
 
     @GetMapping("/organizer/events/{eventId}/registrations")
-    public List<RegistrationResponseDTO> listOrganizerRegistrations(@PathVariable UUID eventId,
-                                                                    CurrentUser user,
-                                                                    @RequestParam(required = false) RegistrationStatus status,
-                                                                    @RequestParam(required = false) UUID registrationTypeId,
-                                                                    @RequestParam(required = false) String query,
-                                                                    @RequestParam(defaultValue = "createdAtDesc") RegistrationSort sort) {
-        return organizerService.listOrganizerRegistrations(user.requireOrganizerId(), eventId, status, registrationTypeId, query, sort);
+    public List<RegistrationResponseDTO> listOrganizerRegistrations(
+            @PathVariable UUID eventId,
+            CurrentUser user,
+            @RequestParam(required = false) RegistrationStatus status,
+            @RequestParam(required = false) UUID registrationTypeId,
+            @RequestParam(required = false) String query,
+            @RequestParam(defaultValue = "createdAtDesc") RegistrationSort sort) {
+        return organizerService.listOrganizerRegistrations(
+                user.requireOrganizerId(), eventId, status, registrationTypeId, query, sort);
     }
 
     @GetMapping("/organizer/events/{eventId}/registrations/export.csv")
     public ResponseEntity<String> exportOrganizerRegistrations(@PathVariable UUID eventId, CurrentUser user) {
         String csv = organizerService.exportOrganizerRegistrations(user.requireOrganizerId(), eventId);
         return ResponseEntity.ok()
-                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"qeue-event-" + eventId + "-registrations.csv\"")
-                .contentType(new MediaType("text", "csv"))
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        "attachment; filename=\"qeue-event-" + eventId + "-registrations.csv\"")
+                .contentType(TEXT_CSV)
                 .body(csv);
     }
 

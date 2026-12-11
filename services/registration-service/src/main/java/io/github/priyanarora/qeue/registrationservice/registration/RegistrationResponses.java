@@ -24,14 +24,16 @@ class RegistrationResponses {
     }
 
     /** Loads every registration's answers in one query, not one per row. */
-    List<RegistrationResponseDTO> toResponses(List<Registration> registrations, Function<UUID, EventInventory> inventoryByEventId) {
+    List<RegistrationResponseDTO> toResponses(List<Registration> registrations, Function<UUID,
+            EventInventory> inventoryByEventId) {
         Map<UUID, List<RegistrationAnswerDTO>> answers = answerRepository
                 .findByRegistrationIdIn(registrations.stream().map(Registration::getId).toList())
                 .stream()
                 .collect(Collectors.groupingBy(RegistrationAnswer::getRegistrationId,
                         Collectors.mapping(RegistrationMapper::toAnswer, Collectors.toList())));
         return registrations.stream()
-                .map(registration -> RegistrationMapper.toResponse(registration, inventoryByEventId.apply(registration.getEventId()),
+                .map(registration -> RegistrationMapper.toResponse(registration,
+                        inventoryByEventId.apply(registration.getEventId()),
                         answers.getOrDefault(registration.getId(), List.of())))
                 .toList();
     }

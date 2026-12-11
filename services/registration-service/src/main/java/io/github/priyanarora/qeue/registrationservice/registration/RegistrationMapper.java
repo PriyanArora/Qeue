@@ -13,7 +13,8 @@ final class RegistrationMapper {
         return new RegistrationAnswerDTO(answer.getQuestionId(), answer.getAnswerText());
     }
 
-    static RegistrationResponseDTO toResponse(Registration registration, EventInventory inventory, List<RegistrationAnswerDTO> answers) {
+    static RegistrationResponseDTO toResponse(Registration registration, EventInventory inventory,
+            List<RegistrationAnswerDTO> answers) {
         return new RegistrationResponseDTO(
                 registration.getId(),
                 registration.getEventId(),

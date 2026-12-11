@@ -12,8 +12,12 @@ import java.util.UUID;
 
 public interface RegistrationTypeInventoryRepository extends JpaRepository<RegistrationTypeInventory, UUID> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @Query("select inventory from RegistrationTypeInventory inventory where inventory.registrationTypeId = :registrationTypeId")
-    Optional<RegistrationTypeInventory> findByRegistrationTypeIdForUpdate(@Param("registrationTypeId") UUID registrationTypeId);
+    @Query("""
+            select inventory from RegistrationTypeInventory inventory
+            where inventory.registrationTypeId = :registrationTypeId
+            """)
+    Optional<RegistrationTypeInventory> findByRegistrationTypeIdForUpdate(
+            @Param("registrationTypeId") UUID registrationTypeId);
 
     boolean existsByEventIdAndActiveTrue(UUID eventId);
 

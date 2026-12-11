@@ -52,8 +52,8 @@ import java.util.UUID;
 
 import static com.atlassian.oai.validator.mockmvc.OpenApiValidationMatchers.openApi;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.*;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 /** One fixture for every registration integration test, so Spring builds one cached context. */
 @SpringBootTest
@@ -150,13 +150,16 @@ public abstract class RegistrationIntegrationTest {
 
     protected long outboxRows(UUID aggregateId, String eventType) {
         return outboxRepository.findAll().stream()
-                .filter(message -> message.getAggregateId().equals(aggregateId) && message.getEventType().equals(eventType))
+                .filter(message -> message.getAggregateId().equals(aggregateId) && message.getEventType()
+                        .equals(eventType))
                 .count();
     }
 
-    protected boolean tryRegister(UUID eventId, UUID attendeeId, String email, String idempotencyKey, UUID registrationTypeId) {
+    protected boolean tryRegister(UUID eventId, UUID attendeeId, String email, String idempotencyKey,
+            UUID registrationTypeId) {
         try {
-            registrationService.register(eventId, attendeeId, email, email, new RegistrationRequestDTO(idempotencyKey, registrationTypeId, List.of()));
+            registrationService.register(eventId, attendeeId, email, email, new RegistrationRequestDTO(idempotencyKey,
+                    registrationTypeId, List.of()));
             return true;
         } catch (ResponseStatusException ex) {
             assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
@@ -190,7 +193,8 @@ public abstract class RegistrationIntegrationTest {
         return eventMessage(eventType, eventId, title, capacity, Map.of());
     }
 
-    protected String eventMessage(String eventType, UUID eventId, String title, int capacity, Map<String, Object> extra) throws Exception {
+    protected String eventMessage(String eventType, UUID eventId, String title, int capacity, Map<String,
+            Object> extra) throws Exception {
         Map<String, Object> message = new HashMap<>(Map.of(
                 "eventType", eventType,
                 "eventId", eventId,
@@ -208,7 +212,8 @@ public abstract class RegistrationIntegrationTest {
     }
 
     protected String surveyMessage(UUID eventId, UUID surveyId, List<Map<String, Object>> questions) throws Exception {
-        return objectMapper.writeValueAsString(Map.of("eventType", "SurveyPublished", "eventId", eventId, "surveyId", surveyId, "questions", questions));
+        return objectMapper.writeValueAsString(Map.of("eventType", "SurveyPublished", "eventId", eventId, "surveyId",
+                surveyId, "questions", questions));
     }
 
     protected Map<String, Object> surveyQuestion(UUID questionId, boolean required, String questionType) {
@@ -219,20 +224,25 @@ public abstract class RegistrationIntegrationTest {
         assertThat(result).hasStatus(HttpStatus.BAD_REQUEST).bodyJson().extractingPath("$.detail").isEqualTo(detail);
     }
 
-    protected UUID registerAndReadId(UUID eventId, UUID attendeeId, String email, String idempotencyKey) throws Exception {
+    protected UUID registerAndReadId(UUID eventId, UUID attendeeId, String email,
+            String idempotencyKey) throws Exception {
         MvcTestResult result = register(eventId, attendeeId, email, idempotencyKey, List.of());
         assertThat(result).hasStatus(HttpStatus.CREATED).matches(MATCHES_CONTRACT);
-        return UUID.fromString(objectMapper.readTree(result.getResponse().getContentAsString()).get("registrationId").asText());
+        return UUID.fromString(objectMapper.readTree(result.getResponse().getContentAsString()).get("registrationId")
+                .asText());
     }
 
-    protected MvcTestResult register(UUID eventId, UUID attendeeId, String email, String idempotencyKey, List<Map<String, Object>> answers) {
+    protected MvcTestResult register(UUID eventId, UUID attendeeId, String email, String idempotencyKey,
+            List<Map<String, Object>> answers) {
         return mvc.perform(post("/api/events/{eventId}/registrations", eventId)
                 .headers(attendeeHeaders(attendeeId, email))
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(Map.of("idempotencyKey", idempotencyKey, "answers", answers))));
+                .content(objectMapper.writeValueAsString(Map.of("idempotencyKey", idempotencyKey, "answers",
+                        answers))));
     }
 
-    protected EventInventory inventory(UUID eventId, UUID organizerId, int capacity, int confirmedCount, EventStatus status) {
+    protected EventInventory inventory(UUID eventId, UUID organizerId, int capacity, int confirmedCount,
+            EventStatus status) {
         EventInventory inventory = new EventInventory();
         inventory.setEventId(eventId);
         inventory.setTitle("Inventory " + eventId);

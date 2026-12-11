@@ -27,6 +27,7 @@ class AnalyticsService {
         long confirmed = analyticsRepository.countByEventIdAndStatus(eventId, RegistrationStatus.CONFIRMED);
         long cancelled = analyticsRepository.countByEventIdAndStatus(eventId, RegistrationStatus.CANCELLED);
         long checkIns = analyticsRepository.countByEventIdAndCheckInStatus(eventId, CheckInStatus.CHECKED_IN);
-        return AnalyticsMapper.toAnalytics(inventory, confirmed, cancelled, checkIns, analyticsRepository.countConfirmedByType(eventId));
+        return AnalyticsMapper.toAnalytics(inventory, confirmed, cancelled, checkIns,
+                analyticsRepository.countConfirmedByType(eventId));
     }
 }

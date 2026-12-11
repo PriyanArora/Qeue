@@ -10,8 +10,9 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.*;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 class AnalyticsIntegrationTests extends RegistrationIntegrationTest {
     @Test
@@ -22,10 +23,13 @@ class AnalyticsIntegrationTests extends RegistrationIntegrationTest {
         UUID secondAttendeeId = UUID.randomUUID();
         inventoryRepository.saveAndFlush(inventory(eventId, organizerId, 3, 0, EventStatus.PUBLISHED));
 
-        UUID firstRegistrationId = registerAndReadId(eventId, firstAttendeeId, "analytics-one@example.com", "analytics-one");
-        UUID secondRegistrationId = registerAndReadId(eventId, secondAttendeeId, "analytics-two@example.com", "analytics-two");
+        UUID firstRegistrationId = registerAndReadId(eventId, firstAttendeeId, "analytics-one@example.com",
+                "analytics-one");
+        UUID secondRegistrationId = registerAndReadId(eventId, secondAttendeeId, "analytics-two@example.com",
+                "analytics-two");
 
-        String ticketResponse = assertThat(mvc.perform(get("/api/me/registrations/{registrationId}/ticket", firstRegistrationId)
+        String ticketResponse = assertThat(mvc.perform(get("/api/me/registrations/{registrationId}/ticket",
+                firstRegistrationId)
                         .headers(attendeeHeaders(firstAttendeeId, "analytics-one@example.com"))))
                 .hasStatusOk()
                 .matches(MATCHES_CONTRACT)
@@ -33,7 +37,8 @@ class AnalyticsIntegrationTests extends RegistrationIntegrationTest {
         assertThat(mvc.perform(post("/api/organizer/events/{eventId}/check-in", eventId)
                         .headers(organizerHeaders(organizerId))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(Map.of("ticketCode", objectMapper.readTree(ticketResponse).get("ticketCode").asText())))))
+                        .content(objectMapper.writeValueAsString(Map.of("ticketCode",
+                                objectMapper.readTree(ticketResponse).get("ticketCode").asText())))))
                 .hasStatusOk()
                 .matches(MATCHES_CONTRACT);
 

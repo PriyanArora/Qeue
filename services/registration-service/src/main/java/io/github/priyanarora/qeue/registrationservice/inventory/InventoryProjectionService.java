@@ -14,7 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.util.List;
 
-/** Applies event-service messages to the local inventory, under the same lock order as register and cancel (CAP-2). */
+/** Applies event-service messages to the local inventory, under the same lock order as register and cancel. */
 @Service
 class InventoryProjectionService {
     private static final Logger log = LoggerFactory.getLogger(InventoryProjectionService.class);
@@ -43,58 +43,70 @@ class InventoryProjectionService {
     @Transactional
     public void handlePublished(EventInventoryMessage message) {
         EventInventory inventory = lockInventory(message);
+
         if (inventory.getEventStatus() == EventStatus.CANCELLED) {
-            // CANCELLED is terminal: a late or replayed EventPublished must not reopen it (CAP-17).
-            log.info("Ignored event inventory action=event_published reason=already_cancelled eventId={}", message.eventId());
+            // CANCELLED is terminal, so a late or replayed EventPublished must not reopen it
+            log.info("Ignored event inventory action=event_published reason=already_cancelled eventId={}",
+                    message.eventId());
             return;
         }
+
         projectInventory(inventory, message, EventStatus.PUBLISHED);
         upsertRegistrationTypes(message);
         upsertQuestions(message);
         log.info("Projected event inventory action=event_published eventId={}", message.eventId());
     }
 
-    /** Cancels the inventory, its types and every CONFIRMED registration, under the CAP-2 lock order (CXL-6 to CXL-9). */
+    /** Cancels the inventory, its types and every CONFIRMED registration, in the shared lock order. */
     @Transactional
     public void handleCancelled(EventInventoryMessage message) {
         EventInventory inventory = lockInventory(message);
         projectInventory(inventory, message, EventStatus.CANCELLED);
         inventory.setConfirmedCount(0);
-        for (RegistrationTypeInventory typeInventory : typeInventoryRepository.findByEventIdForUpdate(message.eventId())) {
+
+        List<RegistrationTypeInventory> typeInventories =
+                typeInventoryRepository.findByEventIdForUpdate(message.eventId());
+
+        for (RegistrationTypeInventory typeInventory : typeInventories) {
             typeInventory.setActive(false);
             typeInventory.setConfirmedCount(0);
         }
+
         int cancelled = cancelConfirmedRegistrations(inventory);
-        log.info("Projected event inventory action=event_cancelled eventId={} cancelledRegistrations={}", message.eventId(), cancelled);
+        log.info("Projected event inventory action=event_cancelled eventId={} cancelledRegistrations={}",
+                message.eventId(), cancelled);
     }
 
-    /** The latest SurveyPublished is the survey that takes answers (CAP-18). */
+    /** The latest SurveyPublished is the survey that takes answers. */
     @Transactional
     public void handleSurveyPublished(EventInventoryMessage message) {
-        // SurveyPublished leaves the outbox after EventPublished, so a missing row is a real fault: retry, then dead-letter.
+        // SurveyPublished leaves the outbox after EventPublished, so a missing row is a real fault to retry
         EventInventory inventory = inventoryRepository.findByEventIdForUpdate(message.eventId())
-                .orElseThrow(() -> new IllegalStateException("No event inventory for SurveyPublished eventId=" + message.eventId()));
+                .orElseThrow(() -> new IllegalStateException("No event inventory for SurveyPublished eventId="
+                        + message.eventId()));
         upsertSurveyQuestions(message);
         inventory.setActiveSurveyId(message.surveyId());
-        log.info("Projected event inventory action=survey_published eventId={} surveyId={}", message.eventId(), message.surveyId());
+        log.info("Projected event inventory action=survey_published eventId={} surveyId={}", message.eventId(),
+                message.surveyId());
     }
 
-    /**
-     * EventCancelled cascade (CXL-7, CXL-8). The caller already holds the event and type locks (CAP-2)
-     * and zeroes their counts. A replay finds nothing CONFIRMED, so it writes nothing (CXL-9).
-     */
+    /** The EventCancelled cascade, run under the caller's event and type locks, and a replay finds nothing to do. */
     private int cancelConfirmedRegistrations(EventInventory inventory) {
-        List<Registration> confirmed = registrationRepository.findByEventIdAndStatus(inventory.getEventId(), RegistrationStatus.CONFIRMED);
+        List<Registration> confirmed = registrationRepository.findByEventIdAndStatus(inventory.getEventId(),
+                RegistrationStatus.CONFIRMED);
         Instant now = Instant.now();
+
         for (Registration registration : confirmed) {
             registration.setStatus(RegistrationStatus.CANCELLED);
             registration.setCancelledAt(now);
-            outbox.add(registration, inventory, "RegistrationCancelled", RegistrationRabbitConfig.REGISTRATION_CANCELLED_ROUTING_KEY, "EVENT_CANCELLED");
+            outbox.add(registration, inventory, "RegistrationCancelled",
+                    RegistrationRabbitConfig.REGISTRATION_CANCELLED_ROUTING_KEY, "EVENT_CANCELLED");
         }
+
         return confirmed.size();
     }
 
-    // Same lock order as register and cancel (CAP-2), so a message waits instead of failing on @Version.
+    // Same lock order as register and cancel, so a message waits instead of failing on @Version
     private EventInventory lockInventory(EventInventoryMessage message) {
         return inventoryRepository.findByEventIdForUpdate(message.eventId())
                 .orElseGet(EventInventory::new);
@@ -118,7 +130,8 @@ class InventoryProjectionService {
 
     private void upsertRegistrationTypes(EventInventoryMessage message) {
         for (EventInventoryMessage.RegistrationTypeProjection projection : message.registrationTypes()) {
-            RegistrationTypeInventory inventory = typeInventoryRepository.findByRegistrationTypeIdForUpdate(projection.registrationTypeId())
+            RegistrationTypeInventory inventory = typeInventoryRepository
+                    .findByRegistrationTypeIdForUpdate(projection.registrationTypeId())
                     .orElseGet(RegistrationTypeInventory::new);
             boolean newInventory = inventory.getRegistrationTypeId() == null;
             inventory.setRegistrationTypeId(projection.registrationTypeId());
@@ -131,7 +144,7 @@ class InventoryProjectionService {
         }
     }
 
-    // Setup is frozen at publish (ADR 0004), so a replay carries the same questions and an upsert is enough.
+    // Setup is frozen at publish, so a replay carries the same questions and an upsert is enough
     private void upsertQuestions(EventInventoryMessage message) {
         for (EventInventoryMessage.QuestionProjection question : message.registrationQuestions()) {
             questionInventoryRepository.insertIfAbsent(question.questionId(), message.eventId(), question.required());

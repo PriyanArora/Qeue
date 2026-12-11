@@ -17,10 +17,12 @@ public interface AnalyticsRepository extends Repository<Registration, UUID> {
     long countByEventIdAndCheckInStatus(UUID eventId, CheckInStatus checkInStatus);
 
     @Query("""
-            select new io.github.priyanarora.qeue.registrationservice.analytics.TypeCount(registration.registrationTypeNameSnapshot, count(registration))
+            select new io.github.priyanarora.qeue.registrationservice.analytics.TypeCount(
+                registration.registrationTypeNameSnapshot, count(registration))
             from Registration registration
             where registration.eventId = :eventId
-              and registration.status = io.github.priyanarora.qeue.registrationservice.registration.RegistrationStatus.CONFIRMED
+              and registration.status =
+                    io.github.priyanarora.qeue.registrationservice.registration.RegistrationStatus.CONFIRMED
               and registration.registrationTypeNameSnapshot is not null
             group by registration.registrationTypeNameSnapshot
             order by registration.registrationTypeNameSnapshot

@@ -11,12 +11,13 @@ import java.util.UUID;
 public interface RegistrationQuestionInventoryRepository extends JpaRepository<RegistrationQuestionInventory, UUID> {
     List<RegistrationQuestionInventory> findByEventId(UUID eventId);
 
-    /** A replay carries the same question, so the conflict is ignored; no SELECT per question, unlike save() on an assigned id. */
+    /** A replay carries the same question, so the conflict is ignored without the SELECT save() would run. */
     @Modifying
     @Query(value = """
             INSERT INTO registration_question_inventory (question_id, event_id, required)
             VALUES (:questionId, :eventId, :required)
             ON CONFLICT (question_id) DO NOTHING
             """, nativeQuery = true)
-    void insertIfAbsent(@Param("questionId") UUID questionId, @Param("eventId") UUID eventId, @Param("required") boolean required);
+    void insertIfAbsent(@Param("questionId") UUID questionId, @Param("eventId") UUID eventId,
+            @Param("required") boolean required);
 }

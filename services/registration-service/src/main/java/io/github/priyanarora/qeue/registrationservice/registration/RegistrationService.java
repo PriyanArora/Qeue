@@ -75,23 +75,31 @@ public class RegistrationService {
         EventInventory inventory = inventoryRepository.findByEventIdForUpdate(eventId)
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Event inventory not found"));
         var existing = registrationRepository.findByAttendeeIdAndIdempotencyKey(attendeeId, request.idempotencyKey());
+
         if (existing.isPresent()) {
             if (!existing.get().getEventId().equals(eventId)) {
                 throw new ResponseStatusException(CONFLICT, "Idempotency key was already used for another event");
             }
+
             return responses.toResponse(existing.get(), inventory);
         }
+
         validateAnswers(eventId, request.answers());
+
         if (inventory.getEventStatus() != EventStatus.PUBLISHED) {
             throw new ResponseStatusException(CONFLICT, "Event is not available for registration");
         }
+
         if (!inventory.getStartsAt().isAfter(Instant.now())) {
             throw new ResponseStatusException(CONFLICT, "Registration is closed");
         }
+
         if (inventory.getConfirmedCount() >= inventory.getCapacity()) {
             throw new ResponseStatusException(CONFLICT, "Event is sold out");
         }
-        if (registrationRepository.existsByEventIdAndAttendeeIdAndStatus(eventId, attendeeId, RegistrationStatus.CONFIRMED)) {
+
+        if (registrationRepository.existsByEventIdAndAttendeeIdAndStatus(eventId, attendeeId,
+                RegistrationStatus.CONFIRMED)) {
             throw new ResponseStatusException(CONFLICT, "Attendee is already registered for this event");
         }
 
@@ -110,39 +118,48 @@ public class RegistrationService {
         registration.setCreatedAt(now);
 
         inventory.setConfirmedCount(inventory.getConfirmedCount() + 1);
+
         if (typeInventory != null) {
             typeInventory.setConfirmedCount(typeInventory.getConfirmedCount() + 1);
         }
+
         Registration saved = registrationRepository.save(registration);
         saved.setTicketCodeHash(ticketCodes.hash(ticketCodes.codeFor(saved.getId())));
         saveRegistrationAnswers(saved.getId(), request.answers(), now);
-        outbox.add(saved, inventory, "RegistrationConfirmed", RegistrationRabbitConfig.REGISTRATION_CONFIRMED_ROUTING_KEY, null);
+        outbox.add(saved, inventory, "RegistrationConfirmed",
+                RegistrationRabbitConfig.REGISTRATION_CONFIRMED_ROUTING_KEY, null);
         return responses.toResponse(saved, inventory);
     }
 
     @Transactional
     public RegistrationResponseDTO cancel(UUID registrationId, UUID attendeeId) {
-        // Lock the event before loading the registration so its status is read under the lock (CAP-13).
+        // Locks the event before loading the registration so its status is read under the lock
         UUID eventId = registrationRepository.findEventIdById(registrationId)
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Registration not found"));
         EventInventory inventory = inventoryRepository.findByEventIdForUpdate(eventId)
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Event inventory not found"));
         Registration registration = registrationRepository.findById(registrationId)
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Registration not found"));
+
         if (!registration.getAttendeeId().equals(attendeeId)) {
             throw new ResponseStatusException(FORBIDDEN, "Cannot cancel another attendee's registration");
         }
+
         if (registration.getStatus() == RegistrationStatus.CANCELLED) {
             return responses.toResponse(registration, inventory);
         }
+
         registration.setStatus(RegistrationStatus.CANCELLED);
         registration.setCancelledAt(Instant.now());
         inventory.setConfirmedCount(Math.max(0, inventory.getConfirmedCount() - 1));
+
         if (registration.getRegistrationTypeId() != null) {
             typeInventoryRepository.findByRegistrationTypeIdForUpdate(registration.getRegistrationTypeId())
                     .ifPresent(type -> type.setConfirmedCount(Math.max(0, type.getConfirmedCount() - 1)));
         }
-        outbox.add(registration, inventory, "RegistrationCancelled", RegistrationRabbitConfig.REGISTRATION_CANCELLED_ROUTING_KEY, "ATTENDEE");
+
+        outbox.add(registration, inventory, "RegistrationCancelled",
+                RegistrationRabbitConfig.REGISTRATION_CANCELLED_ROUTING_KEY, "ATTENDEE");
         return responses.toResponse(registration, inventory);
     }
 
@@ -151,23 +168,30 @@ public class RegistrationService {
             if (typeInventoryRepository.existsByEventIdAndActiveTrue(eventId)) {
                 throw new ResponseStatusException(BAD_REQUEST, "Registration type is required");
             }
+
             return null;
         }
-        RegistrationTypeInventory typeInventory = typeInventoryRepository.findByRegistrationTypeIdForUpdate(registrationTypeId)
+
+        RegistrationTypeInventory typeInventory = typeInventoryRepository
+                .findByRegistrationTypeIdForUpdate(registrationTypeId)
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Registration type inventory not found"));
+
         if (!typeInventory.getEventId().equals(eventId) || !typeInventory.isActive()) {
             throw new ResponseStatusException(CONFLICT, "Registration type is not available");
         }
+
         if (typeInventory.getConfirmedCount() >= typeInventory.getCapacity()) {
             throw new ResponseStatusException(CONFLICT, "Registration type is sold out");
         }
+
         return typeInventory;
     }
 
-    /** Answers must match the event's active questions from EventPublished, and cover every required one (CAP-11). */
+    /** Answers must match the event's active questions from EventPublished, and cover every required one. */
     private void validateAnswers(UUID eventId, List<RegistrationAnswerDTO> answers) {
         Map<UUID, Boolean> requiredById = questionInventoryRepository.findByEventId(eventId).stream()
-                .collect(Collectors.toMap(RegistrationQuestionInventory::getQuestionId, RegistrationQuestionInventory::isRequired));
+                .collect(Collectors.toMap(RegistrationQuestionInventory::getQuestionId,
+                        RegistrationQuestionInventory::isRequired));
         AnswerRules.requireAnswersMatchQuestions(answers, RegistrationAnswerDTO::questionId,
                 answer -> answer.answerText() != null, requiredById, "this event");
     }

@@ -10,7 +10,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface EventInventoryRepository extends JpaRepository<EventInventory, UUID> {
-    /** Every write path takes this lock first (CAP-2). The wait is bounded by Postgres lock_timeout (CAP-7). */
+    /** Every write path takes this lock first, and the Postgres lock_timeout bounds the wait. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select inventory from EventInventory inventory where inventory.eventId = :eventId")
     Optional<EventInventory> findByEventIdForUpdate(@Param("eventId") UUID eventId);

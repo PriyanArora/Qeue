@@ -28,12 +28,14 @@ import java.util.stream.Stream;
 import static io.github.priyanarora.qeue.registrationservice.config.RegistrationRabbitConfig.EXCHANGE;
 import static io.github.priyanarora.qeue.registrationservice.config.RegistrationRabbitConfig.REGISTRATION_CONFIRMED_ROUTING_KEY;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 class RegistrationOutboxPublisherIntegrationTests extends RegistrationIntegrationTest {
     private static final CorrelationData.Confirm ACK = new CorrelationData.Confirm(true, null);
@@ -51,7 +53,8 @@ class RegistrationOutboxPublisherIntegrationTests extends RegistrationIntegratio
         UUID attendeeId = UUID.randomUUID();
         inventoryRepository.saveAndFlush(inventory(eventId, UUID.randomUUID(), 3, 0, EventStatus.PUBLISHED));
 
-        UUID registrationId = registerAndReadId(eventId, attendeeId, "rabbit-confirmed@example.com", "rabbit-confirmed");
+        UUID registrationId = registerAndReadId(eventId, attendeeId, "rabbit-confirmed@example.com",
+                "rabbit-confirmed");
         brokerAcks();
 
         outboxPublisher.publishPending();
@@ -77,14 +80,17 @@ class RegistrationOutboxPublisherIntegrationTests extends RegistrationIntegratio
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("failedSends")
-    void unconfirmedRowStaysPendingAndHoldsBackLaterRowsUntilTheNextRun(String failure, Answer<Void> firstReply) throws Exception {
+    void unconfirmedRowStaysPendingAndHoldsBackLaterRowsUntilTheNextRun(String failure,
+            Answer<Void> firstReply) throws Exception {
         UUID eventId = UUID.randomUUID();
         inventoryRepository.saveAndFlush(inventory(eventId, UUID.randomUUID(), 3, 0, EventStatus.PUBLISHED));
-        UUID unconfirmed = registerAndReadId(eventId, UUID.randomUUID(), "rabbit-unconfirmed@example.com", "rabbit-unconfirmed");
+        UUID unconfirmed = registerAndReadId(eventId, UUID.randomUUID(), "rabbit-unconfirmed@example.com",
+                "rabbit-unconfirmed");
         UUID later = registerAndReadId(eventId, UUID.randomUUID(), "rabbit-later@example.com", "rabbit-later");
         doAnswer(firstReply)
                 .doAnswer(confirm(ACK))
-                .when(rabbitTemplate).convertAndSend(anyString(), anyString(), any(Object.class), any(MessagePostProcessor.class), any(CorrelationData.class));
+                .when(rabbitTemplate).convertAndSend(anyString(), anyString(), any(Object.class),
+                        any(MessagePostProcessor.class), any(CorrelationData.class));
 
         outboxPublisher.publishPending();
 
@@ -118,7 +124,8 @@ class RegistrationOutboxPublisherIntegrationTests extends RegistrationIntegratio
         brokerAcks();
         outboxPublisher.publishPending();
         ArgumentCaptor<MessagePostProcessor> sent = ArgumentCaptor.forClass(MessagePostProcessor.class);
-        verify(rabbitTemplate).convertAndSend(eq(EXCHANGE), eq(REGISTRATION_CONFIRMED_ROUTING_KEY), eq(row.getPayloadJson()),
+        verify(rabbitTemplate).convertAndSend(eq(EXCHANGE), eq(REGISTRATION_CONFIRMED_ROUTING_KEY),
+                eq(row.getPayloadJson()),
                 sent.capture(), any(CorrelationData.class));
         Message message = sent.getValue().postProcessMessage(new Message(new byte[0], new MessageProperties()));
         assertThat(message.getMessageProperties().getHeaders()).containsEntry(RequestIdFilter.HEADER, "req-123");
@@ -157,7 +164,8 @@ class RegistrationOutboxPublisherIntegrationTests extends RegistrationIntegratio
 
     private void brokerAcks() {
         doAnswer(confirm(ACK))
-                .when(rabbitTemplate).convertAndSend(anyString(), anyString(), any(Object.class), any(MessagePostProcessor.class), any(CorrelationData.class));
+                .when(rabbitTemplate).convertAndSend(anyString(), anyString(), any(Object.class),
+                        any(MessagePostProcessor.class), any(CorrelationData.class));
     }
 
     private static Answer<Void> confirm(CorrelationData.Confirm reply) {

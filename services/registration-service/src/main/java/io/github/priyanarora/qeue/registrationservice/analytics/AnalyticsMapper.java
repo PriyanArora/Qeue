@@ -9,7 +9,8 @@ final class AnalyticsMapper {
     private AnalyticsMapper() {
     }
 
-    static EventAnalyticsResponseDTO toAnalytics(EventInventory inventory, long confirmed, long cancelled, long checkIns, List<TypeCount> byType) {
+    static EventAnalyticsResponseDTO toAnalytics(EventInventory inventory, long confirmed, long cancelled,
+            long checkIns, List<TypeCount> byType) {
         return new EventAnalyticsResponseDTO(
                 inventory.getCapacity(),
                 confirmed,
