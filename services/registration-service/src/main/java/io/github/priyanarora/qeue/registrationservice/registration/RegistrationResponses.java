@@ -24,8 +24,9 @@ class RegistrationResponses {
     }
 
     /** Loads every registration's answers in one query, not one per row. */
-    List<RegistrationResponseDTO> toResponses(List<Registration> registrations, Function<UUID,
-            EventInventory> inventoryByEventId) {
+    List<RegistrationResponseDTO> toResponses(
+            List<Registration> registrations,
+            Function<UUID, EventInventory> inventoryByEventId) {
         Map<UUID, List<RegistrationAnswerDTO>> answers = answerRepository
                 .findByRegistrationIdIn(registrations.stream().map(Registration::getId).toList())
                 .stream()

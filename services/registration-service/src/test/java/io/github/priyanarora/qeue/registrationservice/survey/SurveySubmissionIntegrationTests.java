@@ -131,8 +131,11 @@ class SurveySubmissionIntegrationTests extends RegistrationIntegrationTest {
                 .hasStatus(HttpStatus.CREATED);
     }
 
-    private MvcTestResult submitSurvey(UUID eventId, UUID surveyId, UUID attendeeId, List<Map<String,
-            Object>> answers) {
+    private MvcTestResult submitSurvey(
+            UUID eventId,
+            UUID surveyId,
+            UUID attendeeId,
+            List<Map<String, Object>> answers) {
         return mvc.perform(post("/api/events/{eventId}/surveys/{surveyId}/responses", eventId, surveyId)
                 .headers(attendeeHeaders(attendeeId, "survey-answers@example.com"))
                 .contentType(MediaType.APPLICATION_JSON)

@@ -78,8 +78,8 @@ class SurveySubmissionService {
     @Transactional(readOnly = true)
     public List<SurveySubmissionResponseDTO> listSurveyResponses(UUID organizerId, UUID eventId, UUID surveyId) {
         inventoryAccess.findOwned(organizerId, eventId);
-        return toResponses(surveySubmissionRepository.findByEventIdAndSurveyIdOrderBySubmittedAtDesc(eventId,
-                surveyId));
+        return toResponses(
+                surveySubmissionRepository.findByEventIdAndSurveyIdOrderBySubmittedAtDesc(eventId, surveyId));
     }
 
     /** Answers must match the survey's SurveyPublished questions, and a rating goes only to a rating question. */
@@ -89,9 +89,12 @@ class SurveySubmissionService {
                 .collect(Collectors.toMap(SurveyQuestionInventory::getQuestionId, Function.identity()));
         Map<UUID, Boolean> requiredById = questions.values().stream()
                 .collect(Collectors.toMap(SurveyQuestionInventory::getQuestionId, SurveyQuestionInventory::isRequired));
-        AnswerRules.requireAnswersMatchQuestions(answers, SurveyAnswerDTO::questionId,
-                answer -> answer.ratingValue() != null || StringUtils.hasText(answer.answerText()), requiredById,
-                        "this survey");
+        AnswerRules.requireAnswersMatchQuestions(
+                answers,
+                SurveyAnswerDTO::questionId,
+                answer -> answer.ratingValue() != null || StringUtils.hasText(answer.answerText()),
+                requiredById,
+                "this survey");
 
         for (SurveyAnswerDTO answer : answers) {
             boolean rating = questions.get(answer.questionId()).getQuestionType() == QuestionType.RATING_1_TO_5;
@@ -121,8 +124,9 @@ class SurveySubmissionService {
                 .collect(Collectors.groupingBy(SurveyAnswer::getSubmissionId,
                         Collectors.mapping(SurveyMapper::toAnswer, Collectors.toList())));
         return submissions.stream()
-                .map(submission -> SurveyMapper.toResponse(submission, answers.getOrDefault(submission.getId(),
-                        List.of())))
+                .map(submission -> SurveyMapper.toResponse(
+                        submission,
+                        answers.getOrDefault(submission.getId(), List.of())))
                 .toList();
     }
 }
