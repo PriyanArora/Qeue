@@ -35,7 +35,7 @@ class IdentityService {
         this.dummyPasswordHash = passwordEncoder.encode("dummy-password-for-unknown-emails");
     }
 
-    @Transactional
+    // No transaction here so BCrypt never holds a database connection
     public AuthResponseDTO register(RegisterRequestDTO request) {
         User user = new User(request.email(), passwordEncoder.encode(request.password()),
                 request.displayName().trim(), request.role());
@@ -44,7 +44,6 @@ class IdentityService {
         return toAuthResponse(userRepository.saveAndFlush(user));
     }
 
-    @Transactional(readOnly = true)
     public AuthResponseDTO login(LoginRequestDTO request) {
         Optional<User> user = userRepository.findByEmail(request.email());
         // Unknown emails still run BCrypt so response time does not reveal which emails exist

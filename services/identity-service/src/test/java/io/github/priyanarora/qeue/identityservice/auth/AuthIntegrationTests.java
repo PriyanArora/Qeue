@@ -21,14 +21,18 @@ import org.springframework.security.oauth2.jwt.JwtIssuerValidator;
 import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
@@ -279,6 +283,33 @@ class AuthIntegrationTests extends IdentityIntegrationTest {
                 .isEqualTo(objectMapper.readTree(wrongPasswordBody).get("detail"));
         // One BCrypt check per login: the wrong password and the unknown email.
         verify(passwordEncoder, times(2)).matches(any(), anyString());
+    }
+
+    @Test
+    void bcryptRunsOutsideTransaction_AUTH24() throws Exception {
+        List<Boolean> transactionOpen = new CopyOnWriteArrayList<>();
+        doAnswer(call -> {
+            transactionOpen.add(TransactionSynchronizationManager.isActualTransactionActive());
+            return call.callRealMethod();
+        }).when(passwordEncoder).encode(any());
+        doAnswer(call -> {
+            transactionOpen.add(TransactionSynchronizationManager.isActualTransactionActive());
+            return call.callRealMethod();
+        }).when(passwordEncoder).matches(any(), any());
+        String email = randomEmail("bcrypt");
+        signUp(email, "Bcrypt User", "ATTENDEE");
+
+        assertThat(mvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(loginRequest(email, PASSWORD))))
+                .hasStatusOk();
+        assertThat(mvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(loginRequest(email, "WrongPassword1!"))))
+                .hasStatus(HttpStatus.UNAUTHORIZED);
+
+        // Sign-up encodes once, each login matches once
+        assertThat(transactionOpen).containsExactly(false, false, false);
     }
 
     @Test
