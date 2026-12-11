@@ -79,11 +79,11 @@ jobs:
           done
       - name: Build frontend image
         run: docker build -t qeue/web-client:ci web-client
-      - name: Render Kubernetes manifests
-        # The overlay's secret generator reads local.env, which stays untracked
+      - name: Check Kubernetes manifests
+        # The local overlay's secret generator reads local.env, which stays untracked
         run: |
           cp deploy/k8s/overlays/local/local.env.example deploy/k8s/overlays/local/local.env
-          kubectl kustomize deploy/k8s/overlays/local > /dev/null
+          bash .github/scripts/check-manifests.sh
       - name: Check alert rules
         # Dependabot does not read this image tag, so bump it by hand
         run: docker run --rm -v "$PWD/deploy/prometheus:/p:ro" --entrypoint promtool prom/prometheus:v3.13.7 check rules /p/alerts.yml

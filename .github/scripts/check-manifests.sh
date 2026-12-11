@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# Renders the k8s base and the local overlay and fails when one loses the shape it must have.
+# Needs kubectl, yq (mikefarah) and jq on the path.
+set -euo pipefail
+
+cd "$(git rev-parse --show-toplevel)"
+
+status=0
+
+# Prints the check name and the reason, and marks the run failed.
+fail() {
+  echo "FAIL $1: $2" >&2
+  status=1
+}
+
+base=$(kubectl kustomize deploy/k8s/base) || fail renderBase "kubectl kustomize failed"
+local_render=$(kubectl kustomize deploy/k8s/overlays/local) || fail renderLocal "kubectl kustomize failed"
+
+# Fails the check unless the jq expression over the array of rendered documents prints the expected value.
+expect() {
+  local check="$1" render="$2" expression="$3" expected="$4" actual
+  actual=$(yq --output-format json <<<"$render" | jq --raw-output --slurp "$expression")
+
+  if [[ "$actual" != "$expected" ]]; then
+    fail "$check" "$expression gave '$actual', expected '$expected'"
+  fi
+}
+
+# Fails the check when the pattern appears in the text.
+forbid() {
+  local check="$1" text="$2" pattern="$3"
+
+  if grep -nE "$pattern" <<<"$text"; then
+    fail "$check" "found $pattern"
+  fi
+}
+
+check=baseRendersWithoutLocalInfra
+forbid "$check" "$base" 'postgres|rabbitmq|mailpit|:local|15672|kind: Namespace|SPRING_PROFILES_ACTIVE'
+
+check=singleWriterServicesUseRecreate
+expect "$check" "$base" \
+  '[.[] | select(.kind == "Deployment") | .metadata.name + "=" + (.spec.strategy.type // "RollingUpdate")] | sort | join(" ")' \
+  'event-service=Recreate gateway-service=RollingUpdate identity-service=RollingUpdate notification-worker=Recreate registration-service=Recreate web-client=RollingUpdate'
+
+check=everyAppPodProbesANamedPort
+deployments='[.[] | select(.kind == "Deployment")]'
+expect "$check" "$base" \
+  "$deployments"' | map(.spec.template.spec.containers[0] | [.ports[].name] as $ports
+    | [.startupProbe, .readinessProbe, .livenessProbe] | map(.httpGet.port as $p | $ports | any(. == $p)) | all) | all' \
+  true
+expect "$check" "$base" \
+  "$deployments"' | map(.spec.template.spec.containers[0].ports | any(.name == "http")) | all' true
+expect "$check" "$base" \
+  "$deployments"' | map(.spec.template.spec.containers[0].startupProbe.failureThreshold == 30) | all' true
+expect "$check" "$base" \
+  '[.[] | select(.kind == "Service") | .spec.ports[] | .targetPort == "http"] | all' true
+expect "$check" "$base" \
+  "$deployments"' | map(select(.metadata.name == "gateway-service" or .metadata.name == "web-client")
+    | .spec.template.spec.containers[0].lifecycle.preStop.sleep.seconds > 0) | all' true
+expect "$check" "$base" \
+  "$deployments"' | map(select(.metadata.name != "web-client") | .spec.template.spec.containers[0].resources.limits.cpu == null) | all' \
+  true
+forbid "$check" "$base" 'initialDelaySeconds'
+
+if [[ "$status" -eq 0 ]]; then
+  echo "Manifest checks pass."
+fi
+
+exit "$status"
