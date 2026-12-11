@@ -29,7 +29,8 @@ public class RegistrationOutboxMessage {
     @Column(nullable = false, length = 120)
     private String routingKey;
 
-    @Column(nullable = false, columnDefinition = "TEXT")
+    // Cleared once the row is published
+    @Column(columnDefinition = "TEXT")
     private String payloadJson;
 
     @Enumerated(EnumType.STRING)
@@ -113,7 +114,9 @@ public class RegistrationOutboxMessage {
         return publishedAt;
     }
 
-    public void setPublishedAt(Instant publishedAt) {
+    public void markPublished(Instant publishedAt) {
+        this.status = OutboxStatus.PUBLISHED;
         this.publishedAt = publishedAt;
+        this.payloadJson = null;
     }
 }

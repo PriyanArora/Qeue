@@ -14,7 +14,8 @@ import org.springframework.data.domain.Limit;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-import java.time.Instant;
+import java.time.Clock;
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -28,18 +29,22 @@ public class RegistrationOutboxPublisher {
     private static final long CONFIRM_TIMEOUT_SECONDS = 5;
     private static final long PUBLISH_INTERVAL_MS = 5000;
     private static final int BATCH_SIZE = 100;
+    private static final Duration RETENTION = Duration.ofDays(7);
 
     private final RegistrationOutboxRepository outboxRepository;
     private final RabbitTemplate rabbitTemplate;
     private final boolean publisherEnabled;
+    private final Clock clock;
 
     public RegistrationOutboxPublisher(
             RegistrationOutboxRepository outboxRepository,
             RabbitTemplate rabbitTemplate,
-            @Value("${qeue.rabbitmq.publisher-enabled}") boolean publisherEnabled) {
+            @Value("${qeue.rabbitmq.publisher-enabled}") boolean publisherEnabled,
+            Clock clock) {
         this.outboxRepository = outboxRepository;
         this.rabbitTemplate = rabbitTemplate;
         this.publisherEnabled = publisherEnabled;
+        this.clock = clock;
     }
 
     @Scheduled(fixedDelay = PUBLISH_INTERVAL_MS)
@@ -51,6 +56,8 @@ public class RegistrationOutboxPublisher {
 
     // Keeps going while a whole batch went out, so a backlog does not wait one interval per batch.
     public int publishPending() {
+        // Deletes before the drain, so retention also runs while the broker is down
+        outboxRepository.deletePublishedBefore(clock.instant().minus(RETENTION));
         int total = 0;
         int sent;
 
@@ -113,8 +120,7 @@ public class RegistrationOutboxPublisher {
             return false;
         }
 
-        message.setStatus(OutboxStatus.PUBLISHED);
-        message.setPublishedAt(Instant.now());
+        message.markPublished(clock.instant());
         outboxRepository.save(message);
         return true;
     }
