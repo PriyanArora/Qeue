@@ -1,4 +1,4 @@
--- Local-only demo inventory; ids and dates match event-service's R__seed_events.sql.
+-- Local-only demo inventory with the same ids and dates as the event seed
 INSERT INTO event_inventory (
     event_id,
     title,

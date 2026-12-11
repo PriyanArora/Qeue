@@ -1,4 +1,4 @@
--- Local-only development users. Password for both accounts: LocalDevPassword1!
+-- Local-only demo users, both with the password LocalDevPassword1!
 INSERT INTO identity_users (
     id,
     email,

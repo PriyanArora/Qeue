@@ -1,4 +1,4 @@
--- Local-only demo events. Dates are relative to the day Flyway first applies this file.
+-- Local-only demo events, dated relative to the day Flyway first applies this file
 INSERT INTO events (
     id,
     organizer_id,
