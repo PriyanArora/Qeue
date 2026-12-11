@@ -45,7 +45,7 @@ class AuthIntegrationTests extends IdentityIntegrationTest {
     private static final String SEED_PASSWORD = "LocalDevPassword1!";
     private static final String INSERT_USER = "insert into identity_users "
             + "(id, email, password_hash, display_name, role, created_at, updated_at) "
-            + "values (?, ?, 'hash', 'Direct Row', ?, now(), now())";
+            + "values (?, ?, '{bcrypt}hash', 'Direct Row', ?, now(), now())";
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -59,6 +59,26 @@ class AuthIntegrationTests extends IdentityIntegrationTest {
         String uniqueEmail = UUID.randomUUID() + email;
 
         assertThatThrownBy(() -> jdbc.update(INSERT_USER, UUID.randomUUID(), uniqueEmail, role))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void storedHashCarriesBcryptPrefix_AUTH23() throws Exception {
+        UUID userId = signUp(randomEmail("prefix"), "Prefix User", "ATTENDEE").userId();
+
+        String hash = jdbc.queryForObject("select password_hash from identity_users where id = ?",
+                String.class, userId);
+
+        assertThat(hash).startsWith("{bcrypt}$2");
+    }
+
+    @Test
+    void databaseRejectsUnprefixedHash_AUTH23() {
+        String insertUnprefixed = "insert into identity_users "
+                + "(id, email, password_hash, display_name, role, created_at, updated_at) "
+                + "values (?, ?, '$2a$10$abc', 'Direct Row', 'ATTENDEE', now(), now())";
+
+        assertThatThrownBy(() -> jdbc.update(insertUnprefixed, UUID.randomUUID(), randomEmail("unprefixed")))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 

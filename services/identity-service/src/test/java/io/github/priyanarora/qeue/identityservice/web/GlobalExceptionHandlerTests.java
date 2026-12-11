@@ -66,7 +66,7 @@ class GlobalExceptionHandlerTests extends IdentityIntegrationTest {
     }
 
     private static User user(String email, String displayName) {
-        return new User(email, "hash", displayName, UserRole.ATTENDEE);
+        return new User(email, "{bcrypt}hash", displayName, UserRole.ATTENDEE);
     }
 
     private static String validEmail() {
