@@ -4,6 +4,9 @@ metadata:
   name: rabbitmq
 spec:
   replicas: 1
+  # The old pod stops before the new one starts, so the Service never points at two data stores
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app.kubernetes.io/name: rabbitmq
@@ -60,18 +63,17 @@ spec:
             - name: rabbitmq-config
               mountPath: /etc/rabbitmq/enabled_plugins
               subPath: enabled_plugins
+          # A TCP check on AMQP, the diagnostics CLI boots an Erlang VM that outlasts its timeout under the CPU limit
           readinessProbe:
-            exec:
-              command: ["rabbitmq-diagnostics", "-q", "ping"]
+            tcpSocket:
+              port: 5672
             initialDelaySeconds: 15
             periodSeconds: 10
-            timeoutSeconds: 5
           livenessProbe:
-            exec:
-              command: ["rabbitmq-diagnostics", "-q", "ping"]
+            tcpSocket:
+              port: 5672
             initialDelaySeconds: 30
             periodSeconds: 20
-            timeoutSeconds: 5
           resources:
             requests:
               cpu: 100m
