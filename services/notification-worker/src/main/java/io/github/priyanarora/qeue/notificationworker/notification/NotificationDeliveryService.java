@@ -27,6 +27,12 @@ class NotificationDeliveryService {
     private static final int PERMANENT_REPLY = 500;
     private static final String VERIFICATION_SUBJECT = "Confirm your Qeue email";
     private static final String VERIFY_PATH = "/verify#token=";
+    private static final String RESET_SUBJECT = "Reset your Qeue password";
+    private static final String RESET_PATH = "/reset#token=";
+    private static final String VERIFICATION_BODY = "Confirm your Qeue email by opening this link: %s\n\n"
+            + "The link works once and expires in 24 hours. If you did not sign up for Qeue, ignore this email.";
+    private static final String RESET_BODY = "Reset your Qeue password by opening this link: %s\n\n"
+            + "The link works once and expires in 1 hour. If you did not ask for it, ignore this email.";
 
     private final NotificationProperties properties;
     private final JavaMailSender mailSender;
@@ -42,11 +48,11 @@ class NotificationDeliveryService {
     }
 
     // The subject holds no token, and only the body carries the link
-    public NotificationDeliveryResult deliverAccount(AccountNotificationMessage message) {
-        String link = properties.webUrl() + VERIFY_PATH + message.token();
-        String body = "Confirm your Qeue email by opening this link: " + link + "\n\n"
-                + "The link works once and expires in 24 hours. If you did not sign up for Qeue, ignore this email.";
-        return send(NotificationType.ACCOUNT_VERIFICATION, message.email(), VERIFICATION_SUBJECT, body,
+    public NotificationDeliveryResult deliverAccount(NotificationType type, AccountNotificationMessage message) {
+        boolean reset = type == NotificationType.PASSWORD_RESET;
+        String link = properties.webUrl() + (reset ? RESET_PATH : VERIFY_PATH) + message.token();
+        String body = (reset ? RESET_BODY : VERIFICATION_BODY).formatted(link);
+        return send(type, message.email(), reset ? RESET_SUBJECT : VERIFICATION_SUBJECT, body,
                 "tokenId=" + message.tokenId());
     }
 
@@ -89,7 +95,7 @@ class NotificationDeliveryService {
             case REGISTRATION_CANCELLED -> "Registration cancelled: " + title;
             case CHECK_IN_CONFIRMATION -> "Checked in: " + title;
             case EVENT_CANCELLED -> "Event cancelled: " + title;
-            case ACCOUNT_VERIFICATION -> throw new IllegalArgumentException("Not a registration email");
+            case ACCOUNT_VERIFICATION, PASSWORD_RESET -> throw new IllegalArgumentException("Not a registration email");
         };
     }
 
@@ -103,7 +109,7 @@ class NotificationDeliveryService {
             case REGISTRATION_CANCELLED -> "Your registration for " + title + " was cancelled.";
             case CHECK_IN_CONFIRMATION -> "You are checked in for " + title + ".";
             case EVENT_CANCELLED -> title + " was cancelled.";
-            case ACCOUNT_VERIFICATION -> throw new IllegalArgumentException("Not a registration email");
+            case ACCOUNT_VERIFICATION, PASSWORD_RESET -> throw new IllegalArgumentException("Not a registration email");
         };
     }
 

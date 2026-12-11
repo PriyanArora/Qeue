@@ -63,6 +63,7 @@ import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 @AutoConfigureMetrics
 @ExtendWith(OutputCaptureExtension.class)
 class NotificationWorkerIntegrationTests {
+    private static final String RESET_MESSAGE = "PasswordResetRequested";
     // Set in the test config
     private static final String CONFIGURED_FROM = "noreply@qeue.test";
     private static final String CONFIGURED_WEB_URL = "https://web.qeue.test";
@@ -108,7 +109,8 @@ class NotificationWorkerIntegrationTests {
             "REGISTRATION_CONFIRMED, QUEUED, true",
             "REGISTRATION_CONFIRMED, SKIPPED, true",
             "REGISTRATION_CONFIRMED, SENT, false",
-            "ACCOUNT_VERIFICATION, SENT, true"
+            "ACCOUNT_VERIFICATION, SENT, true",
+            "PASSWORD_RESET, SENT, true"
     })
     void databaseRejectsInvalidNotificationRow_NTF3(String type, String status, boolean withEventId) {
         UUID eventId = withEventId ? UUID.randomUUID() : null;
@@ -135,14 +137,34 @@ class NotificationWorkerIntegrationTests {
     }
 
     @Test
-    void accountEmailLogStoresNoToken_NTF15() throws Exception {
+    void passwordResetEmailCarriesTheLink_NTF15() throws Exception {
+        String email = uniqueAttendee();
+        String token = uniqueToken();
+
+        accountConsumer.consumeAccountMessage(objectMapper.writeValueAsString(
+                accountPayload(RESET_MESSAGE, UUID.randomUUID(), email, token)));
+
+        JsonNode sent = emailsTo(email);
+        assertThat(sent).hasSize(1);
+        assertThat(sent.get(0).path("Subject").asString()).isEqualTo("Reset your Qeue password").doesNotContain(token);
+        assertThat(emailBodyTo(email)).contains(CONFIGURED_WEB_URL + "/reset#token=" + token)
+                .contains("works once and expires in 1 hour");
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "AccountVerificationRequested, ACCOUNT_VERIFICATION",
+            "PasswordResetRequested, PASSWORD_RESET"
+    })
+    void accountEmailLogStoresNoToken_NTF15(String eventType, NotificationType type) throws Exception {
         UUID tokenId = UUID.randomUUID();
         String token = uniqueToken();
 
-        accountConsumer.consumeAccountMessage(accountMessage(tokenId, uniqueAttendee(), token));
+        accountConsumer.consumeAccountMessage(objectMapper.writeValueAsString(
+                accountPayload(eventType, tokenId, uniqueAttendee(), token)));
 
         NotificationLog notification = notificationLogRepository
-                .findBySourceIdAndNotificationType(tokenId, NotificationType.ACCOUNT_VERIFICATION)
+                .findBySourceIdAndNotificationType(tokenId, type)
                 .orElseThrow();
         assertThat(notification.getStatus()).isEqualTo(NotificationStatus.SENT);
         assertThat(notification.getEventId()).isNull();
@@ -452,8 +474,12 @@ class NotificationWorkerIntegrationTests {
     }
 
     private static Map<String, Object> accountPayload(UUID tokenId, String email, String token) {
+        return accountPayload("AccountVerificationRequested", tokenId, email, token);
+    }
+
+    private static Map<String, Object> accountPayload(String eventType, UUID tokenId, String email, String token) {
         return new HashMap<>(Map.of(
-                "eventType", "AccountVerificationRequested",
+                "eventType", eventType,
                 "tokenId", tokenId,
                 "email", email,
                 "token", token));

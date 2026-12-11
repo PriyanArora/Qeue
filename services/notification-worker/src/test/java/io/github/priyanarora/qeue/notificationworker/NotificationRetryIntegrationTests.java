@@ -301,6 +301,20 @@ class NotificationRetryIntegrationTests {
     }
 
     @Test
+    void passwordResetReachesTheWorkerThroughTheBroker_NTF1() {
+        UUID tokenId = UUID.randomUUID();
+        Map<String, Object> payload = new HashMap<>(accountFields(tokenId));
+        payload.put("eventType", "PasswordResetRequested");
+
+        publish("account.password-reset-requested.v1", objectMapper.writeValueAsString(payload));
+
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
+                assertThat(notificationLogRepository.findBySourceIdAndNotificationType(
+                        tokenId, NotificationType.PASSWORD_RESET))
+                        .get().extracting(NotificationLog::getStatus).isEqualTo(NotificationStatus.SENT));
+    }
+
+    @Test
     void unknownAccountEventTypeIsParkedWithoutRetry_OUT17() {
         UUID tokenId = UUID.randomUUID();
         Map<String, Object> payload = new HashMap<>(accountFields(tokenId));

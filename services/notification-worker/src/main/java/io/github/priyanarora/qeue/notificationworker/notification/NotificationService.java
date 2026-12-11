@@ -44,8 +44,12 @@ public class NotificationService {
 
     @Transactional(noRollbackFor = NotificationDeliveryFailedException.class)
     public void handleAccountMessage(AccountNotificationMessage message) {
-        sendOnce(message.tokenId(), null, message.email(), NotificationType.ACCOUNT_VERIFICATION,
-                () -> deliveryService.deliverAccount(message));
+        NotificationType notificationType = switch (message.eventType()) {
+            case ACCOUNT_VERIFICATION_REQUESTED -> NotificationType.ACCOUNT_VERIFICATION;
+            case PASSWORD_RESET_REQUESTED -> NotificationType.PASSWORD_RESET;
+        };
+        sendOnce(message.tokenId(), null, message.email(), notificationType,
+                () -> deliveryService.deliverAccount(notificationType, message));
     }
 
     // A missing, FAILED or REJECTED row is sent again and saved with the new status, a SENT row is skipped
