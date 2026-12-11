@@ -106,6 +106,12 @@ Authorization: Bearer {{organizerToken}}
 %}
 
 ### Register with type and answers
+< {%
+    // waits for the outbox to deliver the message to registration-service
+    const readyAt = Date.now() + 6000;
+    while (Date.now() < readyAt) {
+    }
+%}
 POST {{baseUrl}}/api/events/{{eventId}}/registrations
 Authorization: Bearer {{attendeeToken}}
 Content-Type: application/json
@@ -172,7 +178,7 @@ Authorization: Bearer {{organizerToken}}
     client.test("analytics shown", () => client.assert(response.status === 200, response.status));
 %}
 
-### Create survey (takes answers at once)
+### Create survey
 POST {{baseUrl}}/api/organizer/events/{{eventId}}/surveys
 Authorization: Bearer {{organizerToken}}
 Content-Type: application/json
@@ -196,6 +202,12 @@ Content-Type: application/json
 %}
 
 ### Submit survey
+< {%
+    // waits for the outbox to deliver the message to registration-service
+    const readyAt = Date.now() + 6000;
+    while (Date.now() < readyAt) {
+    }
+%}
 POST {{baseUrl}}/api/events/{{eventId}}/surveys/{{surveyId}}/responses
 Authorization: Bearer {{attendeeToken}}
 Content-Type: application/json
