@@ -12,6 +12,7 @@ export type RegisterRequest = IdentitySchemas['RegisterRequest'];
 export type LoginRequest = IdentitySchemas['LoginRequest'];
 export type ProblemDetail = IdentitySchemas['ProblemDetail'];
 
+export type PageMetadata = EventSchemas['PageMetadata'];
 export type EventSummary = EventSchemas['EventSummary'];
 export type EventDetail = EventSchemas['EventDetail'];
 export type EventRequest = EventSchemas['EventRequest'];

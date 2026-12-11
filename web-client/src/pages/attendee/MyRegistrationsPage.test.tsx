@@ -2,7 +2,7 @@ import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import type { Registration, User } from '@/lib/types';
-import { attendee, event, renderApp } from '@/test/app';
+import { attendee, event, pageOf, renderApp } from '@/test/app';
 import { mockApi } from '@/test/fetch';
 
 const registration: Registration = {
@@ -40,7 +40,7 @@ describe('my registrations', () => {
         await held;
         return { body: [] };
       },
-      'GET /api/events': () => ({ body: [] }),
+      'GET /api/events?page=0': () => ({ body: pageOf([]) }),
       'POST /api/auth/login': () => ({
         body: { ...otherAttendee, tokenType: 'Bearer', accessToken: 'jwt-other', expiresAt: '2026-12-31T00:00:00Z' },
       }),

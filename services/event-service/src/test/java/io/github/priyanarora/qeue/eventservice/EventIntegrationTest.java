@@ -35,6 +35,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -47,6 +48,7 @@ import static com.atlassian.oai.validator.whitelist.rule.WhitelistRules.messageH
 import static com.atlassian.oai.validator.whitelist.rule.WhitelistRules.responseStatusIs;
 import static io.github.priyanarora.qeue.eventservice.config.EventRabbitConfig.EVENT_PUBLISHED_ROUTING_KEY;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 /** One fixture for every event integration test, so Spring builds one cached context. */
@@ -295,6 +297,27 @@ public abstract class EventIntegrationTest {
                 "status", "PUBLISHED",
                 "speakerIds", List.of(speakerIds)
         ));
+    }
+
+    /** Every public event as the paged list returns it, read page by page. */
+    protected List<JsonNode> publicEvents() throws Exception {
+        List<JsonNode> events = new ArrayList<>();
+        int totalPages = 1;
+
+        for (int page = 0; page < totalPages; page++) {
+            String body = mvc.perform(get("/api/events").param("page", String.valueOf(page)).param("size", "100"))
+                    .getResponse().getContentAsString();
+            JsonNode response = objectMapper.readTree(body);
+            response.get("content").forEach(events::add);
+            totalPages = response.get("page").get("totalPages").asInt();
+        }
+
+        return events;
+    }
+
+    /** The titles of every public event. */
+    protected List<String> publicEventTitles() throws Exception {
+        return publicEvents().stream().map(event -> event.get("title").asText()).toList();
     }
 
     protected LockRaces lockRaces() {

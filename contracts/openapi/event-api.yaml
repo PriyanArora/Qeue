@@ -11,15 +11,16 @@ paths:
     get:
       operationId: listPublishedEvents
       security: []
+      parameters:
+        - $ref: "common.yaml#/components/parameters/Page"
+        - $ref: "common.yaml#/components/parameters/Size"
       responses:
         "200":
-          description: Published events that have not ended yet, soonest first.
+          description: One page of published events that have not ended yet, soonest first.
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/EventSummary"
+                $ref: "#/components/schemas/EventSummaryPage"
         "502":
           $ref: "common.yaml#/components/responses/BadGateway"
         default:
@@ -126,15 +127,16 @@ paths:
   /api/organizer/events:
     get:
       operationId: listOrganizerEvents
+      parameters:
+        - $ref: "common.yaml#/components/parameters/Page"
+        - $ref: "common.yaml#/components/parameters/Size"
       responses:
         "200":
-          description: Organizer events.
+          description: One page of the organizer's events, latest start first.
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/EventSummary"
+                $ref: "#/components/schemas/EventSummaryPage"
         "401":
           $ref: "common.yaml#/components/responses/Unauthorized"
         "403":
@@ -861,6 +863,16 @@ components:
         capacity:
           type: integer
           minimum: 1
+    EventSummaryPage:
+      type: object
+      required: [content, page]
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/EventSummary"
+        page:
+          $ref: "common.yaml#/components/schemas/PageMetadata"
     EventSummary:
       type: object
       required: [id, title, eventFormat, category, venueName, venueCity, venueAddress, timezone, startsAt, endsAt, capacity, status]

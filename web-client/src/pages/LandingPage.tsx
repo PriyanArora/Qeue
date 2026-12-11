@@ -32,9 +32,12 @@ const FEATURES = [
   { icon: Bell, title: 'Notifications', desc: 'Templated emails fire on registration and check-in events.' },
 ];
 
+// The landing page shows the six soonest events
+const UPCOMING = { params: { query: { size: 6 } } };
+
 export function LandingPage() {
-  const { data: events, isPending, error, refetch } = publicApi.useQuery('get', '/api/events');
-  const upcoming = (events ?? [])
+  const { data: events, isPending, error, refetch } = publicApi.useQuery('get', '/api/events', UPCOMING);
+  const upcoming = (events?.content ?? [])
     .slice()
     .sort((a, b) => +new Date(a.startsAt) - +new Date(b.startsAt))
     .slice(0, 6);

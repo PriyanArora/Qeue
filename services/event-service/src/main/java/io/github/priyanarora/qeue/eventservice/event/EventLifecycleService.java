@@ -2,6 +2,10 @@ package io.github.priyanarora.qeue.eventservice.event;
 
 import io.github.priyanarora.qeue.eventservice.outbox.EventOutbox;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -9,7 +13,6 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -19,6 +22,9 @@ import static org.springframework.http.HttpStatus.BAD_REQUEST;
 /** Event drafts, publish and cancel, plus the public and organizer event reads. */
 @Service
 public class EventLifecycleService {
+    // Soonest first for attendees, latest first for organizers, the id breaks ties so pages never overlap
+    private static final Sort PUBLIC_ORDER = Sort.by("startsAt", "id");
+    private static final Sort ORGANIZER_ORDER = Sort.by(Sort.Direction.DESC, "startsAt", "id");
     private final EventRepository eventRepository;
     private final EventAccess access;
     private final EventOutbox outbox;
@@ -32,11 +38,10 @@ public class EventLifecycleService {
     }
 
     @Transactional(readOnly = true)
-    public List<EventSummaryResponseDTO> listPublishedEvents() {
-        return eventRepository.findByStatusAndEndsAtAfterOrderByStartsAtAsc(EventStatus.PUBLISHED, Instant.now())
-                .stream()
-                .map(EventMapper::toSummary)
-                .toList();
+    public Page<EventSummaryResponseDTO> listPublishedEvents(Pageable page) {
+        return eventRepository.findByStatusAndEndsAtAfter(EventStatus.PUBLISHED, Instant.now(),
+                        fixedOrder(page, PUBLIC_ORDER))
+                .map(EventMapper::toSummary);
     }
 
     @Transactional(readOnly = true)
@@ -45,11 +50,9 @@ public class EventLifecycleService {
     }
 
     @Transactional(readOnly = true)
-    public List<EventSummaryResponseDTO> listOrganizerEvents(UUID organizerId) {
-        return eventRepository.findByOrganizerIdOrderByStartsAtAsc(organizerId)
-                .stream()
-                .map(EventMapper::toSummary)
-                .toList();
+    public Page<EventSummaryResponseDTO> listOrganizerEvents(UUID organizerId, Pageable page) {
+        return eventRepository.findByOrganizerId(organizerId, fixedOrder(page, ORGANIZER_ORDER))
+                .map(EventMapper::toSummary);
     }
 
     @Transactional(readOnly = true)
@@ -132,5 +135,10 @@ public class EventLifecycleService {
         event.setStartsAt(request.startsAt());
         event.setEndsAt(request.endsAt());
         event.setCapacity(request.capacity());
+    }
+
+    // Keeps the requested page and size but drops any client sort
+    private static Pageable fixedOrder(Pageable page, Sort order) {
+        return PageRequest.of(page.getPageNumber(), page.getPageSize(), order);
     }
 }

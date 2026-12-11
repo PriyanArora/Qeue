@@ -5,22 +5,25 @@ import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
-import { useQuery } from '@tanstack/react-query';
-import { errorMessage } from '@/lib/api';
-import { organizerEvents } from '@/pages/organizer/eventQueries';
+import { api, errorMessage, PAGED_LIST } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { eventFormatLabel, eventStatusMeta } from '@/lib/labels';
 import { formatDate, formatTime } from '@/lib/datetime';
 import { Container, PageHeader, PageLoading } from '@/components/layout/Page';
 import { PATHS } from '@/paths';
+import { LoadMoreButton } from '@/components/LoadMoreButton';
+
+// One page holds every event of most organizers, the stats count the loaded ones
+const DASHBOARD_PAGE = { params: { query: { size: 100 } } };
 
 export function OrganizerDashboardPage() {
   const { user } = useAuth();
-  const { data, isPending, error, refetch } = useQuery(organizerEvents);
+  const eventsQuery = api.useInfiniteQuery('get', '/api/organizer/events', DASHBOARD_PAGE, PAGED_LIST);
+  const { data, isPending, error, refetch } = eventsQuery;
 
-  const list = data ?? [];
+  const list = data?.pages.flatMap((page) => page.content) ?? [];
   const stats = [
-    ['All events', list.length],
+    ['All events', data?.pages[0]?.page.totalElements ?? 0],
     ['Published', list.filter((e) => e.status === 'PUBLISHED').length],
     ['Drafts', list.filter((e) => e.status === 'DRAFT').length],
     ['Total capacity', list.reduce((sum, e) => sum + (e.capacity || 0), 0)],
@@ -111,6 +114,7 @@ export function OrganizerDashboardPage() {
           ))}
         </div>
       )}
+      <LoadMoreButton query={eventsQuery} />
     </Container>
   );
 }

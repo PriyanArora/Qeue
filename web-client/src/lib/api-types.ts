@@ -619,6 +619,10 @@ export interface components {
             endsAt: string;
             capacity: number;
         };
+        EventSummaryPage: {
+            content: components["schemas"]["EventSummary"][];
+            page: components["schemas"]["PageMetadata"];
+        };
         EventSummary: {
             /** Format: uuid */
             id: string;
@@ -793,6 +797,14 @@ export interface components {
         EventFormat: "IN_PERSON" | "ONLINE" | "HYBRID";
         /** @enum {string} */
         EventStatus: "DRAFT" | "PUBLISHED" | "CANCELLED";
+        /** @description Where this page sits in the whole list. */
+        PageMetadata: {
+            size: number;
+            number: number;
+            /** Format: int64 */
+            totalElements: number;
+            totalPages: number;
+        };
         /** @enum {string} */
         QuestionType: "TEXT" | "LONG_TEXT" | "YES_NO" | "RATING_1_TO_5";
         /** @enum {string} */
@@ -978,6 +990,10 @@ export interface components {
         TypeId: string;
         SpeakerId: string;
         SessionId: string;
+        /** @description The page number, from 0. A page past the last has empty `content`. */
+        Page: number;
+        /** @description Items per page. A larger size is clamped to 100. */
+        Size: number;
         EventId: string;
     };
     requestBodies: {
@@ -1022,20 +1038,25 @@ export type $defs = Record<string, never>;
 export interface operations {
     listPublishedEvents: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The page number, from 0. A page past the last has empty `content`. */
+                page?: components["parameters"]["Page"];
+                /** @description Items per page. A larger size is clamped to 100. */
+                size?: components["parameters"]["Size"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description Published events that have not ended yet, soonest first. */
+            /** @description One page of published events that have not ended yet, soonest first. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["EventSummary"][];
+                    "application/json": components["schemas"]["EventSummaryPage"];
                 };
             };
             502: components["responses"]["BadGateway"];
@@ -1162,20 +1183,25 @@ export interface operations {
     };
     listOrganizerEvents: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description The page number, from 0. A page past the last has empty `content`. */
+                page?: components["parameters"]["Page"];
+                /** @description Items per page. A larger size is clamped to 100. */
+                size?: components["parameters"]["Size"];
+            };
             header?: never;
             path?: never;
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description Organizer events. */
+            /** @description One page of the organizer's events, latest start first. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["EventSummary"][];
+                    "application/json": components["schemas"]["EventSummaryPage"];
                 };
             };
             401: components["responses"]["Unauthorized"];

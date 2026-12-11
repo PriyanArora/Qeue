@@ -92,9 +92,9 @@ class EventLifecycleIntegrationTests extends EventIntegrationTest {
                         .headers(organizerHeaders(organizerId))))
                 .hasStatusOk()
                 .bodyJson()
-                .hasPathSatisfying("$.length()", value -> assertThat(value).isEqualTo(1))
-                .hasPathSatisfying("$[0].title", value -> assertThat(value).isEqualTo("Own Event"))
-                .hasPathSatisfying("$[0].status", value -> assertThat(value).isEqualTo("DRAFT"));
+                .hasPathSatisfying("$.content.length()", value -> assertThat(value).isEqualTo(1))
+                .hasPathSatisfying("$.content[0].title", value -> assertThat(value).isEqualTo("Own Event"))
+                .hasPathSatisfying("$.content[0].status", value -> assertThat(value).isEqualTo("DRAFT"));
     }
 
     @Test
@@ -105,8 +105,8 @@ class EventLifecycleIntegrationTests extends EventIntegrationTest {
         assertThat(mvc.perform(get("/api/events")))
                 .hasStatusOk()
                 .bodyJson()
-                .hasPathSatisfying("$[*].id", value -> assertThat(value).isNotEmpty())
-                .hasPathSatisfying("$[*].organizerId", value -> assertThat(value).asArray().isEmpty());
+                .hasPathSatisfying("$.content[*].id", value -> assertThat(value).isNotEmpty())
+                .hasPathSatisfying("$.content[*].organizerId", value -> assertThat(value).asArray().isEmpty());
 
         assertThat(mvc.perform(get("/api/events/{eventId}", eventId)))
                 .hasStatusOk()
@@ -237,10 +237,7 @@ class EventLifecycleIntegrationTests extends EventIntegrationTest {
                 .bodyJson()
                 .hasPathSatisfying("$.status", value -> assertThat(value).isEqualTo("PUBLISHED"));
 
-        assertThat(mvc.perform(get("/api/events")))
-                .hasStatusOk()
-                .bodyJson()
-                .hasPathSatisfying("$[*].title", value -> assertThat(value).asArray().contains(title));
+        assertThat(publicEventTitles()).contains(title);
 
         assertThat(outboxMessage(UUID.fromString(eventId), "EventPublished")
                 .orElseThrow().getStatus()).isEqualTo(OutboxStatus.PENDING);
@@ -251,10 +248,7 @@ class EventLifecycleIntegrationTests extends EventIntegrationTest {
                 .bodyJson()
                 .hasPathSatisfying("$.status", value -> assertThat(value).isEqualTo("CANCELLED"));
 
-        assertThat(mvc.perform(get("/api/events")))
-                .hasStatusOk()
-                .bodyJson()
-                .hasPathSatisfying("$[*].title", value -> assertThat(value).asArray().doesNotContain(title));
+        assertThat(publicEventTitles()).doesNotContain(title);
 
         assertThat(outboxMessage(UUID.fromString(eventId), "EventCancelled")
                 .orElseThrow().getStatus()).isEqualTo(OutboxStatus.PENDING);
@@ -447,11 +441,7 @@ class EventLifecycleIntegrationTests extends EventIntegrationTest {
         moveEventTimes(ended, Instant.now().minusSeconds(7200), Instant.now().minusSeconds(60));
         moveEventTimes(inProgress, Instant.now().minusSeconds(60), Instant.now().plusSeconds(3600));
 
-        assertThat(mvc.perform(get("/api/events")))
-                .hasStatusOk()
-                .bodyJson()
-                .hasPathSatisfying("$[*].title", value -> assertThat(value).asArray().doesNotContain(endedTitle))
-                .hasPathSatisfying("$[*].title", value -> assertThat(value).asArray().contains(inProgressTitle));
+        assertThat(publicEventTitles()).doesNotContain(endedTitle).contains(inProgressTitle);
     }
 
     @Test
