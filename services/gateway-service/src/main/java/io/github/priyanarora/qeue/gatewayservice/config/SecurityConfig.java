@@ -65,7 +65,9 @@ class SecurityConfig {
                                 "/api/auth/register",
                                 "/api/auth/login",
                                 "/api/auth/verify",
-                                "/api/auth/verify/resend").permitAll()
+                                "/api/auth/verify/resend",
+                                "/api/auth/password/forgot",
+                                "/api/auth/password/reset").permitAll()
                         .requestMatchers(HttpMethod.GET,
                                 "/api/events",
                                 "/api/events/{eventId}",
@@ -76,6 +78,7 @@ class SecurityConfig {
                                 "/api/events/{eventId}/surveys/active",
                                 "/api/events/{eventId}/availability").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/me").authenticated()
+                        .requestMatchers(HttpMethod.POST, "/api/auth/password/change").authenticated()
                         .requestMatchers(HttpMethod.POST,
                                 "/api/events/{eventId}/registrations",
                                 "/api/events/{eventId}/surveys/{surveyId}/responses",
