@@ -7,6 +7,7 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
@@ -70,13 +71,15 @@ export function SiteHeader() {
                 <span className="max-w-32 truncate">{user.displayName}</span>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-60">
-                <DropdownMenuLabel className="flex flex-col gap-1">
-                  <span className="truncate text-sm font-medium text-foreground">{user.displayName}</span>
-                  <span className="truncate text-xs font-normal text-muted-foreground">{user.email}</span>
-                  <Badge variant="secondary" className="mt-1">
-                    {isOrganizer ? 'Organizer' : 'Attendee'}
-                  </Badge>
-                </DropdownMenuLabel>
+                <DropdownMenuGroup>
+                  <DropdownMenuLabel className="flex flex-col gap-1">
+                    <span className="truncate text-sm font-medium text-foreground">{user.displayName}</span>
+                    <span className="truncate text-xs font-normal text-muted-foreground">{user.email}</span>
+                    <Badge variant="secondary" className="mt-1">
+                      {isOrganizer ? 'Organizer' : 'Attendee'}
+                    </Badge>
+                  </DropdownMenuLabel>
+                </DropdownMenuGroup>
                 <DropdownMenuSeparator />
                 {navItems.map(([label, to]) => (
                   <DropdownMenuItem key={to} render={<Link to={to} />}>
