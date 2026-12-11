@@ -6,5 +6,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface NotificationLogRepository extends JpaRepository<NotificationLog, UUID> {
-    Optional<NotificationLog> findByRegistrationIdAndNotificationType(UUID registrationId, NotificationType notificationType);
+    Optional<NotificationLog> findByRegistrationIdAndNotificationType(
+            UUID registrationId,
+            NotificationType notificationType);
 }
