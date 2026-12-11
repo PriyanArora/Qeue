@@ -10,6 +10,7 @@ import jakarta.validation.ConstraintViolationException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.slf4j.MDC;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -19,6 +20,8 @@ import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mail.MailSendException;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
@@ -57,6 +60,19 @@ class NotificationWorkerIntegrationTests {
 
     @Autowired
     private MockMvcTester mvc;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @ParameterizedTest
+    @CsvSource({"PROMOTION, SENT", "REGISTRATION_CONFIRMED, QUEUED"})
+    void databaseRejectsInvalidNotificationRow_NTF3(String type, String status) {
+        assertThatThrownBy(() -> jdbcTemplate.update("insert into notification_log "
+                        + "(id, registration_id, event_id, recipient_email, notification_type, status, created_at) "
+                        + "values (?, ?, ?, 'row@example.com', ?, ?, now())",
+                UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), type, status))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
 
     @Test
     void servesOnlyActuatorHealthOverHttp() {

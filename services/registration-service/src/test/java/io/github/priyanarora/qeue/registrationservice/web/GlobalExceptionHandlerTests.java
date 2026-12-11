@@ -1,44 +1,32 @@
 package io.github.priyanarora.qeue.registrationservice.web;
 
 import io.github.priyanarora.qeue.registrationservice.RegistrationIntegrationTest;
+import io.github.priyanarora.qeue.registrationservice.inventory.EventInventory;
+import io.github.priyanarora.qeue.registrationservice.inventory.EventStatus;
 
 import org.junit.jupiter.api.Test;
-import org.springframework.dao.DataIntegrityViolationException;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
-import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 class GlobalExceptionHandlerTests extends RegistrationIntegrationTest {
-    private final MockMvcTester throwing = MockMvcTester.of(List.of(new ThrowingController()),
-            builder -> builder.setControllerAdvice(new GlobalExceptionHandler()).build());
-
-    @Test
-    void uniqueConstraintHitIsConflictNot500() {
-        assertThat(throwing.get().uri("/conflict"))
-                .hasStatus(HttpStatus.CONFLICT)
-                .bodyJson()
-                .extractingPath("$.detail").isEqualTo("Registration conflicts with an existing record");
-    }
-
-    @Test
-    void staleRegistrationVersionIsConflictNot500() {
-        assertThat(throwing.get().uri("/stale"))
-                .hasStatus(HttpStatus.CONFLICT)
-                .bodyJson()
-                .extractingPath("$.detail").isEqualTo("Registration was changed by another request, try again");
-    }
-
     @Test
     void unexpectedErrorReturnsProblem_ERR8() {
-        MvcTestResult result = throwing.get().uri("/boom").exchange();
+        MvcTestResult result = throwing(Map.of()).get().uri("/boom").exchange();
 
         assertThat(result)
                 .hasStatus(HttpStatus.INTERNAL_SERVER_ERROR)
@@ -48,21 +36,71 @@ class GlobalExceptionHandlerTests extends RegistrationIntegrationTest {
         assertMatchesDefaultProblem(result.getResponse());
     }
 
+    // The survey submission key is proven by the survey race test, since its repository is internal to that feature
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "idempotency | Idempotency key was already used for another event",
+            "confirmed | Attendee is already registered for this event"
+    })
+    void everyNamedUniqueConstraintIsAConflict_ERR3(String violation, String detail) {
+        UUID attendeeId = UUID.randomUUID();
+        UUID eventId = savedInventory().getEventId();
+        UUID otherEventId = savedInventory().getEventId();
+        registrationRepository.saveAndFlush(registration(eventId, attendeeId, "first-key"));
+        Map<String, Runnable> violations = Map.of(
+                "idempotency", () -> registrationRepository.saveAndFlush(
+                        registration(otherEventId, attendeeId, "first-key")),
+                "confirmed", () -> registrationRepository.saveAndFlush(
+                        registration(eventId, attendeeId, "second-key")));
+
+        assertThat(throwing(violations).post().uri("/violate").param("violation", violation))
+                .hasStatus(HttpStatus.CONFLICT)
+                .bodyJson()
+                .extractingPath("$.detail").isEqualTo(detail);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"check", "notNull"})
+    void checkViolationIsServerErrorNotConflict_ERR3(String violation) {
+        EventInventory zeroCapacity = inventory(UUID.randomUUID(), UUID.randomUUID(), 0, 0, EventStatus.PUBLISHED);
+        EventInventory noVenue = inventory(UUID.randomUUID(), UUID.randomUUID(), 5, 0, EventStatus.PUBLISHED);
+        noVenue.setVenueName(null);
+        Map<String, Runnable> violations = Map.of(
+                "check", () -> inventoryRepository.saveAndFlush(zeroCapacity),
+                "notNull", () -> inventoryRepository.saveAndFlush(noVenue));
+
+        assertThat(throwing(violations).post().uri("/violate").param("violation", violation))
+                .hasStatus(HttpStatus.INTERNAL_SERVER_ERROR)
+                .bodyJson()
+                .extractingPath("$.detail").isEqualTo("Unexpected server error");
+    }
+
+    private EventInventory savedInventory() {
+        return inventoryRepository.saveAndFlush(inventory(UUID.randomUUID(), UUID.randomUUID(), 5, 0,
+                EventStatus.PUBLISHED));
+    }
+
+    private static MockMvcTester throwing(Map<String, Runnable> violations) {
+        return MockMvcTester.of(List.of(new ThrowingController(violations)),
+                builder -> builder.setControllerAdvice(new GlobalExceptionHandler()).build());
+    }
+
     @RestController
     static class ThrowingController {
-        @GetMapping("/conflict")
-        void conflict() {
-            throw new DataIntegrityViolationException("duplicate key value violates unique constraint");
-        }
+        private final Map<String, Runnable> violations;
 
-        @GetMapping("/stale")
-        void stale() {
-            throw new ObjectOptimisticLockingFailureException("Registration", "id");
+        ThrowingController(Map<String, Runnable> violations) {
+            this.violations = violations;
         }
 
         @GetMapping("/boom")
         void boom() {
             throw new IllegalStateException("boom");
+        }
+
+        @PostMapping("/violate")
+        void violate(@RequestParam String violation) {
+            violations.get(violation).run();
         }
     }
 }

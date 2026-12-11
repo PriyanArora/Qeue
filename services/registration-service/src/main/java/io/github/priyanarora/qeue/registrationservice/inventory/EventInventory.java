@@ -6,7 +6,6 @@ import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
-import jakarta.persistence.Version;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -43,10 +42,6 @@ public class EventInventory {
     private EventStatus eventStatus;
 
     private UUID activeSurveyId;
-
-    @Version
-    @Column(nullable = false)
-    private Long version;
 
     public UUID getEventId() {
         return eventId;
@@ -126,13 +121,5 @@ public class EventInventory {
 
     public void setActiveSurveyId(UUID activeSurveyId) {
         this.activeSurveyId = activeSurveyId;
-    }
-
-    public Long getVersion() {
-        return version;
-    }
-
-    public void setVersion(Long version) {
-        this.version = version;
     }
 }

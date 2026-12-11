@@ -70,7 +70,6 @@ class EventAgendaService {
     public void deleteSpeaker(UUID organizerId, UUID eventId, UUID speakerId) {
         access.findWritableOwnedEvent(organizerId, eventId);
         Speaker speaker = findSpeaker(eventId, speakerId);
-        sessionSpeakerRepository.deleteBySpeakerId(speaker.getId());
         speakerRepository.delete(speaker);
     }
 
@@ -114,7 +113,6 @@ class EventAgendaService {
     public void deleteSession(UUID organizerId, UUID eventId, UUID sessionId) {
         access.findWritableOwnedEvent(organizerId, eventId);
         EventSession session = findSession(eventId, sessionId);
-        sessionSpeakerRepository.deleteBySessionId(session.getId());
         sessionRepository.delete(session);
     }
 

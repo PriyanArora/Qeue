@@ -18,4 +18,8 @@ record SurveyAnswerDTO(
         @Max(value = 5, message = "Rating must be between 1 and 5")
         Integer ratingValue
 ) {
+    // A missing, empty or whitespace-only text is stored and returned as null
+    public SurveyAnswerDTO {
+        answerText = answerText == null || answerText.isBlank() ? null : answerText;
+    }
 }

@@ -106,7 +106,7 @@ class InventoryProjectionService {
         return confirmed.size();
     }
 
-    // Same lock order as register and cancel, so a message waits instead of failing on @Version
+    // Same lock order as register and cancel, so a message waits for the lock instead of failing
     private EventInventory lockInventory(EventInventoryMessage message) {
         return inventoryRepository.findByEventIdForUpdate(message.eventId())
                 .orElseGet(EventInventory::new);

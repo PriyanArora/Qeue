@@ -4,11 +4,8 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
-import jakarta.persistence.GeneratedValue;
-import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
-import jakarta.persistence.Version;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -16,8 +13,8 @@ import java.util.UUID;
 @Entity
 @Table(name = "registrations")
 public class Registration {
+    // Assigned in code so the ticket hash can be written in the same insert
     @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
     @Column(nullable = false)
@@ -47,17 +44,11 @@ public class Registration {
 
     private Instant checkedInAt;
 
-    private UUID checkedInByOrganizerId;
-
-    @Column(length = 128)
+    @Column(nullable = false, length = 128)
     private String ticketCodeHash;
 
     @Column(nullable = false, length = 120)
     private String idempotencyKey;
-
-    @Version
-    @Column(nullable = false)
-    private Long version;
 
     @Column(nullable = false)
     private Instant createdAt;
@@ -142,14 +133,6 @@ public class Registration {
 
     public void setCheckedInAt(Instant checkedInAt) {
         this.checkedInAt = checkedInAt;
-    }
-
-    public UUID getCheckedInByOrganizerId() {
-        return checkedInByOrganizerId;
-    }
-
-    public void setCheckedInByOrganizerId(UUID checkedInByOrganizerId) {
-        this.checkedInByOrganizerId = checkedInByOrganizerId;
     }
 
     public String getTicketCodeHash() {

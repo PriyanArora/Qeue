@@ -5,6 +5,9 @@ import io.github.priyanarora.qeue.identityservice.TestKeys;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpStatus;
@@ -20,6 +23,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.times;
@@ -29,6 +33,35 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 class AuthIntegrationTests extends IdentityIntegrationTest {
+    private static final String SEED_ORGANIZER = "organizer@qeue.local";
+    private static final String SEED_PASSWORD = "LocalDevPassword1!";
+    private static final String INSERT_USER = "insert into identity_users "
+            + "(id, email, password_hash, display_name, role, created_at, updated_at) "
+            + "values (?, ?, 'hash', 'Direct Row', ?, now(), now())";
+
+    @Autowired
+    private JdbcTemplate jdbc;
+
+    @ParameterizedTest
+    @CsvSource({
+            "Mixed@Example.com, ATTENDEE",
+            "lower@example.com, ADMIN"
+    })
+    void databaseRejectsInvalidUserRow_AUTH12(String email, String role) {
+        String uniqueEmail = UUID.randomUUID() + email;
+
+        assertThatThrownBy(() -> jdbc.update(INSERT_USER, UUID.randomUUID(), uniqueEmail, role))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    void noSeedUsersWithoutLocalProfile_AUTH15() {
+        assertThat(mvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(loginRequest(SEED_ORGANIZER, SEED_PASSWORD))))
+                .hasStatus(HttpStatus.UNAUTHORIZED);
+    }
+
     @Test
     void registersUserAndReturnsToken() throws Exception {
         String email = randomEmail("register");

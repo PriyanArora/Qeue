@@ -1,4 +1,4 @@
--- Local-only development users. Password for both accounts: LocalDevPassword1!
+-- Local-only demo users, both with the password LocalDevPassword1!
 INSERT INTO identity_users (
     id,
     email,
@@ -14,8 +14,8 @@ INSERT INTO identity_users (
     '$2a$10$3moS5c/ObAzRLLRKabmLYu8kT0eac8KjXPlY7nusPn0DzHxDDUuve',
     'Local Organizer',
     'ORGANIZER',
-    (now() AT TIME ZONE 'UTC'),
-    (now() AT TIME ZONE 'UTC')
+    now(),
+    now()
 ),
 (
     'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb1',
@@ -23,7 +23,7 @@ INSERT INTO identity_users (
     '$2a$10$3YEaS8zKseMw3wZUhElcIOIhPxJH0Y/G0GOTkWfPGWkcqlgMCrUQC',
     'Local Attendee',
     'ATTENDEE',
-    (now() AT TIME ZONE 'UTC'),
-    (now() AT TIME ZONE 'UTC')
+    now(),
+    now()
 )
 ON CONFLICT DO NOTHING;

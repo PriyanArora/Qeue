@@ -161,6 +161,8 @@ Compose reads the root `.env` and will not start until every key in `.env.exampl
 
 A stack started before Compose moved to the root runs under the project name `infra`. Remove it once with `docker compose -p infra down -v`, which wipes its local data. The seed data returns on the next `up`.
 
+A database volume from before the schema squash fails Flyway validation. Run `docker compose down -v` once, and the seed data returns on the next `up`.
+
 Local URLs:
 
 - Web UI: `http://localhost:3000`

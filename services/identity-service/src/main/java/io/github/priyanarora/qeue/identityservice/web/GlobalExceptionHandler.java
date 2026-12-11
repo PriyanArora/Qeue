@@ -1,5 +1,6 @@
 package io.github.priyanarora.qeue.identityservice.web;
 
+import org.hibernate.exception.ConstraintViolationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -20,6 +21,9 @@ import java.util.Map;
 @RestControllerAdvice
 class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+    // Only these unique constraints are business conflicts, every other violation is a bug
+    private static final Map<String, String> CONFLICTS = Map.of(
+            "uk_identity_users_email", "Email is already registered");
 
     // The web client maps "fields" onto form inputs
     @Override
@@ -36,10 +40,19 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return handleExceptionInternal(ex, body, headers, status, request);
     }
 
-    // The only unique column is the email, so a duplicate sign-up lands here.
     @ExceptionHandler(DataIntegrityViolationException.class)
-    public ProblemDetail handleDataIntegrityViolation() {
-        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, "Email is already registered");
+    public ProblemDetail handleDataIntegrityViolation(DataIntegrityViolationException ex) {
+        String conflict = null;
+
+        if (ex.getCause() instanceof ConstraintViolationException violation) {
+            conflict = CONFLICTS.get(violation.getConstraintName());
+        }
+
+        if (conflict == null) {
+            return handleUnexpected(ex);
+        }
+
+        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, conflict);
     }
 
     @ExceptionHandler(Exception.class)

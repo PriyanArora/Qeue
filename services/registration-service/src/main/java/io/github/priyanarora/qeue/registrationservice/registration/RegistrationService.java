@@ -106,6 +106,8 @@ public class RegistrationService {
         RegistrationTypeInventory typeInventory = resolveRegistrationType(eventId, request.registrationTypeId());
         Instant now = Instant.now();
         Registration registration = new Registration();
+        registration.setId(UUID.randomUUID());
+        registration.setTicketCodeHash(ticketCodes.hash(ticketCodes.codeFor(registration.getId())));
         registration.setEventId(eventId);
         registration.setAttendeeId(attendeeId);
         registration.setAttendeeEmail(attendeeEmail);
@@ -124,7 +126,6 @@ public class RegistrationService {
         }
 
         Registration saved = registrationRepository.save(registration);
-        saved.setTicketCodeHash(ticketCodes.hash(ticketCodes.codeFor(saved.getId())));
         saveRegistrationAnswers(saved.getId(), request.answers(), now);
         outbox.add(saved, inventory, "RegistrationConfirmed",
                 RegistrationRabbitConfig.REGISTRATION_CONFIRMED_ROUTING_KEY, null);

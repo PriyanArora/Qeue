@@ -36,10 +36,6 @@ class SurveySubmission {
         return id;
     }
 
-    public void setId(UUID id) {
-        this.id = id;
-    }
-
     public UUID getSurveyId() {
         return surveyId;
     }

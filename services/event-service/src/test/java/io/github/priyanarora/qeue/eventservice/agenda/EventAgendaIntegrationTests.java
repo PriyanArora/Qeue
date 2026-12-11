@@ -23,6 +23,21 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 class EventAgendaIntegrationTests extends EventIntegrationTest {
     @Test
+    void deletingSpeakerRemovesItsSessionLinks_EVT8() throws Exception {
+        DraftEvent event = createDraftEvent("Speaker Cascade " + UUID.randomUUID(), 20);
+        String speakerId = createSpeaker(event.id(), "Cascading Speaker");
+        createSession(event.id(), event.startsAt(), speakerId);
+
+        jdbcTemplate.update("delete from speakers where id = ?", UUID.fromString(speakerId));
+
+        assertThat(mvc.perform(get("/api/organizer/events/{eventId}/sessions", event.id())
+                        .headers(organizerHeaders())))
+                .hasStatusOk()
+                .bodyJson()
+                .hasPathSatisfying("$[0].speakers.length()", value -> assertThat(value).isEqualTo(0));
+    }
+
+    @Test
     void sessionEndBeforeStartIsReportedUnderEndsAt_ERR11() throws Exception {
         DraftEvent eventResponse = createDraftEvent("Session Order " + UUID.randomUUID(), 20);
         UUID eventId = eventResponse.id();

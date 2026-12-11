@@ -40,10 +40,6 @@ public class SurveyQuestion {
         return id;
     }
 
-    public void setId(UUID id) {
-        this.id = id;
-    }
-
     public UUID getSurveyId() {
         return surveyId;
     }

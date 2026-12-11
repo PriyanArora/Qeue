@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -19,12 +20,48 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 
 class EventLifecycleIntegrationTests extends EventIntegrationTest {
+    // Each row breaks one constraint, on every row of the table, inside a transaction that never commits
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "events | capacity = 0",
+            "events | ends_at = starts_at",
+            "events | status = 'ARCHIVED'",
+            "events | event_format = 'PHONE'",
+            "registration_types | capacity = 0",
+            "registration_types | sort_order = -1",
+            "registration_questions | question_type = 'ESSAY'",
+            "registration_questions | sort_order = -1",
+            "sessions | ends_at = starts_at",
+            "sessions | capacity = 0",
+            "sessions | status = 'LIVE'",
+            "survey_questions | question_type = 'ESSAY'",
+            "event_outbox_messages | status = 'LOST'"
+    })
+    void databaseRejectsInvalidEventRow_EVT8(String table, String change) throws Exception {
+        DraftEvent event = createDraftEvent("Constraint Rows " + UUID.randomUUID(), 20);
+        assertThat(mvc.perform(post("/api/organizer/events/{eventId}/registration-types", event.id())
+                        .headers(organizerHeaders())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(setupBody("registration-types", event.startsAt()))))
+                .hasStatus(HttpStatus.CREATED);
+        createQuestion(event.id(), false);
+        createSession(event.id(), event.startsAt(), createSpeaker(event.id(), "Constraint Speaker"));
+        createSurvey(event.id());
+        publish(event.id());
+
+        assertThatThrownBy(() -> transactionTemplate.executeWithoutResult(status -> {
+            status.setRollbackOnly();
+            jdbcTemplate.update("update " + table + " set " + change);
+        })).isInstanceOf(DataIntegrityViolationException.class);
+    }
+
     @Test
     void createsValidDraftEvent() throws Exception {
         assertThat(mvc.perform(post("/api/organizer/events")

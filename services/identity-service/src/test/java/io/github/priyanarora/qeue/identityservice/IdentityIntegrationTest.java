@@ -3,6 +3,7 @@ package io.github.priyanarora.qeue.identityservice;
 import com.atlassian.oai.validator.OpenApiInteractionValidator;
 import com.atlassian.oai.validator.mockmvc.MockMvcResponse;
 import com.atlassian.oai.validator.model.Request;
+import com.atlassian.oai.validator.model.Response;
 import com.atlassian.oai.validator.report.LevelResolver;
 import com.atlassian.oai.validator.report.ValidationReport;
 import com.atlassian.oai.validator.whitelist.ValidationErrorsWhitelist;
@@ -25,6 +26,9 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.UUID;
 
@@ -46,6 +50,8 @@ public abstract class IdentityIntegrationTest {
     private static final String PATH_MISSING = "validation.request.path.missing";
     private static final String METHOD_NOT_ALLOWED = "validation.request.operation.notAllowed";
     private static final String ACTUATOR = "/actuator/";
+    private static final String RESPONSE_EMAIL_FORMAT = "validation.response.body.schema.format.email";
+    private static final String SEED_DOMAIN = "@qeue.local";
     // Any GET operation works here because every operation shares the same default Problem response
     private static final String PROBLEM_OPERATION = "/api/auth/me";
     // Tests send bad requests on purpose, so only the request's path and method are checked
@@ -59,6 +65,9 @@ public abstract class IdentityIntegrationTest {
             .withWhitelist(ValidationErrorsWhitelist.create()
                     .withRule("A 405 has no operation, so its body is checked against default",
                             allOf(messageHasKey(METHOD_NOT_ALLOWED), responseStatusIs(405)))
+                    .withRule("Seed users sit on the reserved .local domain, which the email format check rejects",
+                            allOf(messageHasKey(RESPONSE_EMAIL_FORMAT),
+                                    (message, operation, request, response) -> isSeedUser(response)))
                     .withRule("Actuator is not part of the API contract",
                             allOf(messageHasKey(PATH_MISSING),
                                     (message, operation, request, response) -> request.getPath().startsWith(ACTUATOR))))
@@ -107,6 +116,14 @@ public abstract class IdentityIntegrationTest {
         ValidationReport report = CONTRACT.validateResponse(PROBLEM_OPERATION, Request.Method.GET,
                 MockMvcResponse.of(response));
         assertThat(report.getMessages()).isEmpty();
+    }
+
+    private static boolean isSeedUser(Response response) {
+        try {
+            return response.getResponseBody().orElseThrow().toString(StandardCharsets.UTF_8).contains(SEED_DOMAIN);
+        } catch (IOException ex) {
+            throw new UncheckedIOException(ex);
+        }
     }
 
     protected String registerRequest(String email, String displayName, String role) {

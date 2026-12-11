@@ -2,8 +2,6 @@ package io.github.priyanarora.qeue.eventservice.web;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatusCode;
@@ -18,7 +16,6 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-import static org.springframework.http.HttpStatus.CONFLICT;
 import static org.springframework.http.HttpStatus.INTERNAL_SERVER_ERROR;
 import static org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE;
 
@@ -39,17 +36,6 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         body.setDetail("Validation failed");
         body.setProperty("fields", fields);
         return handleExceptionInternal(ex, body, headers, status, request);
-    }
-
-    @ExceptionHandler(DataIntegrityViolationException.class)
-    ProblemDetail handleDataIntegrityViolation() {
-        return ProblemDetail.forStatusAndDetail(CONFLICT, "Request conflicts with an existing record");
-    }
-
-    @ExceptionHandler(OptimisticLockingFailureException.class)
-    ProblemDetail handleOptimisticLock() {
-        return ProblemDetail.forStatusAndDetail(
-                CONFLICT, "The event was changed by another request; reload and try again");
     }
 
     /** A row lock wait passed the lock_timeout set in connection-init-sql, so the transaction rolled back. */

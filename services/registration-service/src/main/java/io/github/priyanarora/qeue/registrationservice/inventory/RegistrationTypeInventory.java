@@ -4,7 +4,6 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
-import jakarta.persistence.Version;
 
 import java.util.UUID;
 
@@ -28,10 +27,6 @@ public class RegistrationTypeInventory {
 
     @Column(nullable = false)
     private boolean active;
-
-    @Version
-    @Column(nullable = false)
-    private Long version;
 
     public UUID getRegistrationTypeId() {
         return registrationTypeId;
@@ -79,13 +74,5 @@ public class RegistrationTypeInventory {
 
     public void setActive(boolean active) {
         this.active = active;
-    }
-
-    public Long getVersion() {
-        return version;
-    }
-
-    public void setVersion(Long version) {
-        this.version = version;
     }
 }

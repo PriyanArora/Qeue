@@ -180,6 +180,20 @@ class TicketIntegrationTests extends RegistrationIntegrationTest {
     }
 
     @Test
+    void ticketHashIsWrittenWithTheRegistrationInsert_TIX2() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        UUID attendeeId = UUID.randomUUID();
+        inventoryRepository.saveAndFlush(inventory(eventId, UUID.randomUUID(), 5, 0, EventStatus.PUBLISHED));
+        UUID registrationId = registerAndReadId(eventId, attendeeId, "hash@example.com", "hash-insert");
+
+        String storedHash = jdbcTemplate.queryForObject("select ticket_code_hash from registrations where id = ?",
+                String.class, registrationId);
+
+        assertThat(storedHash).isEqualTo(ticketCodes.hash(readTicketCode(registrationId, attendeeId,
+                "hash@example.com")));
+    }
+
+    @Test
     void ticketCodeHashIsUnique() {
         UUID eventId = UUID.randomUUID();
         inventoryRepository.saveAndFlush(inventory(eventId, UUID.randomUUID(), 5, 0, EventStatus.PUBLISHED));
@@ -194,7 +208,7 @@ class TicketIntegrationTests extends RegistrationIntegrationTest {
     }
 
     private void cancelRow(UUID registrationId) {
-        jdbcTemplate.update("update registrations set status = 'CANCELLED', version = version + 1 where id = ?",
+        jdbcTemplate.update("update registrations set status = 'CANCELLED' where id = ?",
                 registrationId);
     }
 }

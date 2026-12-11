@@ -80,7 +80,7 @@ components:
   schemas:
     EventInventoryMessage:
       type: object
-      required: [eventType, eventId, organizerId, title, startsAt, capacity, registrationTypes, registrationQuestions]
+      required: [eventType, eventId, organizerId, title, startsAt, capacity, venueName, registrationTypes, registrationQuestions]
       properties:
         eventType:
           type: string
@@ -99,6 +99,7 @@ components:
           format: date-time
         venueName:
           type: string
+          minLength: 1
         timezone:
           type: string
           description: IANA time zone id, for example Europe/London.

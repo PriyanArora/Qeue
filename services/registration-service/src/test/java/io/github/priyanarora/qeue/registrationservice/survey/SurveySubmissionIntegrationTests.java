@@ -17,6 +17,59 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 class SurveySubmissionIntegrationTests extends RegistrationIntegrationTest {
+    private static final String INSERT_SUBMISSION = "insert into survey_submissions "
+            + "(id, survey_id, event_id, attendee_id, submitted_at) values (?, ?, ?, ?, now())";
+
+    // The test transaction holds an uncommitted submission, so the request passes the exists check and hits the key
+    @Test
+    void duplicateSurveySubmissionSaysAlreadySubmitted_CAP12() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        UUID attendeeId = UUID.randomUUID();
+        UUID surveyId = UUID.randomUUID();
+        UUID questionId = UUID.randomUUID();
+        inventoryRepository.saveAndFlush(inventory(eventId, UUID.randomUUID(), 5, 0, EventStatus.PUBLISHED));
+        eventInventoryConsumer.consumeEventMessage(surveyMessage(eventId, surveyId, List.of(surveyQuestion(questionId,
+                false, "TEXT"))), null);
+        registerAndReadId(eventId, attendeeId, "survey-race@example.com", "survey-race");
+        String requestBody = objectMapper.writeValueAsString(Map.of("answers", List.of(Map.of(
+                "questionId", questionId, "answerText", "Useful"))));
+
+        List<MvcTestResult> results = lockRaces().runWhileLocked(
+                () -> jdbcTemplate.update(INSERT_SUBMISSION, UUID.randomUUID(), surveyId, eventId, attendeeId),
+                1,
+                () -> mvc.perform(post("/api/events/{eventId}/surveys/{surveyId}/responses", eventId, surveyId)
+                        .headers(attendeeHeaders(attendeeId, "survey-race@example.com"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(requestBody)));
+
+        assertThat(results.getFirst())
+                .hasStatus(HttpStatus.CONFLICT)
+                .bodyJson()
+                .extractingPath("$.detail").isEqualTo("Survey already submitted");
+    }
+
+    @Test
+    void blankSurveyTextIsStoredAsNull_CAP12() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        UUID attendeeId = UUID.randomUUID();
+        UUID surveyId = UUID.randomUUID();
+        UUID ratingId = UUID.randomUUID();
+        inventoryRepository.saveAndFlush(inventory(eventId, UUID.randomUUID(), 5, 0, EventStatus.PUBLISHED));
+        eventInventoryConsumer.consumeEventMessage(surveyMessage(eventId, surveyId, List.of(surveyQuestion(ratingId,
+                true, "RATING_1_TO_5"))), null);
+        registerAndReadId(eventId, attendeeId, "survey-blank@example.com", "survey-blank");
+
+        assertThat(mvc.perform(post("/api/events/{eventId}/surveys/{surveyId}/responses", eventId, surveyId)
+                        .headers(attendeeHeaders(attendeeId, "survey-blank@example.com"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("answers", List.of(Map.of(
+                                "questionId", ratingId, "answerText", " ", "ratingValue", 4)))))))
+                .hasStatus(HttpStatus.CREATED)
+                .bodyJson()
+                .hasPathSatisfying("$.answers[0].answerText", value -> assertThat(value).isNull())
+                .hasPathSatisfying("$.answers[0].ratingValue", value -> assertThat(value).isEqualTo(4));
+    }
+
     @Test
     void surveySubmissionRequiresConfirmedRegistrationAndRejectsDuplicateSubmission() throws Exception {
         UUID eventId = UUID.randomUUID();

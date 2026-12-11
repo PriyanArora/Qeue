@@ -9,8 +9,13 @@ import io.github.priyanarora.qeue.registrationservice.web.RequestIdFilter;
 
 import jakarta.validation.ConstraintViolationException;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.slf4j.MDC;
 import tools.jackson.databind.DeserializationFeature;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.time.Instant;
 import java.util.List;
@@ -22,6 +27,36 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
 
 class InventoryProjectionIntegrationTests extends RegistrationIntegrationTest {
+    // Each row pushes a count out of range on every row of the table, inside a transaction that never commits
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "event_inventory | -1",
+            "event_inventory | capacity + 1",
+            "registration_type_inventory | -1",
+            "registration_type_inventory | capacity + 1"
+    })
+    void confirmedCountCheckRejectsDrift_CAP23(String table, String count) throws Exception {
+        eventInventoryConsumer.consumeEventMessage(eventMessage("EventPublished", UUID.randomUUID(), "Drift Lab", 5,
+                Map.of("registrationTypes", List.of(Map.of("registrationTypeId", UUID.randomUUID(), "name",
+                        "General", "capacity", 5)))), null);
+
+        assertThatThrownBy(() -> transactionTemplate.executeWithoutResult(status -> {
+            status.setRollbackOnly();
+            jdbcTemplate.update("update " + table + " set confirmed_count = " + count);
+        })).isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"EventPublished", "EventCancelled"})
+    void eventSnapshotWithoutVenueNameIsRejected_CAP26(String eventType) throws Exception {
+        ObjectNode message = (ObjectNode) objectMapper.readTree(eventMessage(eventType, UUID.randomUUID(),
+                "No Venue Lab", 10));
+        message.remove("venueName");
+
+        assertThatThrownBy(() -> eventInventoryConsumer.consumeEventMessage(message.toString(), null))
+                .isInstanceOf(ConstraintViolationException.class);
+    }
+
     @Test
     void eventPublishedMessageUpsertsInventory() throws Exception {
         UUID eventId = UUID.randomUUID();
@@ -143,12 +178,12 @@ class InventoryProjectionIntegrationTests extends RegistrationIntegrationTest {
         inventoryRepository.saveAndFlush(inventory(eventId, UUID.randomUUID(), 5, 0, EventStatus.PUBLISHED));
         String message = eventMessage("EventPublished", eventId, "Busy Lab", 10);
 
-        // The test transaction plays a registration that took a seat and bumped @Version.
+        // The test transaction plays a registration that took a seat
         lockRaces().runWhileLocked(
                 () -> {
                     lockEvent(eventId);
                     jdbcTemplate.update(
-                            "update event_inventory set confirmed_count = 1, version = version + 1 where event_id = ?",
+                            "update event_inventory set confirmed_count = 1 where event_id = ?",
                             eventId);
                 },
                 1,

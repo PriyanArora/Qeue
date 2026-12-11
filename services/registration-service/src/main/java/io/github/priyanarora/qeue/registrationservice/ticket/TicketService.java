@@ -66,8 +66,7 @@ public class TicketService {
             throw new ResponseStatusException(CONFLICT, "Cancelled registrations cannot be checked in");
         }
 
-        boolean firstCheckIn = registrationRepository.markCheckedIn(registration.getId(), organizerId,
-                Instant.now()) == 1;
+        boolean firstCheckIn = registrationRepository.markCheckedIn(registration.getId(), Instant.now()) == 1;
         registration = registrationRepository.findById(registration.getId())
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Registration not found for ticket code"));
 
