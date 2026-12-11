@@ -2,13 +2,18 @@ package io.github.priyanarora.qeue.eventservice.web;
 
 import io.github.priyanarora.qeue.eventservice.EventIntegrationTest;
 
+import com.zaxxer.hikari.HikariDataSource;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
+import java.sql.Connection;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -19,6 +24,11 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 class WebIntegrationTests extends EventIntegrationTest {
+    private static final String BUSY = "The service is busy. Try again shortly.";
+
+    @Autowired
+    private HikariDataSource dataSource;
+
     @Test
     void organizerRouteWithoutUserHeadersIsUnauthorizedProblem() throws Exception {
         assertThat(mvc.perform(get("/api/organizer/events")))
@@ -84,5 +94,26 @@ class WebIntegrationTests extends EventIntegrationTest {
         });
 
         assertThat(status).isEqualTo(503);
+    }
+
+    @Test
+    void poolExhaustionIsServiceUnavailable_ERR3() throws Exception {
+        List<Connection> borrowed = new ArrayList<>();
+
+        try {
+            for (int i = 0; i < dataSource.getMaximumPoolSize(); i++) {
+                borrowed.add(dataSource.getConnection());
+            }
+
+            assertThat(mvc.perform(get("/api/events/{eventId}", UUID.randomUUID())))
+                    .hasStatus(HttpStatus.SERVICE_UNAVAILABLE)
+                    .hasContentType(MediaType.APPLICATION_PROBLEM_JSON)
+                    .bodyJson()
+                    .extractingPath("$.detail").isEqualTo(BUSY);
+        } finally {
+            for (Connection connection : borrowed) {
+                connection.close();
+            }
+        }
     }
 }
