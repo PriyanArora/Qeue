@@ -87,6 +87,9 @@ expect "$check" "$prod" \
   'event-service=53,5432,5671 identity-service=53,5432 notification-worker=53,587,5432,5671 registration-service=53,5432,5671'
 expect "$check" "$prod" '[.[] | select(.kind == "Deployment") | .metadata.name] | sort | join(" ")' \
   'event-service gateway-service identity-service notification-worker registration-service web-client'
+expect "$check" "$prod" \
+  '[.[] | select(.kind == "ConfigMap" and (.metadata.name | test("^web-client-trusted-proxy")))
+    | .data["trusted.conf"] | test("^set_real_ip_from [0-9./]+;$")] | length == 1 and all' true
 forbid "$check" "$prod" 'SPRING_PROFILES_ACTIVE'
 forbid "$check" "$base$local_render$(cat web-client/*.conf)" 'Strict-Transport-Security|stsSeconds'
 

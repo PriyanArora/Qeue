@@ -1,6 +1,6 @@
 # Kubernetes
 
-- `base/` is the production shape of the app: the six workloads, their Services, configs and ingress rules. It names no namespace, image tag, data store or profile, and is never applied alone.
+- `base/` is the production shape of the app: the six workloads, their Services, configs and network policies. It names no namespace, image tag, data store or profile, and is never applied alone.
 - `overlays/local/` adds the dev setup for kind: namespace `qeue-local`, `:local` images, in-cluster Postgres, RabbitMQ and Mailpit, the `local` profile and its seed data. Compose mounts its DB init script and broker config.
 - `overlays/prod/` adds the real environment: registry images, the TLS Ingress, managed endpoints over TLS and egress rules. It is render only until [PRODUCTION_WIRING](../../docs/PRODUCTION_WIRING.md) fills its placeholders.
 
