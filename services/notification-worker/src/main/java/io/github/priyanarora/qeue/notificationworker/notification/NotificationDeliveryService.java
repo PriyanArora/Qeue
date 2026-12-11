@@ -45,7 +45,7 @@ class NotificationDeliveryService {
             email.setSubject(subject);
             email.setText(body);
             mailSender.send(email);
-            return new NotificationDeliveryResult(NotificationStatus.SENT, subject, body);
+            return new NotificationDeliveryResult(NotificationStatus.SENT, subject);
         } catch (MailException ex) {
             NotificationStatus status = recipientRejected(ex) ? NotificationStatus.REJECTED : NotificationStatus.FAILED;
             // SMTP rejections echo the address back, so it is masked
@@ -60,7 +60,7 @@ class NotificationDeliveryService {
                     status,
                     reason
             );
-            return new NotificationDeliveryResult(status, subject, body);
+            return new NotificationDeliveryResult(status, subject);
         }
     }
 
