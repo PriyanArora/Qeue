@@ -48,10 +48,6 @@ public class NotificationLog {
     @CreationTimestamp
     private Instant createdAt;
 
-    public UUID getId() {
-        return id;
-    }
-
     public UUID getSourceId() {
         return sourceId;
     }
@@ -98,9 +94,5 @@ public class NotificationLog {
 
     public void setRenderedSubject(String renderedSubject) {
         this.renderedSubject = renderedSubject;
-    }
-
-    public Instant getCreatedAt() {
-        return createdAt;
     }
 }
