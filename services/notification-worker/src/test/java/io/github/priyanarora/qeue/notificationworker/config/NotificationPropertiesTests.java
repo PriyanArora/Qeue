@@ -19,6 +19,12 @@ class NotificationPropertiesTests {
             .withUserConfiguration(Config.class);
 
     @Test
+    void startupFailsWithoutWebUrl_NTF16() {
+        runner.withPropertyValues("qeue.notification.from=noreply@qeue.test")
+                .run(context -> assertThat(context).getFailure().rootCause().hasMessage("WEB_URL is required"));
+    }
+
+    @Test
     void startupFailsWithoutSmtpFrom_NTF16() {
         runner.run(context -> assertThat(context).getFailure().rootCause().hasMessage(REQUIRED));
     }

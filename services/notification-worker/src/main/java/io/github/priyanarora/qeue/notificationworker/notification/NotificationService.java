@@ -8,7 +8,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.Duration;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 
 @Service
 public class NotificationService {
@@ -36,42 +38,48 @@ public class NotificationService {
     @Transactional(noRollbackFor = NotificationDeliveryFailedException.class)
     public void handleRegistrationMessage(RegistrationNotificationMessage message) {
         NotificationType notificationType = notificationTypeFor(message);
+        sendOnce(message.registrationId(), message.eventId(), message.attendeeEmail(), notificationType,
+                () -> deliveryService.deliver(notificationType, message));
+    }
 
+    @Transactional(noRollbackFor = NotificationDeliveryFailedException.class)
+    public void handleAccountMessage(AccountNotificationMessage message) {
+        sendOnce(message.tokenId(), null, message.email(), NotificationType.ACCOUNT_VERIFICATION,
+                () -> deliveryService.deliverAccount(message));
+    }
+
+    // A missing, FAILED or REJECTED row is sent again and saved with the new status, a SENT row is skipped
+    private void sendOnce(UUID sourceId,
+                          UUID eventId,
+                          String recipientEmail,
+                          NotificationType notificationType,
+                          Supplier<NotificationDeliveryResult> send) {
         NotificationLog notificationLog = notificationLogRepository
-                .findByRegistrationIdAndNotificationType(message.registrationId(), notificationType)
+                .findBySourceIdAndNotificationType(sourceId, notificationType)
                 .orElseGet(NotificationLog::new);
 
         if (notificationLog.getStatus() == NotificationStatus.SENT) {
             return;
         }
 
-        deliver(notificationLog, message, notificationType);
-    }
-
-    // A missing, FAILED or REJECTED row is sent again and saved with the new status
-    private void deliver(NotificationLog notificationLog,
-                         RegistrationNotificationMessage message,
-                         NotificationType notificationType) {
-        NotificationDeliveryResult delivery = deliveryService.deliver(notificationType, message);
-
-        notificationLog.setRegistrationId(message.registrationId());
-        notificationLog.setEventId(message.eventId());
-        notificationLog.setRecipientEmail(message.attendeeEmail());
+        NotificationDeliveryResult delivery = send.get();
+        notificationLog.setSourceId(sourceId);
+        notificationLog.setEventId(eventId);
+        notificationLog.setRecipientEmail(recipientEmail);
         notificationLog.setNotificationType(notificationType);
         notificationLog.setStatus(delivery.status());
         notificationLog.setRenderedSubject(delivery.subject());
         notificationLogRepository.save(notificationLog);
         log.info(
-                "Stored notification log action=create_notification_log type={} registrationId={} eventId={} status={}",
+                "Stored notification log action=create_notification_log type={} sourceId={} eventId={} status={}",
                 notificationType,
-                message.registrationId(),
-                message.eventId(),
+                sourceId,
+                eventId,
                 delivery.status()
         );
 
         if (delivery.status() == NotificationStatus.FAILED) {
-            throw new NotificationDeliveryFailedException(
-                    "Notification delivery failed for " + message.registrationId());
+            throw new NotificationDeliveryFailedException("Notification delivery failed for " + sourceId);
         }
     }
 

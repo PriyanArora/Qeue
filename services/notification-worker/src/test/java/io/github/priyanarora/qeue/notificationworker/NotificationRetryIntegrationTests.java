@@ -87,6 +87,7 @@ class NotificationRetryIntegrationTests {
     @BeforeEach
     void emptyDeadLetterQueue() {
         amqpAdmin.purgeQueue(NotificationRabbitConfig.DEAD_LETTER_QUEUE, false);
+        amqpAdmin.purgeQueue(NotificationRabbitConfig.ACCOUNT_DEAD_LETTER_QUEUE, false);
     }
 
     @Test
@@ -164,7 +165,7 @@ class NotificationRetryIntegrationTests {
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
                 assertThat(confirmedLog(registrationId).getStatus()).isEqualTo(NotificationStatus.SENT));
         assertThat(notificationLogRepository.findAll())
-                .filteredOn(notification -> notification.getRegistrationId().equals(registrationId))
+                .filteredOn(notification -> notification.getSourceId().equals(registrationId))
                 .hasSize(1);
         assertThat(rabbitTemplate.receive(NotificationRabbitConfig.DEAD_LETTER_QUEUE)).isNull();
     }
@@ -181,7 +182,7 @@ class NotificationRetryIntegrationTests {
         publish(routingKey, objectMapper.writeValueAsString(payload));
 
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
-                assertThat(notificationLogRepository.findByRegistrationIdAndNotificationType(registrationId, expected))
+                assertThat(notificationLogRepository.findBySourceIdAndNotificationType(registrationId, expected))
                         .get().extracting(NotificationLog::getStatus).isEqualTo(NotificationStatus.SENT));
     }
 
@@ -204,7 +205,7 @@ class NotificationRetryIntegrationTests {
 
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
                 assertThat(notificationLogRepository
-                        .findByRegistrationIdAndNotificationType(
+                        .findBySourceIdAndNotificationType(
                                 registrationId, NotificationType.REGISTRATION_CONFIRMED))
                         .get()
                         .extracting(NotificationLog::getStatus)
@@ -246,7 +247,7 @@ class NotificationRetryIntegrationTests {
         publish(NotificationRabbitConfig.REGISTRATION_CONFIRMED_ROUTING_KEY, json);
 
         assertParkedOnFirstFailure(json);
-        assertThat(notificationLogRepository.findByRegistrationIdAndNotificationType(
+        assertThat(notificationLogRepository.findBySourceIdAndNotificationType(
                 registrationId, NotificationType.REGISTRATION_CONFIRMED)).isEmpty();
     }
 
@@ -261,7 +262,7 @@ class NotificationRetryIntegrationTests {
 
         assertParkedOnFirstFailure(json);
         assertThat(notificationLogRepository.findAll())
-                .noneMatch(notification -> notification.getRegistrationId().equals(registrationId));
+                .noneMatch(notification -> notification.getSourceId().equals(registrationId));
     }
 
     @Test
@@ -284,26 +285,73 @@ class NotificationRetryIntegrationTests {
 
         assertParkedOnFirstFailure(json);
         assertThat(notificationLogRepository.findAll())
-                .noneMatch(notification -> notification.getRegistrationId().equals(registrationId));
+                .noneMatch(notification -> notification.getSourceId().equals(registrationId));
+    }
+
+    @Test
+    void accountMessagesReachTheWorkerThroughTheBroker_NTF1() {
+        UUID tokenId = UUID.randomUUID();
+
+        publish(NotificationRabbitConfig.ACCOUNT_VERIFICATION_ROUTING_KEY, accountMessage(tokenId));
+
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
+                assertThat(notificationLogRepository.findBySourceIdAndNotificationType(
+                        tokenId, NotificationType.ACCOUNT_VERIFICATION))
+                        .get().extracting(NotificationLog::getStatus).isEqualTo(NotificationStatus.SENT));
+    }
+
+    @Test
+    void unknownAccountEventTypeIsParkedWithoutRetry_OUT17() {
+        UUID tokenId = UUID.randomUUID();
+        Map<String, Object> payload = new HashMap<>(accountFields(tokenId));
+        payload.put("eventType", "PasswordChanged");
+        String json = objectMapper.writeValueAsString(payload);
+
+        publish(NotificationRabbitConfig.ACCOUNT_VERIFICATION_ROUTING_KEY, json);
+
+        assertParkedOnFirstFailure(json, NotificationRabbitConfig.ACCOUNT_QUEUE,
+                NotificationRabbitConfig.ACCOUNT_DEAD_LETTER_QUEUE);
+    }
+
+    @Test
+    void accountMessageMissingTokenIsParkedWithoutRetry_NTF4() {
+        UUID tokenId = UUID.randomUUID();
+        Map<String, Object> payload = new HashMap<>(accountFields(tokenId));
+        payload.remove("token");
+        String json = objectMapper.writeValueAsString(payload);
+
+        publish(NotificationRabbitConfig.ACCOUNT_VERIFICATION_ROUTING_KEY, json);
+
+        assertParkedOnFirstFailure(json, NotificationRabbitConfig.ACCOUNT_QUEUE,
+                NotificationRabbitConfig.ACCOUNT_DEAD_LETTER_QUEUE);
+        assertThat(notificationLogRepository.findAll())
+                .noneMatch(notification -> notification.getSourceId().equals(tokenId));
     }
 
     @Test
     void listenerRunsOneConsumer_OUT18() {
-        assertThat(listenerRegistry.getListenerContainers()).singleElement()
-                .isInstanceOfSatisfying(SimpleMessageListenerContainer.class, container ->
-                        assertThat(container.getActiveConsumerCount()).isEqualTo(1));
+        // One container per queue, registration events and account events
+        assertThat(listenerRegistry.getListenerContainers()).hasSize(2)
+                .allSatisfy(container -> assertThat(container).isInstanceOfSatisfying(
+                        SimpleMessageListenerContainer.class,
+                        listener -> assertThat(listener.getActiveConsumerCount()).isEqualTo(1)));
         assertThat(rabbitProperties.getListener().getSimple().getConcurrency()).isEqualTo(1);
         assertThat(rabbitProperties.getListener().getSimple().getMaxConcurrency()).isEqualTo(1);
     }
 
     // One rejected death on the consumer queue and none on a delay queue means the first failure parked it
     private void assertParkedOnFirstFailure(String json) {
-        Message parked = rabbitTemplate.receive(NotificationRabbitConfig.DEAD_LETTER_QUEUE, PARK_TIMEOUT_MILLIS);
+        assertParkedOnFirstFailure(json, NotificationRabbitConfig.NOTIFICATION_QUEUE,
+                NotificationRabbitConfig.DEAD_LETTER_QUEUE);
+    }
+
+    private void assertParkedOnFirstFailure(String json, String queue, String deadLetterQueue) {
+        Message parked = rabbitTemplate.receive(deadLetterQueue, PARK_TIMEOUT_MILLIS);
         assertThat(parked).isNotNull();
         assertThat(new String(parked.getBody(), StandardCharsets.UTF_8)).isEqualTo(json);
         assertThat(parked.getMessageProperties().getXDeathHeader()).singleElement()
                 .satisfies(death -> assertThat(List.of(death.get("queue"), death.get("reason")))
-                        .containsExactly(NotificationRabbitConfig.NOTIFICATION_QUEUE, "rejected"));
+                        .containsExactly(queue, "rejected"));
         verifyNoInteractions(mailSender);
     }
 
@@ -324,8 +372,20 @@ class NotificationRetryIntegrationTests {
 
     private NotificationLog confirmedLog(UUID registrationId) {
         return notificationLogRepository
-                .findByRegistrationIdAndNotificationType(registrationId, NotificationType.REGISTRATION_CONFIRMED)
+                .findBySourceIdAndNotificationType(registrationId, NotificationType.REGISTRATION_CONFIRMED)
                 .orElseThrow();
+    }
+
+    private String accountMessage(UUID tokenId) {
+        return objectMapper.writeValueAsString(accountFields(tokenId));
+    }
+
+    private static Map<String, Object> accountFields(UUID tokenId) {
+        return Map.of(
+                "eventType", "AccountVerificationRequested",
+                "tokenId", tokenId,
+                "email", "new-user@example.com",
+                "token", "token-" + tokenId);
     }
 
     private String confirmedMessage(UUID registrationId) {

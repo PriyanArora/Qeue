@@ -137,7 +137,7 @@ class SmtpReplyIntegrationTests {
 
     private NotificationLog confirmedLog(UUID registrationId) {
         return notificationLogRepository
-                .findByRegistrationIdAndNotificationType(registrationId, NotificationType.REGISTRATION_CONFIRMED)
+                .findBySourceIdAndNotificationType(registrationId, NotificationType.REGISTRATION_CONFIRMED)
                 .orElseThrow();
     }
 }

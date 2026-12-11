@@ -59,6 +59,7 @@ configMapGenerator:
       - RABBITMQ_HOST=rabbitmq
       - SMTP_FROM=noreply@qeue.local
       - SMTP_HOST=mailpit
+      - WEB_URL=http://localhost:3000
 secretGenerator:
   - name: qeue-secret
     envs:

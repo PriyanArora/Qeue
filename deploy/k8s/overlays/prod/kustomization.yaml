@@ -62,6 +62,7 @@ configMapGenerator:
       - SPRING_RABBITMQ_SSL_ENABLED=true
       - SMTP_HOST=smtp.example.com
       - SMTP_FROM=noreply@example.com
+      - WEB_URL=https://qeue.example.com
       - SPRING_MAIL_PORT=587
       - SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH=true
       - SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE=true

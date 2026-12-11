@@ -173,6 +173,8 @@ services:
       RABBITMQ_PASSWORD: ${RABBITMQ_NOTIFICATION_PASSWORD:?}
       SMTP_FROM: noreply@qeue.local
       SMTP_HOST: mailpit
+      # The verification link opens the web client on this machine
+      WEB_URL: http://localhost:${WEB_CLIENT_PORT:-3000}
     healthcheck:
       <<: *spring-healthcheck
       test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/localhost/4003 && printf 'GET /actuator/health/readiness HTTP/1.0\\r\\n\\r\\n' >&3 && head -n1 <&3 | grep -q ' 200 '"]

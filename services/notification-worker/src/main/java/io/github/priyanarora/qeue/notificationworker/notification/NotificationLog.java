@@ -16,17 +16,18 @@ import java.util.UUID;
 
 @Entity
 @Table(name = "notification_log",
-        uniqueConstraints = @UniqueConstraint(name = "uk_notification_registration_type",
-                columnNames = {"registration_id", "notification_type"}))
+        uniqueConstraints = @UniqueConstraint(name = "uk_notification_source_type",
+                columnNames = {"source_id", "notification_type"}))
 public class NotificationLog {
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
 
+    // The registration id, or the token id for an account email
     @Column(nullable = false)
-    private UUID registrationId;
+    private UUID sourceId;
 
-    @Column(nullable = false)
+    // Null for an account email
     private UUID eventId;
 
     @Column(nullable = false, length = 320)
@@ -51,12 +52,12 @@ public class NotificationLog {
         return id;
     }
 
-    public UUID getRegistrationId() {
-        return registrationId;
+    public UUID getSourceId() {
+        return sourceId;
     }
 
-    public void setRegistrationId(UUID registrationId) {
-        this.registrationId = registrationId;
+    public void setSourceId(UUID sourceId) {
+        this.sourceId = sourceId;
     }
 
     public UUID getEventId() {
