@@ -9,7 +9,6 @@
         <relativePath>../../pom.xml</relativePath>
     </parent>
     <artifactId>event-service</artifactId>
-    <name>event-service</name>
     <dependencies>
         <dependency>
             <groupId>org.springframework.boot</groupId>

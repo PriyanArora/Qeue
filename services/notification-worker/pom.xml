@@ -9,7 +9,6 @@
         <relativePath>../../pom.xml</relativePath>
     </parent>
     <artifactId>notification-worker</artifactId>
-    <name>notification-worker</name>
 
     <dependencies>
         <dependency>

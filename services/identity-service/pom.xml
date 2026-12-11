@@ -9,7 +9,6 @@
         <relativePath>../../pom.xml</relativePath>
     </parent>
     <artifactId>identity-service</artifactId>
-    <name>identity-service</name>
 
     <dependencies>
         <dependency>

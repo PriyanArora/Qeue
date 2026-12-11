@@ -9,7 +9,6 @@
         <relativePath>../../pom.xml</relativePath>
     </parent>
     <artifactId>registration-service</artifactId>
-    <name>registration-service</name>
     <dependencies>
         <dependency>
             <groupId>org.springframework.boot</groupId>
