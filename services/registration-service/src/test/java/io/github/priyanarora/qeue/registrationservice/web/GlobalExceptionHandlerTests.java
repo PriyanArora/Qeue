@@ -4,12 +4,15 @@ import io.github.priyanarora.qeue.registrationservice.RegistrationIntegrationTes
 import io.github.priyanarora.qeue.registrationservice.inventory.EventInventory;
 import io.github.priyanarora.qeue.registrationservice.inventory.EventStatus;
 
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.orm.jpa.vendor.HibernateJpaDialect;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -24,6 +27,11 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class GlobalExceptionHandlerTests extends RegistrationIntegrationTest {
+    private static final HibernateJpaDialect TRANSLATOR = new HibernateJpaDialect();
+
+    @Autowired
+    private EntityManager entityManager;
+
     @Test
     void unexpectedErrorReturnsProblem_ERR8() {
         MvcTestResult result = throwing(Map.of()).get().uri("/boom").exchange();
@@ -73,6 +81,28 @@ class GlobalExceptionHandlerTests extends RegistrationIntegrationTest {
                 .hasStatus(HttpStatus.INTERNAL_SERVER_ERROR)
                 .bodyJson()
                 .extractingPath("$.detail").isEqualTo("Unexpected server error");
+    }
+
+    @Test
+    void statementTimeoutIsServiceUnavailable_ERR3() {
+        Map<String, Runnable> violations = Map.of("slow", this::sleepPastStatementTimeout);
+
+        assertThat(throwing(violations).post().uri("/violate").param("violation", "slow"))
+                .hasStatus(HttpStatus.SERVICE_UNAVAILABLE)
+                .hasContentType(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .extractingPath("$.detail").isEqualTo("The service is busy. Try again shortly.");
+    }
+
+    /** Sleeps past the pooled connection's statement_timeout, translated as a repository would. */
+    private void sleepPastStatementTimeout() {
+        try {
+            transactionTemplate.executeWithoutResult(tx -> entityManager
+                    .createNativeQuery("select pg_sleep(11)").getSingleResult());
+        } catch (RuntimeException ex) {
+            RuntimeException translated = TRANSLATOR.translateExceptionIfPossible(ex);
+            throw translated == null ? ex : translated;
+        }
     }
 
     private EventInventory savedInventory() {

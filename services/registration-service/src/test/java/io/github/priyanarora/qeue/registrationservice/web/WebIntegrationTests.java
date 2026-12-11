@@ -4,13 +4,18 @@ import io.github.priyanarora.qeue.registrationservice.RegistrationIntegrationTes
 import io.github.priyanarora.qeue.registrationservice.inventory.EventInventory;
 import io.github.priyanarora.qeue.registrationservice.inventory.EventStatus;
 
+import com.zaxxer.hikari.HikariDataSource;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
+import java.sql.Connection;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -22,6 +27,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
 class WebIntegrationTests extends RegistrationIntegrationTest {
+    @Autowired
+    private HikariDataSource dataSource;
+
     @Test
     void rejectsRequestWithoutUserHeadersAsUnauthorized() throws Exception {
         assertThat(mvc.perform(get("/api/me/registrations")))
@@ -108,5 +116,26 @@ class WebIntegrationTests extends RegistrationIntegrationTest {
         }
 
         assertThat(inventoryRepository.findById(eventId).orElseThrow().getConfirmedCount()).isZero();
+    }
+
+    @Test
+    void poolExhaustionIsServiceUnavailable_ERR3() throws Exception {
+        List<Connection> borrowed = new ArrayList<>();
+
+        try {
+            for (int i = 0; i < dataSource.getMaximumPoolSize(); i++) {
+                borrowed.add(dataSource.getConnection());
+            }
+
+            assertThat(mvc.perform(get("/api/events/{eventId}/availability", UUID.randomUUID())))
+                    .hasStatus(HttpStatus.SERVICE_UNAVAILABLE)
+                    .hasContentType(MediaType.APPLICATION_PROBLEM_JSON)
+                    .bodyJson()
+                    .extractingPath("$.detail").isEqualTo("The service is busy. Try again shortly.");
+        } finally {
+            for (Connection connection : borrowed) {
+                connection.close();
+            }
+        }
     }
 }
