@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router';
-import { LogOut, Menu } from 'lucide-react';
+import { KeyRound, LogOut, Menu } from 'lucide-react';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
@@ -86,6 +86,10 @@ export function SiteHeader() {
                 </DropdownMenuGroup>
                 <DropdownMenuSeparator />
                 <DropdownMenuGroup>
+                  <DropdownMenuItem render={<Link to={PATHS.changePassword} />}>
+                    <KeyRound />
+                    Change password
+                  </DropdownMenuItem>
                   <DropdownMenuItem onClick={handleLogout}>
                     <LogOut />
                     Sign out
@@ -138,6 +142,14 @@ export function SiteHeader() {
                       <p className="truncate text-xs text-muted-foreground">{user.email}</p>
                     </div>
                   </div>
+                  <Link
+                    to={PATHS.changePassword}
+                    onClick={() => setMobileOpen(false)}
+                    className={buttonVariants({ variant: 'outline' })}
+                  >
+                    <KeyRound data-icon="inline-start" />
+                    Change password
+                  </Link>
                   <Button variant="outline" onClick={handleLogout}>
                     <LogOut data-icon="inline-start" />
                     Sign out

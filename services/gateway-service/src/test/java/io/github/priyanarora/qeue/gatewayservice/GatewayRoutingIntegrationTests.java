@@ -92,7 +92,7 @@ class GatewayRoutingIntegrationTests {
     private static final Path CONTRACTS = Path.of("../../contracts/openapi");
     private static final List<String> CONTRACT_SERVICES = List.of("identity", "event", "registration");
     private static final Set<String> HTTP_METHODS = Set.of("get", "post", "put", "patch", "delete");
-    private static final int CONTRACT_OPERATIONS = 47;
+    private static final int CONTRACT_OPERATIONS = 50;
     private static final String PATH_PARAMETER = "\\{[^}]+}";
     private static final String PATH_ID = "22222222-2222-2222-2222-222222222002";
     private static final String ANONYMOUS = "anonymous";
@@ -105,6 +105,8 @@ class GatewayRoutingIntegrationTests {
             "POST /api/auth/login",
             "POST /api/auth/verify",
             "POST /api/auth/verify/resend",
+            "POST /api/auth/password/forgot",
+            "POST /api/auth/password/reset",
             "GET /api/events",
             "GET /api/events/{eventId}",
             "GET /api/events/{eventId}/registration-questions",
@@ -181,6 +183,8 @@ class GatewayRoutingIntegrationTests {
     @CsvSource({
             "POST, /api/auth/login, anonymous, identity",
             "GET, /api/auth/me, ATTENDEE, identity",
+            "POST, /api/auth/password/change, ATTENDEE, identity",
+            "POST, /api/auth/password/change, ORGANIZER, identity",
             "POST, /api/events/" + EVENT_ID + "/registrations, ATTENDEE, registration",
             "POST, /api/events/" + EVENT_ID + "/surveys/s1/responses, ATTENDEE, registration",
             "GET, /api/me/registrations, ATTENDEE, registration",
@@ -469,6 +473,8 @@ class GatewayRoutingIntegrationTests {
                         "POST /api/auth/logout",
                         "GET /api/auth/register",
                         "GET /api/auth/verify",
+                        "GET /api/auth/password/reset",
+                        "POST /api/auth/password",
                         "DELETE /api/events/" + id,
                         "GET /api/events/" + id + "/unknown",
                         "GET /api/registrations/" + id,

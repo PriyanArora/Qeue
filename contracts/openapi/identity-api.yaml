@@ -119,6 +119,76 @@ paths:
           $ref: "common.yaml#/components/responses/ServiceUnavailable"
         default:
           $ref: "common.yaml#/components/responses/Problem"
+  /api/auth/password/forgot:
+    post:
+      operationId: forgotPassword
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ForgotPasswordRequest"
+      responses:
+        "202":
+          description: Same answer for any email. An existing account gets a reset link, which replaces the older one, at most one every 5 minutes and 5 a day.
+        "400":
+          $ref: "common.yaml#/components/responses/BadRequest"
+        "429":
+          $ref: "common.yaml#/components/responses/TooManyRequests"
+        "502":
+          $ref: "common.yaml#/components/responses/BadGateway"
+        "503":
+          $ref: "common.yaml#/components/responses/ServiceUnavailable"
+        default:
+          $ref: "common.yaml#/components/responses/Problem"
+  /api/auth/password/reset:
+    post:
+      operationId: resetPassword
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ResetPasswordRequest"
+      responses:
+        "204":
+          description: Password set, email verified and lockout cleared. Every outstanding link stops working. The caller is not signed in.
+        "400":
+          $ref: "common.yaml#/components/responses/BadRequest"
+        "429":
+          $ref: "common.yaml#/components/responses/TooManyRequests"
+        "502":
+          $ref: "common.yaml#/components/responses/BadGateway"
+        "503":
+          $ref: "common.yaml#/components/responses/ServiceUnavailable"
+        default:
+          $ref: "common.yaml#/components/responses/Problem"
+  /api/auth/password/change:
+    post:
+      operationId: changePassword
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangePasswordRequest"
+      responses:
+        "204":
+          description: Password changed. Every outstanding link stops working; the caller stays signed in.
+        "400":
+          $ref: "common.yaml#/components/responses/BadRequest"
+        "401":
+          $ref: "common.yaml#/components/responses/Unauthorized"
+        "429":
+          $ref: "common.yaml#/components/responses/TooManyRequests"
+        "502":
+          $ref: "common.yaml#/components/responses/BadGateway"
+        "503":
+          $ref: "common.yaml#/components/responses/ServiceUnavailable"
+        default:
+          $ref: "common.yaml#/components/responses/Problem"
   /api/auth/me:
     get:
       operationId: me
@@ -181,13 +251,18 @@ components:
           maxLength: 128
     VerifyEmailRequest:
       type: object
-      required: [token]
+      required: [token, password]
       properties:
         token:
           type: string
           minLength: 1
           maxLength: 128
           description: The token from the verification link. A used, expired or unknown one gets 400.
+        password:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: The account's current password. A wrong one gets 400 and counts as a failed login.
     ResendVerificationRequest:
       type: object
       required: [email]
@@ -198,6 +273,44 @@ components:
           maxLength: 320
           pattern: '^[\x21-\x7E]+$'
           description: Printable ASCII; matched lower-case.
+    ForgotPasswordRequest:
+      type: object
+      required: [email]
+      properties:
+        email:
+          type: string
+          format: email
+          maxLength: 320
+          pattern: '^[\x21-\x7E]+$'
+          description: Printable ASCII; matched lower-case.
+    ResetPasswordRequest:
+      type: object
+      required: [token, password]
+      properties:
+        token:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: The token from the reset link. A used, expired or unknown one gets 400.
+        password:
+          type: string
+          minLength: 15
+          maxLength: 64
+          description: The new password, 15 to 64 characters, at most 72 UTF-8 bytes, not a common password.
+    ChangePasswordRequest:
+      type: object
+      required: [currentPassword, newPassword]
+      properties:
+        currentPassword:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: A wrong one gets 400 and counts as a failed login.
+        newPassword:
+          type: string
+          minLength: 15
+          maxLength: 64
+          description: 15 to 64 characters, at most 72 UTF-8 bytes, not a common password.
     AuthResponse:
       type: object
       required: [userId, email, displayName, role, tokenType, accessToken, expiresAt]

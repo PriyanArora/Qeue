@@ -41,6 +41,7 @@ x-queues:
   notification.account-events:
     consumes:
       - account.verification-requested.v1
+      - account.password-reset-requested.v1
     deadLetterExchange: notification.account-events.dlx
     deadLetterQueue: notification.account-events.dlq
     # Each delay queue dead-letters through deadLetterExchange, routing key notification.account-events, back to this queue only
@@ -87,6 +88,11 @@ channels:
     messages:
       AccountVerificationRequested:
         $ref: "#/components/messages/AccountVerificationRequested"
+  passwordResetRequested:
+    address: account.password-reset-requested.v1
+    messages:
+      PasswordResetRequested:
+        $ref: "#/components/messages/PasswordResetRequested"
 operations:
   sendAccountVerificationRequested:
     action: send
@@ -102,6 +108,20 @@ operations:
       $ref: "#/channels/accountVerificationRequested"
     messages:
       - $ref: "#/channels/accountVerificationRequested/messages/AccountVerificationRequested"
+  sendPasswordResetRequested:
+    action: send
+    summary: identity-service sends PasswordResetRequested through its outbox.
+    channel:
+      $ref: "#/channels/passwordResetRequested"
+    messages:
+      - $ref: "#/channels/passwordResetRequested/messages/PasswordResetRequested"
+  receivePasswordResetRequested:
+    action: receive
+    summary: notification-worker emails the reset link.
+    channel:
+      $ref: "#/channels/passwordResetRequested"
+    messages:
+      - $ref: "#/channels/passwordResetRequested/messages/PasswordResetRequested"
   sendEventPublished:
     action: send
     summary: event-service sends EventPublished through its outbox.
@@ -193,6 +213,13 @@ components:
       headers:
         $ref: "#/components/schemas/MessageHeaders"
       summary: Carries the raw single-use token, so it is never logged or stored after the email.
+      payload:
+        $ref: "#/components/schemas/AccountNotificationMessage"
+    PasswordResetRequested:
+      name: PasswordResetRequested
+      headers:
+        $ref: "#/components/schemas/MessageHeaders"
+      summary: Carries the raw single-use reset token, so it is never logged or stored after the email.
       payload:
         $ref: "#/components/schemas/AccountNotificationMessage"
     EventPublished:
@@ -353,7 +380,7 @@ components:
       properties:
         eventType:
           type: string
-          enum: [AccountVerificationRequested]
+          enum: [AccountVerificationRequested, PasswordResetRequested]
         tokenId:
           type: string
           format: uuid

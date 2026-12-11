@@ -51,4 +51,18 @@ describe('site header', () => {
     expect(within(footer).queryByRole('link', { name: 'Sign in' })).not.toBeInTheDocument();
     expect(within(footer).queryByRole('link', { name: 'Get started' })).not.toBeInTheDocument();
   });
+
+  it('accountMenuOffersChangePassword (AUTH35)', async () => {
+    mockApi({ 'GET /api/events?page=0': () => ({ body: pageOf([]) }) });
+    const user = userEvent.setup();
+    const router = renderApp('/events', attendee);
+
+    await user.click(await within(await screen.findByRole('banner')).findByRole('button', { name: new RegExp(attendee.displayName) }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Change password' }));
+
+    expect(router.state.location.pathname).toBe('/account/password');
+    await user.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Open menu' }));
+    expect(within(await screen.findByRole('dialog', { name: 'Menu' })).getByRole('link', { name: 'Change password' }))
+      .toHaveAttribute('href', '/account/password');
+  });
 });

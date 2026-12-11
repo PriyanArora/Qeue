@@ -177,7 +177,7 @@ Seed accounts (loaded only under the `local` Spring profile, never in production
 | Organizer | `organizer@qeue.local` | `LocalDevPassword1!` |
 | Attendee | `attendee@qeue.local` | `LocalDevPassword1!` |
 
-A new sign-up signs in only after its email is confirmed: open the link from Mailpit (`http://localhost:8025`).
+A new sign-up signs in only after its email is confirmed: open the link from Mailpit (`http://localhost:8025`) and type the password. A forgotten password is reset from a Mailpit link too ("Forgot password?" on the sign-in page).
 
 Everyday commands, from the repository root:
 
@@ -288,7 +288,7 @@ To run the stack on kind, follow [deploy/k8s/README.md](deploy/k8s/README.md).
 
 - `REGISTRATION_TICKET_SECRET` is required and must be at least 32 bytes. Registration derives ticket codes from it, so changing it changes every ticket code.
 - Listeners and outbox publishers always run; tests turn them off. `RABBITMQ_USERNAME` and `RABBITMQ_PASSWORD` are required, with no default. Each broker service has its own user (`qeue_identity`, `qeue_event`, `qeue_registration`, `qeue_notification`), with its password in `RABBITMQ_IDENTITY_PASSWORD`, `RABBITMQ_EVENT_PASSWORD`, `RABBITMQ_REGISTRATION_PASSWORD` or `RABBITMQ_NOTIFICATION_PASSWORD`.
-- The notification worker always sends email, from the required `SMTP_FROM`. Compose sends it to Mailpit from `noreply@qeue.local`. Verification links open the required `WEB_URL`, which Compose sets to the local web client.
+- The notification worker always sends email, from the required `SMTP_FROM`. Compose sends it to Mailpit from `noreply@qeue.local`. Verification and reset links open the required `WEB_URL`, which Compose sets to the local web client.
 
 ## CI
 

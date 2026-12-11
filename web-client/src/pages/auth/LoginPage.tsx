@@ -71,7 +71,12 @@ export function LoginPage() {
         />
       </Field>
       <Field>
-        <FieldLabel htmlFor="password">Password</FieldLabel>
+        <div className="flex items-center justify-between">
+          <FieldLabel htmlFor="password">Password</FieldLabel>
+          <Link to={PATHS.forgotPassword} className="text-sm underline underline-offset-4">
+            Forgot password?
+          </Link>
+        </div>
         <Input
           id="password"
           type="password"

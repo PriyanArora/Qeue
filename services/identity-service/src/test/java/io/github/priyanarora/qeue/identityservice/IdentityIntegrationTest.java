@@ -7,6 +7,7 @@ import com.atlassian.oai.validator.model.Response;
 import com.atlassian.oai.validator.report.LevelResolver;
 import com.atlassian.oai.validator.report.ValidationReport;
 import com.atlassian.oai.validator.whitelist.ValidationErrorsWhitelist;
+import io.github.priyanarora.qeue.identityservice.account.AccountTokens;
 import io.github.priyanarora.qeue.identityservice.account.LoginLockout;
 import io.github.priyanarora.qeue.identityservice.user.User;
 import io.github.priyanarora.qeue.identityservice.user.UserRepository;
@@ -109,6 +110,9 @@ public abstract class IdentityIntegrationTest {
 
     @MockitoSpyBean
     protected LoginLockout loginLockout;
+
+    @MockitoSpyBean
+    protected AccountTokens accountTokens;
 
     @MockitoBean
     protected RabbitTemplate rabbitTemplate;

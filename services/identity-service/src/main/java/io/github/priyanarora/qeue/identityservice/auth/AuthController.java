@@ -40,6 +40,24 @@ class AuthController {
         identityService.resendVerification(request);
     }
 
+    @PostMapping("/password/forgot")
+    @ResponseStatus(ACCEPTED)
+    public void forgotPassword(@Valid @RequestBody ForgotPasswordRequestDTO request) {
+        identityService.forgotPassword(request);
+    }
+
+    @PostMapping("/password/reset")
+    @ResponseStatus(NO_CONTENT)
+    public void resetPassword(@Valid @RequestBody ResetPasswordRequestDTO request) {
+        identityService.resetPassword(request);
+    }
+
+    @PostMapping("/password/change")
+    @ResponseStatus(NO_CONTENT)
+    public void changePassword(CurrentUser user, @Valid @RequestBody ChangePasswordRequestDTO request) {
+        identityService.changePassword(user.id(), request);
+    }
+
     @PostMapping("/login")
     public AuthResponseDTO login(@Valid @RequestBody LoginRequestDTO request) {
         return identityService.login(request);

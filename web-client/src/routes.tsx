@@ -5,8 +5,11 @@ import { RequireAuth } from '@/components/layout/RequireAuth';
 import { RootLayout } from '@/components/layout/RootLayout';
 import { LandingPage } from '@/pages/LandingPage';
 import { ForbiddenPage, NotFoundPage, RouteErrorPage } from '@/pages/StatusPages';
+import { ChangePasswordPage } from '@/pages/account/ChangePasswordPage';
 import { CheckEmailPage } from '@/pages/auth/CheckEmailPage';
+import { ForgotPasswordPage } from '@/pages/auth/ForgotPasswordPage';
 import { LoginPage } from '@/pages/auth/LoginPage';
+import { ResetPasswordPage } from '@/pages/auth/ResetPasswordPage';
 import { SignupPage } from '@/pages/auth/SignupPage';
 import { VerifyEmailPage } from '@/pages/auth/VerifyEmailPage';
 import { BrowseEventsPage } from '@/pages/events/BrowseEventsPage';
@@ -67,6 +70,8 @@ export const routes: RouteObject[] = [
       { path: PATHS.signup, Component: SignupPage },
       { path: PATHS.checkEmail, Component: CheckEmailPage },
       { path: PATHS.verify, Component: VerifyEmailPage },
+      { path: PATHS.forgotPassword, Component: ForgotPasswordPage },
+      { path: PATHS.resetPassword, Component: ResetPasswordPage },
       {
         Component: AppLayout,
         children: [
@@ -77,6 +82,7 @@ export const routes: RouteObject[] = [
             lazy: async () => ({ Component: (await import('@/pages/events/EventDetailPage')).EventDetailPage }),
           },
           { path: PATHS.forbidden, Component: ForbiddenPage },
+          { element: <RequireAuth />, children: [{ path: PATHS.changePassword, Component: ChangePasswordPage }] },
           ...ROLES.map((role) => ({
             element: <RequireAuth role={role} />,
             children: GUARDED_PATHS[role].map((path) => ({ ...GUARDED_PAGES[path], path })),

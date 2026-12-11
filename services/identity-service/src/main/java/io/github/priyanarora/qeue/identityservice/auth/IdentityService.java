@@ -3,6 +3,7 @@ package io.github.priyanarora.qeue.identityservice.auth;
 import io.github.priyanarora.qeue.identityservice.account.AccountTokens;
 import io.github.priyanarora.qeue.identityservice.account.LoginLockout;
 import io.github.priyanarora.qeue.identityservice.account.TokenPurpose;
+import io.github.priyanarora.qeue.identityservice.outbox.AccountMessage;
 import io.github.priyanarora.qeue.identityservice.outbox.IdentityOutbox;
 import io.github.priyanarora.qeue.identityservice.token.TokenIssuer;
 import io.github.priyanarora.qeue.identityservice.user.User;
@@ -28,6 +29,10 @@ class IdentityService {
     private static final String UNKNOWN_USER = "none";
     private static final String UNVERIFIED = "Confirm your email before signing in.";
     private static final String INVALID_LINK = "This link is invalid or has expired.";
+    private static final String WRONG_PASSWORD = "Wrong password.";
+    private static final String USER_GONE = "Current user no longer exists";
+    private static final AccountMessage VERIFY_MESSAGE = AccountMessage.ACCOUNT_VERIFICATION_REQUESTED;
+    private static final AccountMessage RESET_MESSAGE = AccountMessage.PASSWORD_RESET_REQUESTED;
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
@@ -58,16 +63,23 @@ class IdentityService {
         this.dummyPasswordHash = passwordEncoder.encode("dummy-password-for-unknown-emails");
     }
 
-    // BCrypt runs before the transaction, and a taken email answers like a new one
+    // BCrypt runs before the transaction, and a verified email answers like a new one and mints a token
     public void register(RegisterRequestDTO request) {
         String passwordHash = passwordEncoder.encode(request.password());
         transactionTemplate.executeWithoutResult(status -> userRepository
                 .saveUnlessVerified(request.email(), passwordHash, request.displayName().trim(), request.role().name())
-                .ifPresent(userId -> requestVerification(userId, request.email())));
+                .ifPresentOrElse(userId -> {
+                    accountTokens.voidAll(userId);
+                    sendToken(userId, request.email(), TokenPurpose.VERIFY_EMAIL, VERIFY_MESSAGE);
+                }, accountTokens::mint));
     }
 
-    // Used, expired, unknown and malformed tokens all get the same answer
+    // Used, expired, unknown and malformed tokens all get the same answer, and BCrypt runs before the transaction
     public void verify(VerifyRequestDTO request) {
+        User user = accountTokens.find(request.token(), TokenPurpose.VERIFY_EMAIL)
+                .flatMap(userRepository::findById)
+                .orElseThrow(IdentityService::invalidLink);
+        requirePassword(user, request.password());
         boolean verified = Boolean.TRUE.equals(transactionTemplate.execute(status -> accountTokens
                 .consume(request.token(), TokenPurpose.VERIFY_EMAIL)
                 .map(userId -> {
@@ -77,40 +89,64 @@ class IdentityService {
                 .orElse(false)));
 
         if (!verified) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, INVALID_LINK);
+            throw invalidLink();
         }
     }
 
-    // Only an unverified account gets a new link, every email gets the same answer
+    // Only an unverified account gets a new link, and any other email still mints and drops a token
     public void resendVerification(ResendVerificationRequestDTO request) {
         transactionTemplate.executeWithoutResult(status -> userRepository.findByEmail(request.email())
                 .filter(user -> !user.isEmailVerified())
-                .ifPresent(user -> requestVerification(user.getId(), user.getEmail())));
+                .ifPresentOrElse(user -> sendToken(
+                        user.getId(), user.getEmail(), TokenPurpose.VERIFY_EMAIL, VERIFY_MESSAGE),
+                        accountTokens::mint));
+    }
+
+    // Any existing account gets a reset link, and an unknown email still mints and drops a token
+    public void forgotPassword(ForgotPasswordRequestDTO request) {
+        transactionTemplate.executeWithoutResult(status -> userRepository.findByEmail(request.email())
+                .ifPresentOrElse(user -> sendToken(
+                        user.getId(), user.getEmail(), TokenPurpose.RESET_PASSWORD, RESET_MESSAGE),
+                        accountTokens::mint));
+    }
+
+    // BCrypt runs before the transaction, and the reset proves the inbox, so it verifies and unlocks too
+    public void resetPassword(ResetPasswordRequestDTO request) {
+        String passwordHash = passwordEncoder.encode(request.password());
+        boolean reset = Boolean.TRUE.equals(transactionTemplate.execute(status -> accountTokens
+                .consume(request.token(), TokenPurpose.RESET_PASSWORD)
+                .flatMap(userRepository::findById)
+                .map(user -> {
+                    userRepository.replacePassword(user.getId(), passwordHash, clock.instant());
+                    accountTokens.voidAll(user.getId());
+                    loginLockout.clear(user.getEmail());
+                    return true;
+                })
+                .orElse(false)));
+
+        if (!reset) {
+            throw invalidLink();
+        }
+    }
+
+    // The current password is one guess through the lockout, and BCrypt runs before the transaction
+    public void changePassword(UUID userId, ChangePasswordRequestDTO request) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, USER_GONE));
+        requirePassword(user, request.currentPassword());
+        String passwordHash = passwordEncoder.encode(request.newPassword());
+        transactionTemplate.executeWithoutResult(status -> {
+            userRepository.replacePassword(userId, passwordHash, clock.instant());
+            accountTokens.voidAll(userId);
+        });
     }
 
     public AuthResponseDTO login(LoginRequestDTO request) {
-        String email = request.email();
-        Optional<User> user = userRepository.findByEmail(email);
-        // Read on every guess so a locked right password takes as long as a wrong one
-        boolean locked = loginLockout.isLocked(email);
-        // Unknown emails still run BCrypt so response time does not reveal which emails exist
-        String passwordHash = user.map(User::getPasswordHash).orElse(dummyPasswordHash);
-        boolean passwordMatches = passwordEncoder.matches(request.password(), passwordHash);
-        // A right password reads the lock again, so a lock set while BCrypt ran still refuses it
-        boolean lockedNow = locked || passwordMatches && loginLockout.isLocked(email);
+        Optional<User> user = userRepository.findByEmail(request.email());
 
-        if (user.isEmpty() || !passwordMatches || lockedNow) {
-            String userId = user.map(User::getId).map(UUID::toString).orElse(UNKNOWN_USER);
-            log.warn("Login failed action=login_failed userId={}", userId);
-
-            if (loginLockout.recordFailure(email)) {
-                log.warn("Login locked action=login_locked userId={}", userId);
-            }
-
+        if (!passwordAccepted(request.email(), user, request.password())) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid email or password");
         }
-
-        loginLockout.clear(email);
 
         if (!user.get().isEmailVerified()) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, UNVERIFIED);
@@ -123,14 +159,50 @@ class IdentityService {
     public UserResponseDTO getCurrentUser(UUID userId) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new ResponseStatusException(
-                        HttpStatus.UNAUTHORIZED, "Current user no longer exists"));
+                        HttpStatus.UNAUTHORIZED, USER_GONE));
         return AuthMapper.toUser(user);
     }
 
     // Inside the cooldown or over the daily cap no token is issued and no email is sent
-    private void requestVerification(UUID userId, String email) {
-        accountTokens.issue(userId, TokenPurpose.VERIFY_EMAIL)
-                .ifPresent(issued -> outbox.verificationRequested(userId, issued.id(), email, issued.token()));
+    private void sendToken(UUID userId, String email, TokenPurpose purpose, AccountMessage kind) {
+        accountTokens.issue(userId, purpose)
+                .ifPresent(issued -> outbox.tokenIssued(kind, userId, issued.id(), email, issued.token()));
+    }
+
+    // One password guess counted like a login, answered 400 so a signed-in web client keeps its session
+    private void requirePassword(User user, String password) {
+        if (!passwordAccepted(user.getEmail(), Optional.of(user), password)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, WRONG_PASSWORD);
+        }
+    }
+
+    // Every password guess runs here: lock read, BCrypt, lock re-read on a match, then a failure or a cleared count
+    private boolean passwordAccepted(String email, Optional<User> user, String password) {
+        // Read on every guess so a locked right password takes as long as a wrong one
+        boolean locked = loginLockout.isLocked(email);
+        // Unknown emails still run BCrypt so response time does not reveal which emails exist
+        String passwordHash = user.map(User::getPasswordHash).orElse(dummyPasswordHash);
+        boolean passwordMatches = passwordEncoder.matches(password, passwordHash);
+        // A right password reads the lock again, so a lock set while BCrypt ran still refuses it
+        boolean lockedNow = locked || passwordMatches && loginLockout.isLocked(email);
+
+        if (user.isEmpty() || !passwordMatches || lockedNow) {
+            String userId = user.map(User::getId).map(UUID::toString).orElse(UNKNOWN_USER);
+            log.warn("Login failed action=login_failed userId={}", userId);
+
+            if (loginLockout.recordFailure(email)) {
+                log.warn("Login locked action=login_locked userId={}", userId);
+            }
+
+            return false;
+        }
+
+        loginLockout.clear(email);
+        return true;
+    }
+
+    private static ResponseStatusException invalidLink() {
+        return new ResponseStatusException(HttpStatus.BAD_REQUEST, INVALID_LINK);
     }
 
     private AuthResponseDTO toAuthResponse(User user) {

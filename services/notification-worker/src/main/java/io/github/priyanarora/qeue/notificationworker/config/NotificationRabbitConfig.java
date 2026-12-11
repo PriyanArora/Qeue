@@ -30,6 +30,7 @@ public class NotificationRabbitConfig {
     public static final String DEAD_LETTER_QUEUE = "notification.registration-events.dlq";
     public static final String DEAD_LETTER_ROUTING_KEY = "notification.registration-events.failed";
     public static final String ACCOUNT_VERIFICATION_ROUTING_KEY = "account.verification-requested.v1";
+    public static final String PASSWORD_RESET_ROUTING_KEY = "account.password-reset-requested.v1";
     public static final String ACCOUNT_QUEUE = "notification.account-events";
     public static final String ACCOUNT_DEAD_LETTER_EXCHANGE = "notification.account-events.dlx";
     public static final String ACCOUNT_DEAD_LETTER_QUEUE = "notification.account-events.dlq";
@@ -108,6 +109,7 @@ public class NotificationRabbitConfig {
                 queue,
                 deadLetterQueue,
                 BindingBuilder.bind(queue).to(eventExchange).with(ACCOUNT_VERIFICATION_ROUTING_KEY),
+                BindingBuilder.bind(queue).to(eventExchange).with(PASSWORD_RESET_ROUTING_KEY),
                 BindingBuilder.bind(deadLetterQueue).to(deadLetterExchange).with(ACCOUNT_DEAD_LETTER_ROUTING_KEY));
     }
 

@@ -19,9 +19,8 @@ public class IdentityOutbox {
         this.objectMapper = objectMapper;
     }
 
-    public void verificationRequested(UUID userId, UUID tokenId, String email, String token) {
-        save(userId, new AccountNotificationMessage(
-                AccountMessage.ACCOUNT_VERIFICATION_REQUESTED, tokenId, email, token));
+    public void tokenIssued(AccountMessage kind, UUID userId, UUID tokenId, String email, String token) {
+        save(userId, new AccountNotificationMessage(kind, tokenId, email, token));
     }
 
     private void save(UUID aggregateId, AccountNotificationMessage payload) {
