@@ -7,54 +7,30 @@ export function hasStarted(startsAt: string): boolean {
   return new Date(startsAt).getTime() <= Date.now();
 }
 
-/** Format an ISO instant in a given IANA timezone (falls back to local). */
-export function formatDateTime(iso: string, timezone?: string): string {
+const DATE_PARTS: Intl.DateTimeFormatOptions = { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' };
+const TIME_PARTS: Intl.DateTimeFormatOptions = { hour: 'numeric', minute: '2-digit' };
+
+/** An ISO instant shown with `parts` in the IANA `timezone`, or the browser zone when none is given. */
+function format(iso: string, parts: Intl.DateTimeFormatOptions, timezone?: string): string {
   const d = new Date(iso);
 
   if (Number.isNaN(d.getTime())) {
     return iso;
   }
 
-  return new Intl.DateTimeFormat(LOCALE, {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-    timeZone: timezone || undefined,
-    timeZoneName: timezone ? 'short' : undefined,
-  }).format(d);
+  return new Intl.DateTimeFormat(LOCALE, { ...parts, timeZone: timezone || undefined }).format(d);
+}
+
+export function formatDateTime(iso: string, timezone?: string): string {
+  return format(iso, { ...DATE_PARTS, ...TIME_PARTS, timeZoneName: timezone ? 'short' : undefined }, timezone);
 }
 
 export function formatDate(iso: string, timezone?: string): string {
-  const d = new Date(iso);
-
-  if (Number.isNaN(d.getTime())) {
-    return iso;
-  }
-
-  return new Intl.DateTimeFormat(LOCALE, {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-    timeZone: timezone || undefined,
-  }).format(d);
+  return format(iso, DATE_PARTS, timezone);
 }
 
 export function formatTime(iso: string, timezone?: string): string {
-  const d = new Date(iso);
-
-  if (Number.isNaN(d.getTime())) {
-    return iso;
-  }
-
-  return new Intl.DateTimeFormat(LOCALE, {
-    hour: 'numeric',
-    minute: '2-digit',
-    timeZone: timezone || undefined,
-  }).format(d);
+  return format(iso, TIME_PARTS, timezone);
 }
 
 /** ISO instant -> datetime-local input value, as wall-clock time in the event's timezone. */
