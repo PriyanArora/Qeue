@@ -8,6 +8,9 @@ type RegSchemas = Reg.components['schemas'];
 export type User = IdentitySchemas['User'];
 export type AuthResponse = IdentitySchemas['AuthResponse'];
 export type Role = IdentitySchemas['Role'];
+export type RegisterRequest = IdentitySchemas['RegisterRequest'];
+export type LoginRequest = IdentitySchemas['LoginRequest'];
+export type ProblemDetail = IdentitySchemas['ProblemDetail'];
 
 export type EventSummary = EventSchemas['EventSummary'];
 export type EventDetail = EventSchemas['EventDetail'];

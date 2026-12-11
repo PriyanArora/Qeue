@@ -1,7 +1,7 @@
 import createClient, { type Middleware } from 'openapi-fetch';
 import createQueryHooks from 'openapi-react-query';
 import type { Event as EventApi, Identity, Registration as RegistrationApi } from '@/lib/api-types';
-import type { AuthResponse, Role, User } from '@/lib/types';
+import type { ProblemDetail } from '@/lib/types';
 
 export const TOKEN_KEY = 'qeue.token';
 
@@ -33,83 +33,7 @@ export class ApiError extends Error {
   }
 }
 
-/** RFC 9457 error body from the gateway and services, where `fields` maps form field to message. */
-interface ProblemDetail {
-  detail?: string;
-  fields?: Record<string, string>;
-}
-
-interface RequestOptions {
-  method?: string;
-  body?: unknown;
-  auth?: boolean;
-  signal?: AbortSignal;
-  responseType?: 'json' | 'blob';
-}
-
-async function request<T>(url: string, options: RequestOptions = {}): Promise<T> {
-  const { method = 'GET', body, auth = true, signal, responseType = 'json' } = options;
-  const headers: Record<string, string> = {};
-
-  if (body !== undefined) {
-    headers['Content-Type'] = 'application/json';
-  }
-
-  const token = getToken();
-
-  if (auth && token) {
-    headers['Authorization'] = `Bearer ${token}`;
-  }
-
-  let response: Response;
-
-  try {
-    response = await fetch(url, {
-      method,
-      headers,
-      body: body !== undefined ? JSON.stringify(body) : undefined,
-      signal,
-    });
-  } catch (err) {
-    if ((err as Error).name === 'AbortError') {
-      throw err;
-    }
-
-    throw new ApiError(0, 'Network error. Is the gateway running?');
-  }
-
-  if (response.status === 204) {
-    return undefined as T;
-  }
-
-  if (responseType === 'blob' && response.ok) {
-    return (await response.blob()) as T;
-  }
-
-  const text = await response.text();
-  const data = text ? parseJsonResponse(text, response) : null;
-
-  if (!response.ok) {
-    // Expired/invalid session: drop the token and tell AuthProvider so the UI
-    // flips to logged-out instead of every call failing 401 until a reload.
-    if (response.status === 401 && auth && token) {
-      setToken(null);
-      window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
-    }
-
-    const problem: ProblemDetail = data && typeof data === 'object' ? data : {};
-    throw new ApiError(
-      response.status,
-      problem.detail || defaultMessage(response.status),
-      problem.fields,
-    );
-  }
-
-  return data as T;
-}
-
 type Paths = Identity.paths & EventApi.paths & RegistrationApi.paths;
-type Problem = Partial<EventApi.components['schemas']['ProblemDetail']>;
 
 const UNEXPECTED_RESPONSE = 'Unexpected response from API. Check the /api proxy configuration.';
 const NETWORK_ERROR = 'Network error. Is the gateway running?';
@@ -119,7 +43,7 @@ const problemMiddleware: Middleware = {
   async onResponse({ response, options }) {
     if (!response.ok) {
       const body: unknown = await response.json().catch(() => null);
-      const problem: Problem = typeof body === 'object' && body !== null ? body : {};
+      const problem: Partial<ProblemDetail> = typeof body === 'object' && body !== null ? body : {};
       throw new ApiError(response.status, problem.detail || defaultMessage(response.status), problem.fields);
     }
 
@@ -183,21 +107,6 @@ export function errorMessage(err: unknown, fallback: string): string {
   return err instanceof ApiError ? err.message : fallback;
 }
 
-function parseJsonResponse(text: string, response: Response): unknown {
-  try {
-    return JSON.parse(text);
-  } catch {
-    if (response.ok) {
-      throw new ApiError(
-        response.status,
-        'Unexpected response from API. Check the /api proxy configuration.',
-      );
-    }
-
-    return text;
-  }
-}
-
 function defaultMessage(status: number): string {
   switch (status) {
     case 400:
@@ -216,18 +125,3 @@ function defaultMessage(status: number): string {
       return `Request failed (${status}).`;
   }
 }
-
-// ---------------------------------------------------------------- auth
-export const authApi = {
-  register: (body: {
-    email: string;
-    password: string;
-    displayName: string;
-    role: Role;
-  }) => request<AuthResponse>('/api/auth/register', { method: 'POST', body, auth: false }),
-
-  login: (body: { email: string; password: string }) =>
-    request<AuthResponse>('/api/auth/login', { method: 'POST', body, auth: false }),
-
-  me: (signal?: AbortSignal) => request<User>('/api/auth/me', { signal }),
-};
