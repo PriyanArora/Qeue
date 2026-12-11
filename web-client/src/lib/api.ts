@@ -1,7 +1,7 @@
 import createClient, { type Middleware } from 'openapi-fetch';
 import createQueryHooks from 'openapi-react-query';
 import type { Event as EventApi, Identity, Registration as RegistrationApi } from '@/lib/api-types';
-import type { ProblemDetail } from '@/lib/types';
+import type { PageMetadata, ProblemDetail } from '@/lib/types';
 
 export const TOKEN_KEY = 'qeue.token';
 
@@ -101,6 +101,15 @@ client.use(problemMiddleware, authMiddleware);
 
 export const publicApi = createQueryHooks(publicClient);
 export const api = createQueryHooks(client);
+
+/** The page after `page`, or undefined once the last page is loaded. */
+function nextPage({ page }: { page: PageMetadata }): number | undefined {
+  const next = page.number + 1;
+  return next < page.totalPages ? next : undefined;
+}
+
+/** Infinite query options every paged list shares: pages count from 0 in the `page` param. */
+export const PAGED_LIST = { pageParamName: 'page', initialPageParam: 0, getNextPageParam: nextPage };
 
 /** Message to show for a failed call: the server's own text for ApiError, else `fallback`. */
 export function errorMessage(err: unknown, fallback: string): string {

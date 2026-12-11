@@ -40,6 +40,7 @@ import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.ResultMatcher;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -98,7 +99,13 @@ public abstract class RegistrationIntegrationTest {
     static class ContractCheck {
         @Bean
         MockMvcBuilderCustomizer matchesContract() {
-            return builder -> builder.alwaysExpect(openApi().isValid(CONTRACT));
+            ResultMatcher matchesContract = openApi().isValid(CONTRACT);
+            // A streamed response has no body until its async dispatch, so that dispatch is the one checked
+            return builder -> builder.alwaysExpect(result -> {
+                if (!result.getRequest().isAsyncStarted()) {
+                    matchesContract.match(result);
+                }
+            });
         }
     }
 

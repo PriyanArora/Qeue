@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Search, Download, Users, Eye } from 'lucide-react';
 import { toast } from 'sonner';
 import { useQuery } from '@tanstack/react-query';
-import { api, client, errorMessage } from '@/lib/api';
+import { api, client, errorMessage, PAGED_LIST } from '@/lib/api';
 import { eventQueries } from '@/pages/organizer/eventQueries';
 import type {
   Registration,
@@ -13,6 +13,7 @@ import { checkInMeta, registrationStatusMeta, countLabel } from '@/lib/labels';
 import { formatDateTime } from '@/lib/datetime';
 import { useEventContext } from '@/pages/organizer/eventContext';
 import { PageLoading } from '@/components/layout/Page';
+import { LoadMoreButton } from '@/components/LoadMoreButton';
 import { Alert, AlertAction, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -30,17 +31,6 @@ import {
 import { Spinner } from '@/components/ui/spinner';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
-type Sort = NonNullable<RegistrationListParams['sort']>;
-
-const SORTS: { value: Sort; label: string }[] = [
-  { value: 'createdAtDesc', label: 'Newest first' },
-  { value: 'createdAtAsc', label: 'Oldest first' },
-  { value: 'emailAsc', label: 'Email A–Z' },
-  { value: 'emailDesc', label: 'Email Z–A' },
-  { value: 'statusAsc', label: 'Status A–Z' },
-  { value: 'statusDesc', label: 'Status Z–A' },
-];
-
 const REGISTRATION_STATUSES: RegistrationStatus[] = ['CONFIRMED', 'CANCELLED'];
 
 const STATUSES: { value: RegistrationStatus | null; label: string }[] = [
@@ -57,7 +47,6 @@ export function AttendeesTab() {
   const [typeId, setTypeId] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
-  const [sort, setSort] = useState<Sort>('createdAtDesc');
   const [detail, setDetail] = useState<Registration | null>(null);
   const [exporting, setExporting] = useState(false);
 
@@ -71,15 +60,16 @@ export function AttendeesTab() {
     status: status ?? undefined,
     registrationTypeId: typeId ?? undefined,
     query: debouncedQuery || undefined,
-    sort,
   };
 
   const queries = eventQueries(event.id);
   const { data: types } = useQuery(queries.types);
   const { data: questions } = useQuery(queries.questions);
-  const { data, isPending, error, refetch } = api.useQuery('get', '/api/organizer/events/{eventId}/registrations', {
+  // A filter change is a new key, so the list starts again at page 0
+  const attendeesQuery = api.useInfiniteQuery('get', '/api/organizer/events/{eventId}/registrations', {
     params: { path: { eventId: event.id }, query: params },
-  });
+  }, PAGED_LIST);
+  const { data, isPending, error, refetch } = attendeesQuery;
 
   const typeItems = useMemo(
     () => [{ value: null, label: 'All types' }, ...(types ?? []).map((t) => ({ value: t.id, label: t.name }))],
@@ -116,7 +106,8 @@ export function AttendeesTab() {
     }
   };
 
-  const rows = data ?? [];
+  const rows = data?.pages.flatMap((page) => page.content) ?? [];
+  const total = data?.pages[0]?.page.totalElements ?? 0;
 
   return (
     <div className="flex flex-col gap-5">
@@ -163,20 +154,6 @@ export function AttendeesTab() {
             <SelectContent>
               {typeItems.map((t) => (
                 <SelectItem key={t.label} value={t.value}>{t.label}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Select items={SORTS} value={sort} onValueChange={(v) => {
-            if (v) {
-              setSort(v);
-            }
-          }}>
-            <SelectTrigger aria-label="Sort">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {SORTS.map((s) => (
-                <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>
               ))}
             </SelectContent>
           </Select>
@@ -236,7 +213,8 @@ export function AttendeesTab() {
         </Card>
       )}
 
-      {rows.length > 0 ? <p className="text-xs text-muted-foreground">{countLabel(rows.length, 'registration')}</p> : null}
+      <LoadMoreButton query={attendeesQuery} />
+      {rows.length > 0 ? <p className="text-xs text-muted-foreground">{countLabel(total, 'registration')}</p> : null}
 
       <Sheet open={detail !== null} onOpenChange={(open) => {
         if (!open) {

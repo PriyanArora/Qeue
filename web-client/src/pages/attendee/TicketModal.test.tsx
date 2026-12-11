@@ -2,7 +2,7 @@ import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { Registration, Ticket } from '@/lib/types';
-import { attendee, event, renderApp } from '@/test/app';
+import { attendee, event, pageOf, renderApp } from '@/test/app';
 import { mockApi } from '@/test/fetch';
 
 const registration: Registration = {
@@ -24,7 +24,7 @@ const ticket: Ticket = { registrationId: 'r1', eventId: event.id, ticketCode: 'Q
 describe('ticket modal', () => {
   it('says the copy failed when the clipboard write is refused', async () => {
     mockApi({
-      'GET /api/me/registrations': () => ({ body: [registration] }),
+      'GET /api/me/registrations?page=0': () => ({ body: pageOf([registration]) }),
       'GET /api/me/registrations/r1/ticket': () => ({ body: ticket }),
     });
     const user = userEvent.setup();

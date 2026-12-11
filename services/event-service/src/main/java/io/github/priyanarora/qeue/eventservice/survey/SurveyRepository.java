@@ -9,5 +9,7 @@ import java.util.UUID;
 public interface SurveyRepository extends JpaRepository<Survey, UUID> {
     List<Survey> findByEventIdOrderByCreatedAtDesc(UUID eventId);
 
+    long countByEventId(UUID eventId);
+
     Optional<Survey> findFirstByEventIdOrderByCreatedAtDesc(UUID eventId);
 }

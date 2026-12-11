@@ -1,5 +1,5 @@
-### Public event list
-GET {{baseUrl}}/api/events
+### Public event list, first page of 20
+GET {{baseUrl}}/api/events?page=0&size=20
 
 > {%
     client.test("public events listed", () => client.assert(response.status === 200, response.status));

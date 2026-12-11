@@ -11,18 +11,27 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 
 class OrganizerRegistrationIntegrationTests extends RegistrationIntegrationTest {
+    // Two full export windows of 500 plus one row
+    private static final int EXPORT_ROWS = 1001;
+    private static final String INSERT_REGISTRATION = "insert into registrations (id, event_id, attendee_id, "
+            + "attendee_email, attendee_display_name_snapshot, status, check_in_status, ticket_code_hash, "
+            + "idempotency_key, created_at) values (?, ?, ?, ?, ?, 'CONFIRMED', 'NOT_CHECKED_IN', ?, ?, ?)";
+
     @Test
     void getOrganizerRegistrationReturnsTheRegistration_ERR8() throws Exception {
         UUID eventId = UUID.randomUUID();
@@ -41,7 +50,7 @@ class OrganizerRegistrationIntegrationTests extends RegistrationIntegrationTest 
     }
 
     @Test
-    void organizerCanFilterSortAndExportRegistrationAnswers() throws Exception {
+    void organizerCanFilterAndExportRegistrationAnswers() throws Exception {
         UUID eventId = UUID.randomUUID();
         UUID organizerId = UUID.randomUUID();
         UUID questionId = UUID.randomUUID();
@@ -66,25 +75,25 @@ class OrganizerRegistrationIntegrationTests extends RegistrationIntegrationTest 
         assertThat(mvc.perform(get("/api/organizer/events/{eventId}/registrations", eventId)
                         .headers(organizerHeaders(organizerId))
                         .queryParam("query", "example.com")
-                        .queryParam("status", "CONFIRMED")
-                        .queryParam("sort", "emailAsc")))
+                        .queryParam("status", "CONFIRMED")))
                 .hasStatusOk()
                 .bodyJson()
-                .hasPathSatisfying("$[*].attendeeEmail",
-                        value -> assertThat(value).asArray().containsExactly("alpha@example.com", "mike@example.com",
+                .hasPathSatisfying("$.content[*].attendeeEmail",
+                        value -> assertThat(value).asArray().containsExactly("mike@example.com", "alpha@example.com",
                                 "zulu@example.com"))
-                .hasPathSatisfying("$[0].answers[0].answerText", value -> assertThat(value).isEqualTo("Vegetarian"));
+                .hasPathSatisfying("$.content[1].answers[0].answerText",
+                        value -> assertThat(value).isEqualTo("Vegetarian"));
 
         assertThat(mvc.perform(get("/api/organizer/events/{eventId}/registrations", eventId)
                         .headers(organizerHeaders(organizerId))
                         .queryParam("registrationTypeId", typeId.toString())))
                 .hasStatusOk()
                 .bodyJson()
-                .hasPathSatisfying("$[*].attendeeEmail",
+                .hasPathSatisfying("$.content[*].attendeeEmail",
                         value -> assertThat(value).asArray().containsExactly("mike@example.com"));
 
-        assertThat(mvc.perform(get("/api/organizer/events/{eventId}/registrations/export.csv", eventId)
-                        .headers(organizerHeaders(organizerId))))
+        assertThat(mvc.get().uri("/api/organizer/events/{eventId}/registrations/export.csv", eventId)
+                        .headers(organizerHeaders(organizerId)))
                 .hasStatusOk()
                 .hasHeader(HttpHeaders.CONTENT_DISPOSITION,
                         "attachment; filename=\"qeue-event-" + eventId + "-registrations.csv\"")
@@ -121,12 +130,40 @@ class OrganizerRegistrationIntegrationTests extends RegistrationIntegrationTest 
         inventoryRepository.saveAndFlush(inventory(eventId, organizerId, 5, 0, EventStatus.PUBLISHED));
         registerAndReadId(eventId, UUID.randomUUID(), "=1+2@example.com", "formula-email");
 
-        String csv = assertThat(mvc.perform(get("/api/organizer/events/{eventId}/registrations/export.csv", eventId)
-                        .headers(organizerHeaders(organizerId))))
+        String csv = assertThat(mvc.get().uri("/api/organizer/events/{eventId}/registrations/export.csv", eventId)
+                        .headers(organizerHeaders(organizerId)))
                 .hasStatusOk()
                 .actual().getResponse().getContentAsString();
 
         assertThat(csv).contains("\"'=1+2@example.com\"").doesNotContain("\"=1+2");
+    }
+
+    @Test
+    void csvExportStreamsOneLinePerAttendeePlusHeader_CAP28() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        UUID organizerId = UUID.randomUUID();
+        inventoryRepository.saveAndFlush(inventory(eventId, organizerId, EXPORT_ROWS, 0, EventStatus.PUBLISHED));
+        Instant createdAt = Instant.now();
+        jdbcTemplate.batchUpdate(INSERT_REGISTRATION, IntStream.range(0, EXPORT_ROWS)
+                .mapToObj(row -> new Object[] {UUID.randomUUID(), eventId, UUID.randomUUID(),
+                        "export-" + row + "@example.com", "Export " + row, "hash-" + UUID.randomUUID(),
+                        "export-" + row, Timestamp.from(createdAt.plusMillis(row))})
+                .toList());
+
+        MvcTestResult started = mvc.get().uri("/api/organizer/events/{eventId}/registrations/export.csv", eventId)
+                .headers(organizerHeaders(organizerId))
+                .asyncExchange();
+        assertThat(started.getRequest().isAsyncStarted()).isTrue();
+
+        String csv = mvc.get().uri("/api/organizer/events/{eventId}/registrations/export.csv", eventId)
+                .headers(organizerHeaders(organizerId))
+                .exchange()
+                .getResponse().getContentAsString();
+        List<String> lines = csv.lines().toList();
+
+        assertThat(lines).hasSize(EXPORT_ROWS + 1);
+        assertThat(lines.getFirst()).startsWith("registrationId,eventId,attendeeEmail");
+        assertThat(lines.get(1)).contains("export-" + (EXPORT_ROWS - 1) + "@example.com");
     }
 
     private static Attendee attendee(String email) {

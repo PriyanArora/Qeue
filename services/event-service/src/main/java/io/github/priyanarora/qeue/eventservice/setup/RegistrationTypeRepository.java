@@ -11,5 +11,7 @@ public interface RegistrationTypeRepository extends JpaRepository<RegistrationTy
 
     List<RegistrationType> findByEventIdAndActiveTrueOrderBySortOrderAsc(UUID eventId);
 
+    long countByEventId(UUID eventId);
+
     Optional<RegistrationType> findByIdAndEventId(UUID id, UUID eventId);
 }

@@ -80,6 +80,7 @@ public class EventOutboxPublisher {
         return publishedCount;
     }
 
+    // ponytail: one confirm and one row save per message, use a @Modifying update when volume needs it
     private boolean publishOne(EventOutboxMessage message) {
         CorrelationData correlation = new CorrelationData(message.getId().toString());
         MessagePostProcessor addHeaders = rabbitMessage -> {

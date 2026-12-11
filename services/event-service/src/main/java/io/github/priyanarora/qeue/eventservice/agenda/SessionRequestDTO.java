@@ -1,8 +1,10 @@
 package io.github.priyanarora.qeue.eventservice.agenda;
 
+import io.github.priyanarora.qeue.eventservice.event.Event;
 import io.github.priyanarora.qeue.eventservice.web.EndsAfterStart;
 import io.github.priyanarora.qeue.eventservice.web.SingleLine;
 
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -36,6 +38,7 @@ record SessionRequestDTO(
 
         @NotNull(message = "Capacity is required")
         @Min(value = 1, message = "Capacity must be at least 1")
+        @Max(value = Event.MAX_CAPACITY, message = "Capacity cannot exceed 100000")
         Integer capacity,
 
         @NotNull(message = "Status is required")

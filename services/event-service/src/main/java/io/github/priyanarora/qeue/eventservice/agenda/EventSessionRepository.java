@@ -11,5 +11,7 @@ interface EventSessionRepository extends JpaRepository<EventSession, UUID> {
 
     List<EventSession> findByEventIdAndStatusOrderByStartsAtAsc(UUID eventId, SessionStatus status);
 
+    long countByEventId(UUID eventId);
+
     Optional<EventSession> findByIdAndEventId(UUID id, UUID eventId);
 }

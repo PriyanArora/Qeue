@@ -2,7 +2,7 @@ import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { TOKEN_KEY } from '@/lib/api';
-import { attendee, event, organizer, renderApp } from '@/test/app';
+import { attendee, event, organizer, pageOf, renderApp } from '@/test/app';
 import { mockApi } from '@/test/fetch';
 
 const EXTERNAL_TARGETS: unknown[] = ['//evil.com', '/\\evil.com', 'https://evil.com/x', '\\\\evil.com', '/\t/evil.com', {}];
@@ -28,7 +28,7 @@ describe('login', () => {
         sent = body;
         return { body: { ...attendee, tokenType: 'Bearer', accessToken: 'jwt', expiresAt: '2026-12-31T00:00:00Z' } };
       },
-      'GET /api/events': () => ({ body: [] }),
+      'GET /api/events?page=0': () => ({ body: pageOf([]) }),
     });
 
     await signIn('correct-horse');
@@ -65,7 +65,7 @@ describe('login', () => {
   });
 
   it.each(EXTERNAL_TARGETS)('loginIgnoresExternalRedirect %o (WEB4)', async (from) => {
-    mockApi({ 'POST /api/auth/login': attendeeLogin, 'GET /api/events': () => ({ body: [] }) });
+    mockApi({ 'POST /api/auth/login': attendeeLogin, 'GET /api/events?page=0': () => ({ body: pageOf([]) }) });
 
     const router = await signIn('correct-horse', { pathname: '/login', state: { from } });
 
@@ -91,7 +91,7 @@ describe('login', () => {
       'POST /api/auth/login': () => ({
         body: { ...organizer, tokenType: 'Bearer', accessToken: 'jwt', expiresAt: '2026-12-31T00:00:00Z' },
       }),
-      'GET /api/organizer/events': () => ({ body: [] }),
+      'GET /api/organizer/events?size=100&page=0': () => ({ body: pageOf([]) }),
     });
 
     // An anonymous visit to the attendee-only register page redirects here, remembering that page.

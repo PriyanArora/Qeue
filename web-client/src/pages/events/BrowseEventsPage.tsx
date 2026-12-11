@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
 import { AlertCircle, CalendarX2, Search } from 'lucide-react';
-import { errorMessage, publicApi } from '@/lib/api';
+import { errorMessage, PAGED_LIST, publicApi } from '@/lib/api';
 import type { EventFormat } from '@/lib/types';
 import { EVENT_FORMATS, eventFormatLabel, isKeyOf, countLabel } from '@/lib/labels';
 import { Container, PageHeader } from '@/components/layout/Page';
+import { LoadMoreButton } from '@/components/LoadMoreButton';
 import { EventCard, EventCardSkeleton } from '@/components/events/EventCard';
 import { Alert, AlertAction, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -12,7 +13,9 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/in
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 
 export function BrowseEventsPage() {
-  const { data, isPending, error, refetch } = publicApi.useQuery('get', '/api/events');
+  const eventsQuery = publicApi.useInfiniteQuery('get', '/api/events', {}, PAGED_LIST);
+  const { isPending, error, refetch } = eventsQuery;
+  const data = useMemo(() => eventsQuery.data?.pages.flatMap((page) => page.content), [eventsQuery.data]);
   const [query, setQuery] = useState('');
   const [format, setFormat] = useState<EventFormat | 'ALL'>('ALL');
   const [category, setCategory] = useState('ALL');
@@ -125,6 +128,7 @@ export function BrowseEventsPage() {
               <EventCard key={e.id} event={e} />
             ))}
           </div>
+          <LoadMoreButton query={eventsQuery} />
         </>
       )}
     </Container>

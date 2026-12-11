@@ -92,7 +92,7 @@ class RegistrationIntegrationTests extends RegistrationIntegrationTest {
                         .headers(attendeeHeaders(UUID.randomUUID(), "list@example.com"))))
                 .hasStatusOk()
                 .bodyJson()
-                .hasPathSatisfying("$", value -> assertThat(value).asArray().isNotNull());
+                .hasPathSatisfying("$.content", value -> assertThat(value).asArray().isNotNull());
     }
 
     @Test
@@ -548,12 +548,12 @@ class RegistrationIntegrationTests extends RegistrationIntegrationTest {
                         .headers(attendeeHeaders(attendeeId, "blank-answer@example.com"))))
                 .hasStatusOk()
                 .bodyJson()
-                .hasPathSatisfying("$[0].answers[0].answerText", value -> assertThat(value).isNull());
+                .hasPathSatisfying("$.content[0].answers[0].answerText", value -> assertThat(value).isNull());
         assertThat(jdbcTemplate.queryForList("select answer_text from registration_answers where question_id = ?",
                 String.class, questionId))
                 .containsExactly((String) null);
-        String csv = assertThat(mvc.perform(get("/api/organizer/events/{eventId}/registrations/export.csv", eventId)
-                        .headers(organizerHeaders(organizerId))))
+        String csv = assertThat(mvc.get().uri("/api/organizer/events/{eventId}/registrations/export.csv", eventId)
+                        .headers(organizerHeaders(organizerId)))
                 .hasStatusOk()
                 .actual().getResponse().getContentAsString();
         assertThat(csv).contains(questionId + "=").doesNotContain(questionId + "=null");

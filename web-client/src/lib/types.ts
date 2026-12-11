@@ -12,6 +12,7 @@ export type RegisterRequest = IdentitySchemas['RegisterRequest'];
 export type LoginRequest = IdentitySchemas['LoginRequest'];
 export type ProblemDetail = IdentitySchemas['ProblemDetail'];
 
+export type PageMetadata = EventSchemas['PageMetadata'];
 export type EventSummary = EventSchemas['EventSummary'];
 export type EventDetail = EventSchemas['EventDetail'];
 export type EventRequest = EventSchemas['EventRequest'];
@@ -35,6 +36,7 @@ export type Survey = EventSchemas['Survey'];
 
 export type RegistrationAnswerRequest = RegSchemas['RegistrationAnswerRequest'];
 export type Registration = RegSchemas['Registration'];
+export type RegistrationPage = RegSchemas['RegistrationPage'];
 export type RegistrationStatus = RegSchemas['RegistrationStatus'];
 export type CheckInStatus = RegSchemas['CheckInStatus'];
 export type Ticket = RegSchemas['Ticket'];

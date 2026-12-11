@@ -24,9 +24,9 @@ class LocalSeedIntegrationTests extends EventIntegrationTest {
         assertThat(mvc.perform(get("/api/organizer/events").headers(organizerHeaders(SEED_ORGANIZER))))
                 .hasStatusOk()
                 .bodyJson()
-                .hasPathSatisfying("$[*].title", value -> assertThat(value).asList().containsExactlyInAnyOrder(
-                        "Springfield Java Meetup", "Capital City DevOps Workshop", "Draft Architecture Clinic",
-                        "Sold Out Capacity Lab"));
+                .hasPathSatisfying("$.content[*].title", value -> assertThat(value).asList().containsExactly(
+                        "Draft Architecture Clinic", "Sold Out Capacity Lab", "Capital City DevOps Workshop",
+                        "Springfield Java Meetup"));
 
         assertThat(mvc.perform(get("/api/events/{eventId}/registration-types", SOLD_OUT_EVENT)))
                 .hasStatusOk()

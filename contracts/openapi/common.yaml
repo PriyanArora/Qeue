@@ -10,6 +10,23 @@ components:
       schema:
         type: string
   parameters:
+    Page:
+      name: page
+      in: query
+      description: The page number, from 0. A page past the last has empty `content`.
+      schema:
+        type: integer
+        minimum: 0
+        default: 0
+    Size:
+      name: size
+      in: query
+      description: Items per page. A larger size is clamped to 100.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
     EventId:
       name: eventId
       in: path
@@ -104,6 +121,20 @@ components:
           schema:
             $ref: "#/components/schemas/ProblemDetail"
   schemas:
+    PageMetadata:
+      type: object
+      description: Where this page sits in the whole list.
+      required: [size, number, totalElements, totalPages]
+      properties:
+        size:
+          type: integer
+        number:
+          type: integer
+        totalElements:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
     ProblemDetail:
       type: object
       description: RFC 9457 problem detail. `type` is omitted, which means `about:blank`. `fields` appears only on validation errors.

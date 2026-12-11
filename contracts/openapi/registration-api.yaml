@@ -95,15 +95,16 @@ paths:
   /api/me/registrations:
     get:
       operationId: listMyRegistrations
+      parameters:
+        - $ref: "common.yaml#/components/parameters/Page"
+        - $ref: "common.yaml#/components/parameters/Size"
       responses:
         "200":
-          description: Current attendee registrations.
+          description: One page of the current attendee's registrations, newest first.
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/Registration"
+                $ref: "#/components/schemas/RegistrationPage"
         "401":
           $ref: "common.yaml#/components/responses/Unauthorized"
         "403":
@@ -177,22 +178,18 @@ paths:
             format: uuid
         - name: query
           in: query
+          description: Matches the attendee email or display name, case-insensitive and literal.
           schema:
             type: string
-        - name: sort
-          in: query
-          schema:
-            type: string
-            enum: [createdAtAsc, createdAtDesc, emailAsc, emailDesc, statusAsc, statusDesc]
+        - $ref: "common.yaml#/components/parameters/Page"
+        - $ref: "common.yaml#/components/parameters/Size"
       responses:
         "200":
-          description: Organizer attendee list.
+          description: One page of the event's attendees, newest first.
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/Registration"
+                $ref: "#/components/schemas/RegistrationPage"
         "400":
           $ref: "common.yaml#/components/responses/BadRequest"
         "401":
@@ -357,15 +354,15 @@ paths:
       parameters:
         - $ref: "common.yaml#/components/parameters/EventId"
         - $ref: "#/components/parameters/SurveyId"
+        - $ref: "common.yaml#/components/parameters/Page"
+        - $ref: "common.yaml#/components/parameters/Size"
       responses:
         "200":
-          description: Survey responses.
+          description: One page of the survey's responses, newest first.
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/SurveySubmission"
+                $ref: "#/components/schemas/SurveySubmissionPage"
         "401":
           $ref: "common.yaml#/components/responses/Unauthorized"
         "403":
@@ -405,6 +402,26 @@ components:
           schema:
             $ref: "#/components/schemas/Registration"
   schemas:
+    RegistrationPage:
+      type: object
+      required: [content, page]
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/Registration"
+        page:
+          $ref: "common.yaml#/components/schemas/PageMetadata"
+    SurveySubmissionPage:
+      type: object
+      required: [content, page]
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/SurveySubmission"
+        page:
+          $ref: "common.yaml#/components/schemas/PageMetadata"
     RegistrationRequest:
       type: object
       required: [idempotencyKey]

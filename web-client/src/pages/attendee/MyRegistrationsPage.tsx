@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { type InfiniteData, useQueryClient } from '@tanstack/react-query';
 import { generatePath, Link } from 'react-router';
 import { toast } from 'sonner';
 import {
@@ -9,8 +9,8 @@ import {
   MessageSquareTextIcon,
   TicketIcon,
 } from 'lucide-react';
-import { api, errorMessage } from '@/lib/api';
-import type { Registration } from '@/lib/types';
+import { api, errorMessage, PAGED_LIST } from '@/lib/api';
+import type { Registration, RegistrationPage } from '@/lib/types';
 import { checkInMeta, registrationStatusMeta } from '@/lib/labels';
 import { formatDate, formatTime, hasStarted } from '@/lib/datetime';
 import { invalidateEventSeats } from '@/lib/query';
@@ -35,18 +35,27 @@ import {
   ItemTitle,
 } from '@/components/ui/item';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { LoadMoreButton } from '@/components/LoadMoreButton';
 import { TicketModal } from '@/pages/attendee/TicketModal';
 import { PATHS } from '@/paths';
 
+// Prefix of every cached page of the caller's registrations
+const MINE_KEY = api.queryOptions('get', '/api/me/registrations').queryKey;
+
 export function MyRegistrationsPage() {
   const queryClient = useQueryClient();
-  const mine = api.queryOptions('get', '/api/me/registrations');
-  const { data, isPending, error, refetch } = useQuery(mine);
+  const mineQuery = api.useInfiniteQuery('get', '/api/me/registrations', {}, PAGED_LIST);
+  const { isPending, error, refetch } = mineQuery;
+  const data = useMemo(() => mineQuery.data?.pages.flatMap((page) => page.content), [mineQuery.data]);
   // The cancel reply is the updated registration, so it replaces its row without a refetch.
   const cancel = api.useMutation('post', '/api/registrations/{registrationId}/cancel', {
     onSuccess: (updated) => {
-      queryClient.setQueryData<Registration[]>(mine.queryKey, (prev) =>
-        prev?.map((r) => (r.registrationId === updated.registrationId ? updated : r)),
+      const replace = (page: RegistrationPage) => ({
+        ...page,
+        content: page.content.map((r) => (r.registrationId === updated.registrationId ? updated : r)),
+      });
+      queryClient.setQueriesData<InfiniteData<RegistrationPage>>({ queryKey: MINE_KEY }, (prev) =>
+        prev && { ...prev, pages: prev.pages.map(replace) },
       );
       return invalidateEventSeats(queryClient, updated.eventId);
     },
@@ -124,6 +133,7 @@ export function MyRegistrationsPage() {
         <div className="flex flex-col gap-10">
           <RegSection title="Upcoming" regs={upcoming} onTicket={setTicketFor} onCancel={setCancelFor} />
           <RegSection title="Past" regs={past} onTicket={setTicketFor} onCancel={setCancelFor} past />
+          <LoadMoreButton query={mineQuery} />
         </div>
       )}
 

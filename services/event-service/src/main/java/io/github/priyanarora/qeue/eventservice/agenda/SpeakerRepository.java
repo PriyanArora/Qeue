@@ -21,5 +21,7 @@ interface SpeakerRepository extends JpaRepository<Speaker, UUID> {
             """)
     List<Speaker> findPublicSpeakers(@Param("eventId") UUID eventId);
 
+    long countByEventId(UUID eventId);
+
     Optional<Speaker> findByIdAndEventId(UUID id, UUID eventId);
 }
