@@ -1,10 +1,15 @@
+# Empty unless CI passes --build-context m2=$HOME/.m2 to seed the Maven cache
+FROM scratch AS m2
+
 FROM maven:3.10.2-eclipse-temurin-25 AS builder
 WORKDIR /app
 COPY pom.xml ./
 COPY services services
 ARG SERVICE
 RUN --mount=type=cache,target=/root/.m2,sharing=locked \
-    mvn -B -q -pl services/${SERVICE:?} -Dmaven.test.skip=true package \
+    --mount=type=bind,from=m2,target=/m2 \
+    cp -r /m2/. /root/.m2/ \
+    && mvn -B -q -pl services/${SERVICE:?} -Dmaven.test.skip=true package \
     && cp services/${SERVICE}/target/*.jar app.jar
 
 FROM eclipse-temurin:25.0.5.1_2-jre
