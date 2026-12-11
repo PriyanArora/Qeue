@@ -5,13 +5,15 @@ import { buttonVariants } from '@/components/ui/button';
 const MAIN_ID = 'content';
 // The router gives the first page this key, so the first page keeps focus where the browser put it
 const FIRST_PAGE_KEY = 'default';
+// A field the new page focused itself, such as the check-in scan box
+const PAGE_FOCUSED_FIELD = `#${MAIN_ID} :is(input, textarea, select)`;
 
-/** Skip link for every page, and focus on `main` after each pathname change. */
+/** Skip link for every page, and focus on `main` after each pathname change unless the new page focused a field. */
 export function RootLayout() {
   const { pathname, key } = useLocation();
 
   useEffect(() => {
-    if (key === FIRST_PAGE_KEY) {
+    if (key === FIRST_PAGE_KEY || document.activeElement?.matches(PAGE_FOCUSED_FIELD)) {
       return;
     }
 
