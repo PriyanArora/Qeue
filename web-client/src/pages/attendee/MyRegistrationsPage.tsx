@@ -173,7 +173,7 @@ function RegSection({
                     <MessageSquareTextIcon />
                     Survey
                   </Link>
-                ) : !past && !cancelled ? (
+                ) : !past && !cancelled && r.checkInStatus !== 'CHECKED_IN' ? (
                   <Button size="sm" variant="destructive" onClick={() => onCancel(r)}>
                     <BanIcon data-icon="inline-start" />
                     Cancel
