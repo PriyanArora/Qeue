@@ -4,8 +4,11 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.UUID;
+
+import static org.springframework.http.HttpStatus.CONFLICT;
 
 @Entity
 @Table(name = "registration_type_inventory")
@@ -64,8 +67,17 @@ public class RegistrationTypeInventory {
         return confirmedCount;
     }
 
-    public void setConfirmedCount(int confirmedCount) {
-        this.confirmedCount = confirmedCount;
+    public void takeSeat() {
+        if (confirmedCount >= capacity) {
+            throw new ResponseStatusException(CONFLICT, "Registration type is sold out");
+        }
+
+        confirmedCount++;
+    }
+
+    // No clamp, as on the event inventory
+    public void releaseSeat() {
+        confirmedCount--;
     }
 
     public boolean isActive() {

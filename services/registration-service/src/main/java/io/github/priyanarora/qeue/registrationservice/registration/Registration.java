@@ -1,14 +1,20 @@
 package io.github.priyanarora.qeue.registrationservice.registration;
 
+import io.github.priyanarora.qeue.registrationservice.inventory.RegistrationTypeInventory;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
+
+import static org.springframework.http.HttpStatus.CONFLICT;
 
 @Entity
 @Table(name = "registrations")
@@ -55,115 +61,125 @@ public class Registration {
 
     private Instant cancelledAt;
 
+    protected Registration() {
+    }
+
+    /** A new CONFIRMED registration, with its ticket hash written in the same insert. */
+    public static Registration confirm(UUID eventId,
+                                       Attendee attendee,
+                                       Optional<RegistrationTypeInventory> type,
+                                       String idempotencyKey,
+                                       TicketCodes ticketCodes,
+                                       Instant now) {
+        Registration registration = new Registration();
+        registration.id = UUID.randomUUID();
+        registration.ticketCodeHash = ticketCodes.hash(ticketCodes.codeFor(registration.id));
+        registration.eventId = eventId;
+        registration.attendeeId = attendee.id();
+        registration.attendeeEmail = attendee.email();
+        registration.attendeeDisplayNameSnapshot = attendee.name();
+        registration.registrationTypeId = type.map(RegistrationTypeInventory::getRegistrationTypeId).orElse(null);
+        registration.registrationTypeNameSnapshot = type.map(RegistrationTypeInventory::getName).orElse(null);
+        registration.status = RegistrationStatus.CONFIRMED;
+        registration.checkInStatus = CheckInStatus.NOT_CHECKED_IN;
+        registration.idempotencyKey = idempotencyKey;
+        registration.createdAt = now;
+        return registration;
+    }
+
+    /** Cancels a CONFIRMED registration and returns whether it changed, so its seat is released once. */
+    public boolean cancel(Instant now) {
+        if (status == RegistrationStatus.CANCELLED) {
+            return false;
+        }
+
+        status = RegistrationStatus.CANCELLED;
+        cancelledAt = now;
+        return true;
+    }
+
+    /** Checks in a CONFIRMED registration and returns whether this was its first check-in. */
+    public boolean checkIn(Instant now) {
+        if (status != RegistrationStatus.CONFIRMED) {
+            throw new ResponseStatusException(CONFLICT, "Cancelled registrations cannot be checked in");
+        }
+
+        if (checkInStatus == CheckInStatus.CHECKED_IN) {
+            return false;
+        }
+
+        checkInStatus = CheckInStatus.CHECKED_IN;
+        checkedInAt = now;
+        return true;
+    }
+
     public UUID getId() {
         return id;
     }
 
-    public void setId(UUID id) {
-        this.id = id;
-    }
 
     public UUID getEventId() {
         return eventId;
     }
 
-    public void setEventId(UUID eventId) {
-        this.eventId = eventId;
-    }
 
     public UUID getAttendeeId() {
         return attendeeId;
     }
 
-    public void setAttendeeId(UUID attendeeId) {
-        this.attendeeId = attendeeId;
-    }
 
     public String getAttendeeEmail() {
         return attendeeEmail;
     }
 
-    public void setAttendeeEmail(String attendeeEmail) {
-        this.attendeeEmail = attendeeEmail;
-    }
 
     public String getAttendeeDisplayNameSnapshot() {
         return attendeeDisplayNameSnapshot;
     }
 
-    public void setAttendeeDisplayNameSnapshot(String attendeeDisplayNameSnapshot) {
-        this.attendeeDisplayNameSnapshot = attendeeDisplayNameSnapshot;
-    }
 
     public UUID getRegistrationTypeId() {
         return registrationTypeId;
     }
 
-    public void setRegistrationTypeId(UUID registrationTypeId) {
-        this.registrationTypeId = registrationTypeId;
-    }
 
     public String getRegistrationTypeNameSnapshot() {
         return registrationTypeNameSnapshot;
     }
 
-    public void setRegistrationTypeNameSnapshot(String registrationTypeNameSnapshot) {
-        this.registrationTypeNameSnapshot = registrationTypeNameSnapshot;
-    }
 
     public RegistrationStatus getStatus() {
         return status;
     }
 
-    public void setStatus(RegistrationStatus status) {
-        this.status = status;
-    }
 
     public CheckInStatus getCheckInStatus() {
         return checkInStatus;
     }
 
-    public void setCheckInStatus(CheckInStatus checkInStatus) {
-        this.checkInStatus = checkInStatus;
-    }
 
     public Instant getCheckedInAt() {
         return checkedInAt;
     }
 
-    public void setCheckedInAt(Instant checkedInAt) {
-        this.checkedInAt = checkedInAt;
-    }
 
     public String getTicketCodeHash() {
         return ticketCodeHash;
     }
 
-    public void setTicketCodeHash(String ticketCodeHash) {
-        this.ticketCodeHash = ticketCodeHash;
-    }
 
     public String getIdempotencyKey() {
         return idempotencyKey;
     }
 
-    public void setIdempotencyKey(String idempotencyKey) {
-        this.idempotencyKey = idempotencyKey;
-    }
 
     public Instant getCreatedAt() {
         return createdAt;
     }
 
-    public void setCreatedAt(Instant createdAt) {
-        this.createdAt = createdAt;
-    }
 
     public Instant getCancelledAt() {
         return cancelledAt;
     }
 
-    public void setCancelledAt(Instant cancelledAt) {
-        this.cancelledAt = cancelledAt;
-    }
 }

@@ -56,19 +56,13 @@ public class TicketService {
 
     @Transactional
     public CheckInResponseDTO checkIn(UUID organizerId, UUID eventId, CheckInRequestDTO request) {
-        // Locks the event first, as cancel does, so the status check below cannot race a cancel
+        // Locks the event first, as cancel does, so the check-in below cannot race a cancel
         EventInventory inventory = inventoryAccess.lockOwned(organizerId, eventId);
         Registration registration = registrationRepository.findByEventIdAndTicketCodeHash(eventId,
                 ticketCodes.hash(request.ticketCode()))
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Registration not found for ticket code"));
 
-        if (registration.getStatus() != RegistrationStatus.CONFIRMED) {
-            throw new ResponseStatusException(CONFLICT, "Cancelled registrations cannot be checked in");
-        }
-
-        boolean firstCheckIn = registrationRepository.markCheckedIn(registration.getId(), Instant.now()) == 1;
-        registration = registrationRepository.findById(registration.getId())
-                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Registration not found for ticket code"));
+        boolean firstCheckIn = registration.checkIn(Instant.now());
 
         if (firstCheckIn) {
             outbox.add(registration, inventory, "CheckInCompleted",

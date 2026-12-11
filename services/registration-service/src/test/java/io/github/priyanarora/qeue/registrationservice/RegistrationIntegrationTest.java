@@ -12,12 +12,11 @@ import io.github.priyanarora.qeue.registrationservice.inventory.SurveyQuestionIn
 import io.github.priyanarora.qeue.registrationservice.outbox.RegistrationOutboxMessage;
 import io.github.priyanarora.qeue.registrationservice.outbox.RegistrationOutboxPublisher;
 import io.github.priyanarora.qeue.registrationservice.outbox.RegistrationOutboxRepository;
-import io.github.priyanarora.qeue.registrationservice.registration.CheckInStatus;
+import io.github.priyanarora.qeue.registrationservice.registration.Attendee;
 import io.github.priyanarora.qeue.registrationservice.registration.Registration;
 import io.github.priyanarora.qeue.registrationservice.registration.RegistrationRepository;
 import io.github.priyanarora.qeue.registrationservice.registration.RegistrationRequestDTO;
 import io.github.priyanarora.qeue.registrationservice.registration.RegistrationService;
-import io.github.priyanarora.qeue.registrationservice.registration.RegistrationStatus;
 import io.github.priyanarora.qeue.registrationservice.registration.TicketCodes;
 import io.github.priyanarora.qeue.registrationservice.ticket.TicketService;
 
@@ -55,6 +54,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.IntStream;
 
 import static com.atlassian.oai.validator.mockmvc.OpenApiValidationMatchers.openApi;
 import static com.atlassian.oai.validator.whitelist.rule.WhitelistRules.allOf;
@@ -186,8 +186,8 @@ public abstract class RegistrationIntegrationTest {
     protected boolean tryRegister(UUID eventId, UUID attendeeId, String email, String idempotencyKey,
             UUID registrationTypeId) {
         try {
-            registrationService.register(eventId, attendeeId, email, email, new RegistrationRequestDTO(idempotencyKey,
-                    registrationTypeId, List.of()));
+            registrationService.register(eventId, new Attendee(attendeeId, email, email),
+                    new RegistrationRequestDTO(idempotencyKey, registrationTypeId, List.of()));
             return true;
         } catch (ResponseStatusException ex) {
             assertThat(ex.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
@@ -283,24 +283,19 @@ public abstract class RegistrationIntegrationTest {
         inventory.setVenueName("Test Hall");
         inventory.setTimezone("UTC");
         inventory.setCapacity(capacity);
-        inventory.setConfirmedCount(confirmedCount);
         inventory.setEventStatus(status);
+        IntStream.range(0, confirmedCount).forEach(seat -> inventory.takeSeat());
         return inventory;
     }
 
     protected Registration registration(UUID eventId, UUID attendeeId, String idempotencyKey) {
-        Registration registration = new Registration();
-        registration.setId(UUID.randomUUID());
-        registration.setTicketCodeHash(ticketCodes.hash(ticketCodes.codeFor(registration.getId())));
-        registration.setEventId(eventId);
-        registration.setAttendeeId(attendeeId);
-        registration.setAttendeeEmail(attendeeId + "@example.com");
-        registration.setAttendeeDisplayNameSnapshot(attendeeId + "@example.com");
-        registration.setStatus(RegistrationStatus.CONFIRMED);
-        registration.setCheckInStatus(CheckInStatus.NOT_CHECKED_IN);
-        registration.setIdempotencyKey(idempotencyKey);
-        registration.setCreatedAt(Instant.now());
-        return registration;
+        String email = attendeeId + "@example.com";
+        return registration(eventId, new Attendee(attendeeId, email, email), idempotencyKey, Optional.empty());
+    }
+
+    protected Registration registration(UUID eventId, Attendee attendee, String idempotencyKey,
+            Optional<RegistrationTypeInventory> type) {
+        return Registration.confirm(eventId, attendee, type, idempotencyKey, ticketCodes, Instant.now());
     }
 
     protected RegistrationTypeInventory typeInventory(UUID eventId, UUID typeId, String name, int capacity) {
@@ -309,7 +304,6 @@ public abstract class RegistrationIntegrationTest {
         inventory.setEventId(eventId);
         inventory.setName(name);
         inventory.setCapacity(capacity);
-        inventory.setConfirmedCount(0);
         inventory.setActive(true);
         return inventory;
     }

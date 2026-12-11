@@ -2,6 +2,7 @@ package io.github.priyanarora.qeue.registrationservice.registration;
 
 import io.github.priyanarora.qeue.registrationservice.RegistrationIntegrationTest;
 import io.github.priyanarora.qeue.registrationservice.inventory.EventStatus;
+import io.github.priyanarora.qeue.registrationservice.inventory.RegistrationTypeInventory;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -10,8 +11,10 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -51,16 +54,13 @@ class OrganizerRegistrationIntegrationTests extends RegistrationIntegrationTest 
                 "questionId", questionId,
                 "answerText", "Vegetarian"
         )))).hasStatus(HttpStatus.CREATED);
-        Registration cancelled = registration(eventId, UUID.randomUUID(), "cancelled-key");
-        cancelled.setAttendeeEmail("beta@example.com");
-        cancelled.setStatus(RegistrationStatus.CANCELLED);
+        Registration cancelled = registration(eventId, attendee("beta@example.com"), "cancelled-key", Optional.empty());
+        cancelled.cancel(Instant.now());
         registrationRepository.saveAndFlush(cancelled);
         UUID typeId = UUID.randomUUID();
-        typeInventoryRepository.saveAndFlush(typeInventory(eventId, typeId, "VIP", 5));
-        Registration vip = registration(eventId, UUID.randomUUID(), "vip-key");
-        vip.setAttendeeEmail("mike@example.com");
-        vip.setRegistrationTypeId(typeId);
-        registrationRepository.saveAndFlush(vip);
+        RegistrationTypeInventory vip = typeInventoryRepository.saveAndFlush(typeInventory(eventId, typeId, "VIP", 5));
+        registrationRepository.saveAndFlush(
+                registration(eventId, attendee("mike@example.com"), "vip-key", Optional.of(vip)));
 
         assertThat(mvc.perform(get("/api/organizer/events/{eventId}/registrations", eventId)
                         .headers(organizerHeaders(organizerId))
@@ -125,5 +125,9 @@ class OrganizerRegistrationIntegrationTests extends RegistrationIntegrationTest 
                 .actual().getResponse().getContentAsString();
 
         assertThat(csv).contains("\"'=1+2@example.com\"").doesNotContain("\"=1+2");
+    }
+
+    private static Attendee attendee(String email) {
+        return new Attendee(UUID.randomUUID(), email, email);
     }
 }

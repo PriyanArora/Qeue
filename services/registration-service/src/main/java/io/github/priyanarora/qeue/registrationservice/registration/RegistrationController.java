@@ -50,7 +50,8 @@ class RegistrationController {
             @PathVariable UUID eventId,
             CurrentUser user,
             @Valid @RequestBody RegistrationRequestDTO request) {
-        return registrationService.register(eventId, user.requireAttendeeId(), user.email(), user.name(), request);
+        Attendee attendee = new Attendee(user.requireAttendeeId(), user.email(), user.name());
+        return registrationService.register(eventId, attendee, request);
     }
 
     @PostMapping("/registrations/{registrationId}/cancel")

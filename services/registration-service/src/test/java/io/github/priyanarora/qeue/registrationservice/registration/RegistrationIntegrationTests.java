@@ -239,6 +239,23 @@ class RegistrationIntegrationTests extends RegistrationIntegrationTest {
     }
 
     @Test
+    void releaseThatWouldGoBelowZeroFailsInsteadOfClamping_CAP15() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        UUID attendeeId = UUID.randomUUID();
+        inventoryRepository.saveAndFlush(inventory(eventId, UUID.randomUUID(), 3, 0, EventStatus.PUBLISHED));
+        UUID registrationId = registerAndReadId(eventId, attendeeId, "drifted@example.com", "drifted");
+        jdbcTemplate.update("update event_inventory set confirmed_count = 0 where event_id = ?", eventId);
+
+        assertThat(mvc.perform(post("/api/registrations/{registrationId}/cancel", registrationId)
+                        .headers(attendeeHeaders(attendeeId, "drifted@example.com"))))
+                .hasStatus(HttpStatus.INTERNAL_SERVER_ERROR);
+
+        assertThat(registrationRepository.findById(registrationId).orElseThrow().getStatus())
+                .isEqualTo(RegistrationStatus.CONFIRMED);
+        assertThat(outboxRows(registrationId, "RegistrationCancelled")).isZero();
+    }
+
+    @Test
     void cancelsOwnedRegistrationAndWritesOutbox() throws Exception {
         UUID eventId = UUID.randomUUID();
         UUID attendeeId = UUID.randomUUID();

@@ -197,13 +197,11 @@ class TicketIntegrationTests extends RegistrationIntegrationTest {
     void ticketCodeHashIsUnique() {
         UUID eventId = UUID.randomUUID();
         inventoryRepository.saveAndFlush(inventory(eventId, UUID.randomUUID(), 5, 0, EventStatus.PUBLISHED));
-        Registration first = registration(eventId, UUID.randomUUID(), "hash-one");
-        first.setTicketCodeHash("same-hash");
-        registrationRepository.saveAndFlush(first);
-        Registration second = registration(eventId, UUID.randomUUID(), "hash-two");
-        second.setTicketCodeHash("same-hash");
+        Registration first = registrationRepository.saveAndFlush(registration(eventId, UUID.randomUUID(), "hash-one"));
+        Registration second = registrationRepository.saveAndFlush(registration(eventId, UUID.randomUUID(), "hash-two"));
 
-        assertThatThrownBy(() -> registrationRepository.saveAndFlush(second))
+        assertThatThrownBy(() -> jdbcTemplate.update("update registrations set ticket_code_hash = ? where id = ?",
+                first.getTicketCodeHash(), second.getId()))
                 .isInstanceOf(DataIntegrityViolationException.class);
     }
 
