@@ -14,6 +14,8 @@ export default defineConfig({
   server: { proxy: apiProxy },
   preview: { proxy: apiProxy },
   test: {
+    // Playwright owns e2e, so Vitest only collects tests under src.
+    dir: 'src',
     environment: 'jsdom',
     // Pin the test clock to UTC so timezone tests fail if code falls back to the browser zone.
     env: { TZ: 'UTC' },

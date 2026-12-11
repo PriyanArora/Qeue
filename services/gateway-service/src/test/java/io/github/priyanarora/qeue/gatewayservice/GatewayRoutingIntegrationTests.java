@@ -229,6 +229,23 @@ class GatewayRoutingIntegrationTests {
                 .hasPathSatisfying("$.instance", value -> assertThat(value).isEqualTo("/api/organizer/events"));
     }
 
+    @ParameterizedTest(name = "{0} with Authorization [{1}]")
+    @CsvSource({
+            "/api/auth/me, ''",
+            "/api/me/registrations, ''",
+            "/api/auth/me, Basic dXNlcjpwYXNz"
+    })
+    void anonymousCallerOnSignedInRouteIsAskedToSignIn_AUTH19(String path, String authorization) throws Exception {
+        assertThat(mvc.perform(get(path).header("Authorization", authorization)))
+                .hasStatus(HttpStatus.UNAUTHORIZED)
+                .hasHeader("WWW-Authenticate", "Bearer")
+                .hasContentType(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .hasPathSatisfying("$.instance", value -> assertThat(value).isEqualTo(path));
+
+        assertThat(received).isEmpty();
+    }
+
     @Test
     void anonymousCallerSeesRealErrorStatusNotUnauthorized() throws Exception {
         // Spring Security's firewall rejects the semicolon with sendError(400), which dispatches to /error.

@@ -12,6 +12,7 @@ import jakarta.persistence.Table;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -20,6 +21,9 @@ import static org.springframework.http.HttpStatus.CONFLICT;
 @Entity
 @Table(name = "registrations")
 public class Registration {
+    // Postgres keeps microseconds, so a write returns the same time a later read does
+    private static final ChronoUnit DATABASE_PRECISION = ChronoUnit.MICROS;
+
     // Assigned in code so the ticket hash can be written in the same insert
     @Id
     private UUID id;
@@ -84,7 +88,7 @@ public class Registration {
         registration.status = RegistrationStatus.CONFIRMED;
         registration.checkInStatus = CheckInStatus.NOT_CHECKED_IN;
         registration.idempotencyKey = idempotencyKey;
-        registration.createdAt = now;
+        registration.createdAt = now.truncatedTo(DATABASE_PRECISION);
         return registration;
     }
 
@@ -110,7 +114,7 @@ public class Registration {
         }
 
         status = RegistrationStatus.CANCELLED;
-        cancelledAt = now;
+        cancelledAt = now.truncatedTo(DATABASE_PRECISION);
         return true;
     }
 
@@ -127,7 +131,7 @@ public class Registration {
         event.requireNotEnded(now);
 
         checkInStatus = CheckInStatus.CHECKED_IN;
-        checkedInAt = now;
+        checkedInAt = now.truncatedTo(DATABASE_PRECISION);
         return true;
     }
 

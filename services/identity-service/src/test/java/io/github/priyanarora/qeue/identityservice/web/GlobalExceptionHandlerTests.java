@@ -32,6 +32,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 class GlobalExceptionHandlerTests extends IdentityIntegrationTest {
+    // SQL with another user's data, which a 500 body must never echo
+    private static final String LEAKED_SQL = "select password_hash from users where email = 'other@example.com'";
     private static final String BUSY = "The service is busy. Try again shortly.";
 
     @Autowired
@@ -45,6 +47,17 @@ class GlobalExceptionHandlerTests extends IdentityIntegrationTest {
 
     @Autowired
     private TransactionTemplate transactionTemplate;
+
+    @Test
+    void unexpectedErrorIsGenericProblem_ERR4() {
+        MvcTestResult result = throwing(() -> user(validEmail(), "Valid Row")).get().uri("/boom").exchange();
+
+        assertThat(result)
+                .hasStatus(HttpStatus.INTERNAL_SERVER_ERROR)
+                .bodyJson()
+                .extractingPath("$.detail").isEqualTo("Unexpected server error");
+        assertThat(result).bodyText().doesNotContain(LEAKED_SQL).doesNotContain("Exception");
+    }
 
     @Test
     void unexpectedErrorReturnsProblem_ERR8() {
@@ -134,7 +147,7 @@ class GlobalExceptionHandlerTests extends IdentityIntegrationTest {
 
         @GetMapping("/boom")
         void boom() {
-            throw new IllegalStateException("boom");
+            throw new IllegalStateException(LEAKED_SQL);
         }
 
         @PostMapping("/save-invalid")

@@ -90,12 +90,21 @@ class RegistrationIntegrationTests extends RegistrationIntegrationTest {
     }
 
     @Test
-    void listsCurrentAttendeeRegistrations() throws Exception {
+    void myRegistrationsListsOnlyTheCallersOwn_CAP33() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        UUID attendeeA = UUID.randomUUID();
+        UUID attendeeB = UUID.randomUUID();
+        inventoryRepository.saveAndFlush(inventory(eventId, UUID.randomUUID(), 5, 0, EventStatus.PUBLISHED));
+        UUID registrationA = registerAndReadId(eventId, attendeeA, "list-a@example.com", "list-a");
+        registerAndReadId(eventId, attendeeB, "list-b@example.com", "list-b");
+
         assertThat(mvc.perform(get("/api/me/registrations")
-                        .headers(attendeeHeaders(UUID.randomUUID(), "list@example.com"))))
+                        .headers(attendeeHeaders(attendeeA, "list-a@example.com"))))
                 .hasStatusOk()
                 .bodyJson()
-                .hasPathSatisfying("$.content", value -> assertThat(value).asArray().isNotNull());
+                .hasPathSatisfying("$.content[*].registrationId",
+                        value -> assertThat(value).asArray().containsExactly(registrationA.toString()))
+                .hasPathSatisfying("$.page.totalElements", value -> assertThat(value).isEqualTo(1));
     }
 
     @Test
@@ -337,6 +346,26 @@ class RegistrationIntegrationTests extends RegistrationIntegrationTest {
         RegistrationOutboxMessage cancelled = outboxMessage(registrationId, "RegistrationCancelled").orElseThrow();
         assertThat(cancelled.getStatus()).isEqualTo(OutboxStatus.PENDING);
         assertThat(objectMapper.readTree(cancelled.getPayloadJson()).get("reason").asText()).isEqualTo("ATTENDEE");
+    }
+
+    @Test
+    void repeatCancelReturnsUnchangedRegistration_CAP15() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        UUID attendeeId = UUID.randomUUID();
+        inventoryRepository.saveAndFlush(inventory(eventId, UUID.randomUUID(), 3, 0, EventStatus.PUBLISHED));
+        UUID registrationId = registerAndReadId(eventId, attendeeId, "cancel-twice@example.com", "cancel-twice");
+        String first = assertThat(cancelAsAttendee(registrationId, attendeeId, "cancel-twice@example.com"))
+                .hasStatusOk()
+                .actual().getResponse().getContentAsString();
+        String firstCancelledAt = objectMapper.readTree(first).get("cancelledAt").asText();
+
+        assertThat(cancelAsAttendee(registrationId, attendeeId, "cancel-twice@example.com"))
+                .hasStatusOk()
+                .bodyJson()
+                .hasPathSatisfying("$.status", value -> assertThat(value).isEqualTo("CANCELLED"))
+                .hasPathSatisfying("$.cancelledAt", value -> assertThat(value).isEqualTo(firstCancelledAt));
+        assertThat(inventoryRepository.findById(eventId).orElseThrow().getConfirmedCount()).isZero();
+        assertThat(outboxRows(registrationId, "RegistrationCancelled")).isEqualTo(1);
     }
 
     @Test

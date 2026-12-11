@@ -250,6 +250,14 @@ npm run build
 npm run lint
 ```
 
+The Playwright smoke signs up, confirms the email through Mailpit, registers for the seed event and checks in. It needs the Compose stack up on the default ports. Sign-in is rate limited, so leave about a minute between runs:
+
+```sh
+cd web-client
+npx playwright install chromium
+npm run e2e
+```
+
 Kubernetes manifest validation renders base, the local overlay and the prod overlay and checks their shape (needs `kubectl`, `yq` and `jq`). The local overlay needs its secret file first (see [deploy/k8s/README.md](deploy/k8s/README.md)):
 
 ```sh
@@ -294,7 +302,7 @@ To run the stack on kind, follow [deploy/k8s/README.md](deploy/k8s/README.md).
 
 Two GitHub Actions workflows run on each pull request and each push to `main`; any failure fails the run.
 
-- `.github/workflows/ci.yml`: `./mvnw verify`, the web client's `npm run gen:api` drift check, lint, tests, build and `npm audit`, the Docker image builds, the Kubernetes render, and actionlint.
+- `.github/workflows/ci.yml`: `./mvnw verify`, the web client's `npm run gen:api` drift check, lint, tests, build and `npm audit`, the Docker image builds, the Kubernetes render, actionlint, and the `e2e` job, which starts Compose with a `.env` generated per run and runs the Playwright smoke.
 - `.github/workflows/gitleaks.yml`: a gitleaks scan of the full history. `.gitleaksignore` lists the reviewed false positives.
 
 Dependabot (`.github/dependabot.yml`) opens monthly updates for Maven, npm, Docker base images and the actions.

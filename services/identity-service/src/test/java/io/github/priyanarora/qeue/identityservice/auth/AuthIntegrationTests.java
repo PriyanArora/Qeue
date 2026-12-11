@@ -384,6 +384,23 @@ class AuthIntegrationTests extends IdentityIntegrationTest {
     }
 
     @Test
+    void deletedUserIsUnauthorizedOnMe_AUTH11() throws Exception {
+        String email = randomEmail("gone");
+        UUID userId = createVerifiedUser(email, "Gone User", "ATTENDEE");
+        userRepository.deleteById(userId);
+
+        assertThat(mvc.perform(get("/api/auth/me")
+                        .header("X-User-Id", userId)
+                        .header("X-User-Email", email)
+                        .header("X-User-Name", "Gone User")
+                        .header("X-User-Role", "ATTENDEE")))
+                .hasStatus(HttpStatus.UNAUTHORIZED)
+                .hasContentType(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo("Current user no longer exists"));
+    }
+
+    @Test
     void currentUserWithoutGatewayHeaderIsUnauthorized() throws Exception {
         assertThat(mvc.perform(get("/api/auth/me")))
                 .hasStatus(HttpStatus.UNAUTHORIZED)

@@ -32,6 +32,11 @@ class OrganizerRegistrationIntegrationTests extends RegistrationIntegrationTest 
     private static final String INSERT_REGISTRATION = "insert into registrations (id, event_id, attendee_id, "
             + "attendee_email, attendee_display_name_snapshot, status, check_in_status, ticket_code_hash, "
             + "idempotency_key, created_at) values (?, ?, ?, ?, ?, 'CONFIRMED', 'NOT_CHECKED_IN', ?, ?, ?)";
+    private static final String INSERT_FIXED_REGISTRATION = "insert into registrations (id, event_id, attendee_id, "
+            + "attendee_email, attendee_display_name_snapshot, registration_type_id, registration_type_name_snapshot, "
+            + "status, check_in_status, ticket_code_hash, idempotency_key, created_at, cancelled_at) "
+            + "values (?, ?, ?, ?, ?, ?, ?, ?, 'NOT_CHECKED_IN', ?, ?, ?, ?)";
+    private static final Instant CSV_REGISTERED_AT = Instant.parse("2026-01-02T10:00:00Z");
 
     @Test
     void getOrganizerRegistrationReturnsTheRegistration_ERR8() throws Exception {
@@ -166,6 +171,43 @@ class OrganizerRegistrationIntegrationTests extends RegistrationIntegrationTest 
         assertThat(lines).hasSize(EXPORT_ROWS + 1);
         assertThat(lines.getFirst()).startsWith("registrationId,eventId,attendeeEmail");
         assertThat(lines.get(1)).contains("export-" + (EXPORT_ROWS - 1) + "@example.com");
+    }
+
+    @Test
+    void csvExportHasExactHeaderRowsAndHeaders_CAP28() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        UUID organizerId = UUID.randomUUID();
+        UUID typeId = UUID.randomUUID();
+        UUID questionId = UUID.randomUUID();
+        UUID confirmedId = UUID.randomUUID();
+        UUID cancelledId = UUID.randomUUID();
+        inventoryRepository.saveAndFlush(inventory(eventId, organizerId, 5, 0, EventStatus.PUBLISHED));
+        typeInventoryRepository.saveAndFlush(typeInventory(eventId, typeId, "VIP", 5));
+        jdbcTemplate.update(INSERT_FIXED_REGISTRATION, confirmedId, eventId, UUID.randomUUID(),
+                "csv-confirmed@example.com", "Csv Confirmed", typeId, "VIP", "CONFIRMED", "hash-" + confirmedId,
+                "csv-confirmed", Timestamp.from(CSV_REGISTERED_AT), null);
+        jdbcTemplate.update(INSERT_FIXED_REGISTRATION, cancelledId, eventId, UUID.randomUUID(),
+                "csv-cancelled@example.com", "Csv Cancelled", null, null, "CANCELLED", "hash-" + cancelledId,
+                "csv-cancelled", Timestamp.from(CSV_REGISTERED_AT.plusSeconds(3600)),
+                Timestamp.from(CSV_REGISTERED_AT.plusSeconds(7200)));
+        jdbcTemplate.update("insert into registration_answers (id, registration_id, question_id, answer_text, "
+                + "created_at) values (?, ?, ?, 'Vegan', now())", UUID.randomUUID(), confirmedId, questionId);
+        String expected = "registrationId,eventId,attendeeEmail,attendeeDisplayName,registrationType,status,"
+                + "checkInStatus,registeredAt,cancelledAt,checkedInAt,answers\n"
+                + "\"" + cancelledId + "\",\"" + eventId + "\",\"csv-cancelled@example.com\","
+                + "\"Csv Cancelled\",\"\",\"CANCELLED\",\"NOT_CHECKED_IN\",\"2026-01-02T11:00:00Z\","
+                + "\"2026-01-02T12:00:00Z\",\"\",\"\"\n"
+                + "\"" + confirmedId + "\",\"" + eventId + "\",\"csv-confirmed@example.com\","
+                + "\"Csv Confirmed\",\"VIP\",\"CONFIRMED\",\"NOT_CHECKED_IN\",\"2026-01-02T10:00:00Z\",\"\",\"\","
+                + "\"" + questionId + "=Vegan\"\n";
+
+        assertThat(mvc.get().uri("/api/organizer/events/{eventId}/registrations/export.csv", eventId)
+                        .headers(organizerHeaders(organizerId)))
+                .hasStatusOk()
+                .hasContentType("text/csv")
+                .hasHeader(HttpHeaders.CONTENT_DISPOSITION,
+                        "attachment; filename=\"qeue-event-" + eventId + "-registrations.csv\"")
+                .satisfies(content -> assertThat(content.getResponse().getContentAsString()).isEqualTo(expected));
     }
 
     private static Attendee attendee(String email) {

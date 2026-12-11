@@ -12,6 +12,7 @@ import org.springframework.http.MediaType;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
@@ -21,6 +22,9 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 class TicketIntegrationTests extends RegistrationIntegrationTest {
+    // Well formed but held by no registration
+    private static final String UNHELD_TICKET_CODE = "AAAAAAAAAAAAAAAA";
+
     @Test
     void cancelledRegistrationHasNoTicket() throws Exception {
         UUID eventId = UUID.randomUUID();
@@ -222,6 +226,56 @@ class TicketIntegrationTests extends RegistrationIntegrationTest {
                 .isEqualTo(CheckInStatus.NOT_CHECKED_IN);
         assertThat(outboxRows(late, "CheckInCompleted")).isZero();
         assertThat(outboxRows(early, "CheckInCompleted")).isEqualTo(1);
+    }
+
+    @Test
+    void checkInNormalisesCode_TIX6() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        UUID organizerId = UUID.randomUUID();
+        UUID attendeeId = UUID.randomUUID();
+        inventoryRepository.saveAndFlush(inventory(eventId, organizerId, 5, 0, EventStatus.PUBLISHED));
+        UUID registrationId = registerAndReadId(eventId, attendeeId, "normalise@example.com", "normalise");
+        String ticketCode = readTicketCode(registrationId, attendeeId, "normalise@example.com");
+        String typedCode = "  " + ticketCode.toLowerCase(Locale.ROOT) + " ";
+
+        assertThat(checkIn(organizerId, eventId, typedCode))
+                .hasStatusOk()
+                .bodyJson()
+                .hasPathSatisfying("$.registrationId", value -> assertThat(value).isEqualTo(registrationId.toString()))
+                .hasPathSatisfying("$.firstCheckIn", value -> assertThat(value).isEqualTo(true));
+    }
+
+    @Test
+    void unknownCodeIsNotFound_TIX7() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        UUID organizerId = UUID.randomUUID();
+        inventoryRepository.saveAndFlush(inventory(eventId, organizerId, 5, 0, EventStatus.PUBLISHED));
+
+        assertThat(checkIn(organizerId, eventId, UNHELD_TICKET_CODE))
+                .hasStatus(HttpStatus.NOT_FOUND)
+                .bodyJson()
+                .hasPathSatisfying("$.detail",
+                        value -> assertThat(value).isEqualTo("Registration not found for ticket code"));
+    }
+
+    @Test
+    void codeFromAnotherEventIsNotFound_TIX7() throws Exception {
+        UUID eventA = UUID.randomUUID();
+        UUID eventB = UUID.randomUUID();
+        UUID organizerId = UUID.randomUUID();
+        UUID attendeeId = UUID.randomUUID();
+        inventoryRepository.saveAndFlush(inventory(eventA, organizerId, 5, 0, EventStatus.PUBLISHED));
+        inventoryRepository.saveAndFlush(inventory(eventB, organizerId, 5, 0, EventStatus.PUBLISHED));
+        UUID registrationId = registerAndReadId(eventA, attendeeId, "other-event@example.com", "other-event");
+        String ticketCode = readTicketCode(registrationId, attendeeId, "other-event@example.com");
+
+        assertThat(checkIn(organizerId, eventB, ticketCode))
+                .hasStatus(HttpStatus.NOT_FOUND)
+                .bodyJson()
+                .hasPathSatisfying("$.detail",
+                        value -> assertThat(value).isEqualTo("Registration not found for ticket code"));
+        assertThat(registrationRepository.findById(registrationId).orElseThrow().getCheckInStatus())
+                .isEqualTo(CheckInStatus.NOT_CHECKED_IN);
     }
 
     @Test
