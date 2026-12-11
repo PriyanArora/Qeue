@@ -119,11 +119,15 @@ class InventoryProjectionIntegrationTests extends RegistrationIntegrationTest {
         UUID eventId = UUID.randomUUID();
         UUID typeId = UUID.randomUUID();
         UUID questionId = UUID.randomUUID();
-        String json = objectMapper.writeValueAsString(Map.of(
-                "eventType", "EventPublished", "eventId", eventId, "organizerId", UUID.randomUUID(), "title", "Shape",
-                "startsAt", Instant.now().plusSeconds(60), "capacity", 5, "venueName", "Hall", "timezone", "UTC",
-                "registrationTypes", List.of(Map.of("registrationTypeId", typeId, "name", "General", "capacity", 5)),
-                "registrationQuestions", List.of(textQuestion(questionId, true))));
+        String json = objectMapper.writeValueAsString(Map.ofEntries(
+                Map.entry("eventType", "EventPublished"), Map.entry("eventId", eventId),
+                Map.entry("organizerId", UUID.randomUUID()), Map.entry("title", "Shape"),
+                Map.entry("startsAt", Instant.now().plusSeconds(60)),
+                Map.entry("endsAt", Instant.now().plusSeconds(120)),
+                Map.entry("capacity", 5), Map.entry("venueName", "Hall"), Map.entry("timezone", "UTC"),
+                Map.entry("registrationTypes",
+                        List.of(Map.of("registrationTypeId", typeId, "name", "General", "capacity", 5))),
+                Map.entry("registrationQuestions", List.of(textQuestion(questionId, true)))));
 
         EventInventoryMessage message = objectMapper.readerFor(EventInventoryMessage.class)
                 .with(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
@@ -158,7 +162,9 @@ class InventoryProjectionIntegrationTests extends RegistrationIntegrationTest {
     void eventCancelledMessageMarksInventoryCancelled() throws Exception {
         UUID eventId = UUID.randomUUID();
         inventoryRepository.saveAndFlush(inventory(eventId, UUID.randomUUID(), 10, 0, EventStatus.PUBLISHED));
-        Instant startsAt = inventoryRepository.findById(eventId).orElseThrow().getStartsAt();
+        EventInventory published = inventoryRepository.findById(eventId).orElseThrow();
+        Instant startsAt = published.getStartsAt();
+        Instant endsAt = published.getEndsAt();
         registerAndReadId(eventId, UUID.randomUUID(), "seat-one@example.com", "seat-one");
         registerAndReadId(eventId, UUID.randomUUID(), "seat-two@example.com", "seat-two");
         registerAndReadId(eventId, UUID.randomUUID(), "seat-three@example.com", "seat-three");
@@ -171,8 +177,8 @@ class InventoryProjectionIntegrationTests extends RegistrationIntegrationTest {
         // The slim EventCancelled leaves the snapshot from EventPublished as it was
         assertThat(inventory)
                 .extracting(EventInventory::getTitle, EventInventory::getVenueName, EventInventory::getTimezone,
-                        EventInventory::getStartsAt, EventInventory::getCapacity)
-                .containsExactly("Inventory " + eventId, "Test Hall", "UTC", startsAt, 10);
+                        EventInventory::getStartsAt, EventInventory::getEndsAt, EventInventory::getCapacity)
+                .containsExactly("Inventory " + eventId, "Test Hall", "UTC", startsAt, endsAt, 10);
     }
 
     @Test
@@ -218,6 +224,7 @@ class InventoryProjectionIntegrationTests extends RegistrationIntegrationTest {
     @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
             "''                       | timezone     | timezone: must not be blank",
+            "''                       | endsAt       | endsAt: must not be null",
             "/registrationQuestions/0 | required     | registrationQuestions[0].required: must not be null",
             "/registrationQuestions/0 | questionType | registrationQuestions[0].questionType: must not be null"
     })

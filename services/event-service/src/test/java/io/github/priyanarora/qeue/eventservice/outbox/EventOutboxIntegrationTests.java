@@ -8,10 +8,12 @@ import org.springframework.http.MediaType;
 import tools.jackson.databind.JsonNode;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.within;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 class EventOutboxIntegrationTests extends EventIntegrationTest {
@@ -39,7 +41,8 @@ class EventOutboxIntegrationTests extends EventIntegrationTest {
 
     @Test
     void eventPublishedPayloadMatchesAsyncApi_OUT16() throws Exception {
-        UUID eventId = createDraftEvent("Contract Published " + UUID.randomUUID(), 20).id();
+        DraftEvent draft = createDraftEvent("Contract Published " + UUID.randomUUID(), 20);
+        UUID eventId = draft.id();
         assertThat(mvc.perform(post("/api/organizer/events/{eventId}/registration-types", eventId)
                         .headers(organizerHeaders())
                         .contentType(MediaType.APPLICATION_JSON)
@@ -55,6 +58,8 @@ class EventOutboxIntegrationTests extends EventIntegrationTest {
 
         String payload = outboxMessage(eventId, "EventPublished").orElseThrow().getPayloadJson();
         AsyncApiContract.assertPayloadMatches("EventPublished", payload);
+        assertThat(Instant.parse(objectMapper.readTree(payload).get("endsAt").asText()))
+                .isCloseTo(draft.endsAt(), within(1, ChronoUnit.MILLIS));
         assertThat(objectMapper.readTree(payload).get("registrationQuestions").valueStream()
                 .map(question -> question.get("questionId").asText() + " " + question.get("questionType").asText()))
                 .containsExactlyInAnyOrder(text + " TEXT", longText + " LONG_TEXT", yesNo + " YES_NO",

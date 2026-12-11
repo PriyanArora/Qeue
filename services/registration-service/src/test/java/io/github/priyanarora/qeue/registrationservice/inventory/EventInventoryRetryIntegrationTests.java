@@ -312,6 +312,7 @@ class EventInventoryRetryIntegrationTests {
                 Map.entry("organizerId", UUID.randomUUID()),
                 Map.entry("title", title),
                 Map.entry("startsAt", Instant.now().plusSeconds(86400)),
+                Map.entry("endsAt", Instant.now().plusSeconds(93600)),
                 Map.entry("venueName", "Test Hall"),
                 Map.entry("timezone", "UTC"),
                 Map.entry("capacity", 10),

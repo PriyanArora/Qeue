@@ -16,6 +16,7 @@ sealed interface EventMessagePayload {
             UUID organizerId,
             String title,
             Instant startsAt,
+            Instant endsAt,
             int capacity,
             String venueName,
             String timezone,

@@ -57,7 +57,7 @@ public class EventOutbox {
                         question.getId(), question.isRequired(), question.getQuestionType()))
                 .toList();
         save(event.getId(), new EventPublishedMessage(EventMessage.EVENT_PUBLISHED, event.getId(),
-                event.getOrganizerId(), event.getTitle(), event.getStartsAt(), event.getCapacity(),
+                event.getOrganizerId(), event.getTitle(), event.getStartsAt(), event.getEndsAt(), event.getCapacity(),
                 event.getVenueName(), event.getTimezone(), types, questions));
         // Written after EventPublished so registration-service never sees a survey for an unknown event
         surveyRepository.findFirstByEventIdOrderByCreatedAtDesc(event.getId())

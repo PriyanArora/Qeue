@@ -242,6 +242,7 @@ public abstract class RegistrationIntegrationTest {
                 "organizerId", UUID.randomUUID(),
                 "title", title,
                 "startsAt", Instant.now().plusSeconds(86400),
+                "endsAt", Instant.now().plusSeconds(93600),
                 "venueName", "Test Hall",
                 "timezone", "UTC",
                 "capacity", capacity
@@ -298,6 +299,7 @@ public abstract class RegistrationIntegrationTest {
         inventory.setTitle("Inventory " + eventId);
         inventory.setOrganizerId(organizerId);
         inventory.setStartsAt(Instant.now().plusSeconds(86400));
+        inventory.setEndsAt(Instant.now().plusSeconds(93600));
         inventory.setVenueName("Test Hall");
         inventory.setTimezone("UTC");
         inventory.setCapacity(capacity);

@@ -20,6 +20,7 @@ record EventInventoryMessage(
         @NotNull(groups = EventSnapshot.class) UUID organizerId,
         @NotBlank(groups = EventSnapshot.class) String title,
         @NotNull(groups = EventSnapshot.class) Instant startsAt,
+        @NotNull(groups = EventSnapshot.class) Instant endsAt,
         @NotNull(groups = EventSnapshot.class) @Min(value = 1, groups = EventSnapshot.class) Integer capacity,
         @NotBlank(groups = EventSnapshot.class) String venueName,
         @NotBlank(groups = EventSnapshot.class) String timezone,

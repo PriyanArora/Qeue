@@ -28,6 +28,9 @@ public class EventInventory {
     @Column(nullable = false)
     private Instant startsAt;
 
+    @Column(nullable = false)
+    private Instant endsAt;
+
     @Column(length = 160)
     private String venueName;
 
@@ -76,6 +79,14 @@ public class EventInventory {
 
     public void setStartsAt(Instant startsAt) {
         this.startsAt = startsAt;
+    }
+
+    public Instant getEndsAt() {
+        return endsAt;
+    }
+
+    public void setEndsAt(Instant endsAt) {
+        this.endsAt = endsAt;
     }
 
     public String getVenueName() {
