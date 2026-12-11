@@ -1,6 +1,5 @@
 package io.github.priyanarora.qeue.registrationservice.registration;
 
-import io.github.priyanarora.qeue.registrationservice.config.RegistrationRabbitConfig;
 import io.github.priyanarora.qeue.registrationservice.inventory.EventInventory;
 import io.github.priyanarora.qeue.registrationservice.inventory.EventInventoryRepository;
 import io.github.priyanarora.qeue.registrationservice.inventory.InventoryAccess;
@@ -8,6 +7,7 @@ import io.github.priyanarora.qeue.registrationservice.inventory.RegistrationQues
 import io.github.priyanarora.qeue.registrationservice.inventory.RegistrationQuestionInventoryRepository;
 import io.github.priyanarora.qeue.registrationservice.inventory.RegistrationTypeInventory;
 import io.github.priyanarora.qeue.registrationservice.inventory.RegistrationTypeInventoryRepository;
+import io.github.priyanarora.qeue.registrationservice.outbox.CancellationReason;
 import io.github.priyanarora.qeue.registrationservice.outbox.RegistrationOutbox;
 
 import org.springframework.data.domain.Page;
@@ -101,8 +101,7 @@ public class RegistrationService {
         Registration saved = registrationRepository.save(
                 Registration.confirm(eventId, attendee, type, request.idempotencyKey(), ticketCodes, now));
         saveRegistrationAnswers(saved.getId(), request.answers(), now);
-        outbox.add(saved, inventory, "RegistrationConfirmed",
-                RegistrationRabbitConfig.REGISTRATION_CONFIRMED_ROUTING_KEY, null);
+        outbox.confirmed(saved, inventory);
         return responses.toResponse(saved, inventory);
     }
 
@@ -119,8 +118,7 @@ public class RegistrationService {
 
         if (registration.cancel(Instant.now())) {
             releaseSeats(registration, inventory);
-            outbox.add(registration, inventory, "RegistrationCancelled",
-                    RegistrationRabbitConfig.REGISTRATION_CANCELLED_ROUTING_KEY, "ATTENDEE");
+            outbox.cancelled(registration, inventory, CancellationReason.ATTENDEE);
         }
 
         return responses.toResponse(registration, inventory);

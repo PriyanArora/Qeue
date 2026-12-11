@@ -26,7 +26,6 @@ import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import static io.github.priyanarora.qeue.registrationservice.config.RegistrationRabbitConfig.EXCHANGE;
-import static io.github.priyanarora.qeue.registrationservice.config.RegistrationRabbitConfig.REGISTRATION_CONFIRMED_ROUTING_KEY;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -62,7 +61,7 @@ class RegistrationOutboxPublisherIntegrationTests extends RegistrationIntegratio
         assertThat(confirmedRowStatus(registrationId)).isEqualTo(OutboxStatus.PUBLISHED);
         verify(rabbitTemplate, atLeastOnce()).convertAndSend(
                 eq(EXCHANGE),
-                eq(REGISTRATION_CONFIRMED_ROUTING_KEY),
+                eq(RegistrationMessage.CONFIRMED.routingKey()),
                 anyString(),
                 any(MessagePostProcessor.class),
                 any(CorrelationData.class)
@@ -124,7 +123,7 @@ class RegistrationOutboxPublisherIntegrationTests extends RegistrationIntegratio
         brokerAcks();
         outboxPublisher.publishPending();
         ArgumentCaptor<MessagePostProcessor> sent = ArgumentCaptor.forClass(MessagePostProcessor.class);
-        verify(rabbitTemplate).convertAndSend(eq(EXCHANGE), eq(REGISTRATION_CONFIRMED_ROUTING_KEY),
+        verify(rabbitTemplate).convertAndSend(eq(EXCHANGE), eq(RegistrationMessage.CONFIRMED.routingKey()),
                 eq(row.getPayloadJson()),
                 sent.capture(), any(CorrelationData.class));
         Message message = sent.getValue().postProcessMessage(new Message(new byte[0], new MessageProperties()));
@@ -180,7 +179,7 @@ class RegistrationOutboxPublisherIntegrationTests extends RegistrationIntegratio
         RegistrationOutboxMessage row = new RegistrationOutboxMessage();
         row.setAggregateId(UUID.randomUUID());
         row.setEventType("RegistrationConfirmed");
-        row.setRoutingKey(REGISTRATION_CONFIRMED_ROUTING_KEY);
+        row.setRoutingKey(RegistrationMessage.CONFIRMED.routingKey());
         row.setPayloadJson(payload);
         row.setStatus(OutboxStatus.PENDING);
         return row;

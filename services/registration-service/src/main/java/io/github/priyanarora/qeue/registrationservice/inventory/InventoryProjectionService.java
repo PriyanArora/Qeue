@@ -1,6 +1,6 @@
 package io.github.priyanarora.qeue.registrationservice.inventory;
 
-import io.github.priyanarora.qeue.registrationservice.config.RegistrationRabbitConfig;
+import io.github.priyanarora.qeue.registrationservice.outbox.CancellationReason;
 import io.github.priyanarora.qeue.registrationservice.outbox.RegistrationOutbox;
 import io.github.priyanarora.qeue.registrationservice.registration.Registration;
 import io.github.priyanarora.qeue.registrationservice.registration.RegistrationRepository;
@@ -111,8 +111,7 @@ class InventoryProjectionService {
                 typeInventories.get(registration.getRegistrationTypeId()).releaseSeat();
             }
 
-            outbox.add(registration, inventory, "RegistrationCancelled",
-                    RegistrationRabbitConfig.REGISTRATION_CANCELLED_ROUTING_KEY, "EVENT_CANCELLED");
+            outbox.cancelled(registration, inventory, CancellationReason.EVENT_CANCELLED);
         }
 
         return confirmed.size();

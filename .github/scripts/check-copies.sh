@@ -44,5 +44,6 @@ check test LockRaces.java event registration
 check test RabbitTestcontainersConfiguration.java event registration
 check test BrokerReadinessIntegrationTests.java event registration
 check test outbox/{Svc}OutboxBrokerIntegrationTests.java event registration
+check test outbox/AsyncApiContract.java event registration
 
 exit "$status"

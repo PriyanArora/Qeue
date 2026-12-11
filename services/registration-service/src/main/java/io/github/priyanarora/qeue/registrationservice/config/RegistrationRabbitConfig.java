@@ -22,9 +22,6 @@ public class RegistrationRabbitConfig {
     public static final String EVENT_PUBLISHED_ROUTING_KEY = "event.published.v1";
     public static final String EVENT_CANCELLED_ROUTING_KEY = "event.cancelled.v1";
     public static final String SURVEY_PUBLISHED_ROUTING_KEY = "survey.published.v1";
-    public static final String REGISTRATION_CONFIRMED_ROUTING_KEY = "registration.confirmed.v1";
-    public static final String REGISTRATION_CANCELLED_ROUTING_KEY = "registration.cancelled.v1";
-    public static final String CHECK_IN_COMPLETED_ROUTING_KEY = "checkin.completed.v1";
     public static final String INVENTORY_QUEUE = "registration.event-inventory";
     public static final String DEAD_LETTER_EXCHANGE = "registration.event-inventory.dlx";
     public static final String DEAD_LETTER_QUEUE = "registration.event-inventory.dlq";

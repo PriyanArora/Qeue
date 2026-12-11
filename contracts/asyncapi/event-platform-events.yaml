@@ -187,7 +187,8 @@ components:
           type: integer
     RegistrationNotificationMessage:
       type: object
-      required: [eventType, registrationId, eventId, eventTitle, attendeeEmail]
+      additionalProperties: false
+      required: [eventType, registrationId, eventId, eventTitle, startsAt, timezone, venueName, registrationTypeName, attendeeEmail, reason]
       properties:
         eventType:
           type: string
@@ -204,23 +205,31 @@ components:
         startsAt:
           type: string
           format: date-time
-        venueName:
+        timezone:
           type: string
+          minLength: 1
+          description: The event's IANA time zone id, for example Europe/London. Emails show times in it.
+        venueName:
+          type: [string, "null"]
         registrationTypeName:
           type: [string, "null"]
         attendeeEmail:
           type: string
           format: email
           minLength: 1
-        cancelledAt:
-          type: string
-          format: date-time
-          description: Present on RegistrationCancelled.
         reason:
-          type: string
-          enum: [ATTENDEE, EVENT_CANCELLED]
-          description: Present on RegistrationCancelled. ATTENDEE when the attendee cancelled, EVENT_CANCELLED when the event-cancel cascade did.
-        checkedInAt:
-          type: string
-          format: date-time
-          description: Present on CheckInCompleted.
+          type: [string, "null"]
+          enum: [ATTENDEE, EVENT_CANCELLED, null]
+          description: ATTENDEE when the attendee cancelled, EVENT_CANCELLED when the event-cancel cascade did. Null on the other kinds.
+      if:
+        properties:
+          eventType:
+            const: RegistrationCancelled
+      then:
+        properties:
+          reason:
+            enum: [ATTENDEE, EVENT_CANCELLED]
+      else:
+        properties:
+          reason:
+            const: null
