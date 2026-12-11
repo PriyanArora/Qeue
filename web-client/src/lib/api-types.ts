@@ -131,16 +131,6 @@ export interface components {
                 "application/problem+json": components["schemas"]["ProblemDetail"];
             };
         };
-        /** @description Conflict with the current state, for example a taken email, or an event that is no longer a draft, is cancelled or has already started. */
-        Conflict: {
-            headers: {
-                "X-Request-ID": components["headers"]["RequestId"];
-                [name: string]: unknown;
-            };
-            content: {
-                "application/problem+json": components["schemas"]["ProblemDetail"];
-            };
-        };
         /** @description nginx throttled this client IP. */
         TooManyRequests: {
             headers: {
@@ -183,6 +173,16 @@ export interface components {
                 "application/problem+json": components["schemas"]["ProblemDetail"];
             };
         };
+        /** @description Wrong role, a survey submit without a confirmed registration, or a sign-in before the email is verified. */
+        Forbidden: {
+            headers: {
+                "X-Request-ID": components["headers"]["RequestId"];
+                [name: string]: unknown;
+            };
+            content: {
+                "application/problem+json": components["schemas"]["ProblemDetail"];
+            };
+        };
     };
     parameters: never;
     requestBodies: never;
@@ -207,17 +207,14 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Registered user and token. */
-            201: {
+            /** @description Same answer for a new and a taken email. A new account is unverified and gets a verification email. */
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["AuthResponse"];
-                };
+                content?: never;
             };
             400: components["responses"]["BadRequest"];
-            409: components["responses"]["Conflict"];
             429: components["responses"]["TooManyRequests"];
             502: components["responses"]["BadGateway"];
             503: components["responses"]["ServiceUnavailable"];
@@ -248,6 +245,7 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             429: components["responses"]["TooManyRequests"];
             502: components["responses"]["BadGateway"];
             503: components["responses"]["ServiceUnavailable"];
@@ -961,7 +959,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["ProblemDetail"];
             };
         };
-        /** @description Wrong role, or a survey submit without a confirmed registration. */
+        /** @description Wrong role, a survey submit without a confirmed registration, or a sign-in before the email is verified. */
         Forbidden: {
             headers: {
                 "X-Request-ID": components["headers"]["RequestId"];
@@ -2144,7 +2142,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["ProblemDetail"];
             };
         };
-        /** @description Wrong role, or a survey submit without a confirmed registration. */
+        /** @description Wrong role, a survey submit without a confirmed registration, or a sign-in before the email is verified. */
         Forbidden: {
             headers: {
                 "X-Request-ID": components["headers"]["RequestId"];

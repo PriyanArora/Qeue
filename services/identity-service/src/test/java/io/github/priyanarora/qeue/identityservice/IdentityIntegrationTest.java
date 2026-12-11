@@ -8,6 +8,9 @@ import com.atlassian.oai.validator.report.LevelResolver;
 import com.atlassian.oai.validator.report.ValidationReport;
 import com.atlassian.oai.validator.whitelist.ValidationErrorsWhitelist;
 import io.github.priyanarora.qeue.identityservice.account.LoginLockout;
+import io.github.priyanarora.qeue.identityservice.user.User;
+import io.github.priyanarora.qeue.identityservice.user.UserRepository;
+import io.github.priyanarora.qeue.identityservice.user.UserRole;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -18,8 +21,8 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.MockMvcBuilderCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.bean.override.convention.TestBean;
@@ -82,6 +85,7 @@ public abstract class IdentityIntegrationTest {
                                     (message, operation, request, response) -> request.getPath().startsWith(ACTUATOR))))
             .build();
     protected static final String PASSWORD = "ValidPassword1!";
+    private static final String VERIFY_USER = "UPDATE identity_users SET email_verified_at = now() WHERE id = ?";
     // The one clock every identity bean reads, moved by tests and reset before each
     protected static final MutableClock CLOCK = MutableClock.epochUTC();
 
@@ -109,6 +113,12 @@ public abstract class IdentityIntegrationTest {
     @MockitoBean
     protected RabbitTemplate rabbitTemplate;
 
+    @Autowired
+    protected UserRepository userRepository;
+
+    @Autowired
+    protected JdbcTemplate jdbcTemplate;
+
     @TestBean
     private Clock clock;
 
@@ -122,17 +132,29 @@ public abstract class IdentityIntegrationTest {
         CLOCK.setInstant(Instant.now().truncatedTo(ChronoUnit.MILLIS));
     }
 
-    /** A user who signed up through the API. */
-    protected record SignedUp(UUID userId, String accessToken) {
-    }
-
-    protected SignedUp signUp(String email, String displayName, String role) throws Exception {
-        MvcTestResult result = mvc.perform(post("/api/auth/register")
+    /** Sends a sign-up through the API. */
+    protected MvcTestResult signUp(String email, String displayName, String role) {
+        return mvc.perform(post("/api/auth/register")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(registerRequest(email, displayName, role)));
-        assertThat(result).hasStatus(HttpStatus.CREATED);
+    }
+
+    /** A verified user written straight to the database, with the password PASSWORD. */
+    protected UUID createVerifiedUser(String email, String displayName, String role) {
+        User user = userRepository.save(
+                new User(email, passwordEncoder.encode(PASSWORD), displayName, UserRole.valueOf(role)));
+        jdbcTemplate.update(VERIFY_USER, user.getId());
+        return user.getId();
+    }
+
+    /** Signs in with PASSWORD and returns the access token. */
+    protected String signIn(String email) throws Exception {
+        MvcTestResult result = mvc.perform(post("/api/auth/login")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(loginRequest(email, PASSWORD)));
+        assertThat(result).hasStatusOk();
         JsonNode body = objectMapper.readTree(result.getResponse().getContentAsString());
-        return new SignedUp(UUID.fromString(body.get("userId").asText()), body.get("accessToken").asText());
+        return body.get("accessToken").asText();
     }
 
     /** Checks a response that has no operation of its own, such as a 405 or a 500, against default. */

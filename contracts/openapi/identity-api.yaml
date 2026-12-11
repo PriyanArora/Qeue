@@ -25,16 +25,10 @@ paths:
                   displayName: Local Attendee
                   role: ATTENDEE
       responses:
-        "201":
-          description: Registered user and token.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AuthResponse"
+        "202":
+          description: Same answer for a new and a taken email. A new account is unverified and gets a verification email.
         "400":
           $ref: "common.yaml#/components/responses/BadRequest"
-        "409":
-          $ref: "common.yaml#/components/responses/Conflict"
         "429":
           $ref: "common.yaml#/components/responses/TooManyRequests"
         "502":
@@ -69,6 +63,8 @@ paths:
           $ref: "common.yaml#/components/responses/BadRequest"
         "401":
           $ref: "common.yaml#/components/responses/Unauthorized"
+        "403":
+          $ref: "common.yaml#/components/responses/Forbidden"
         "429":
           $ref: "common.yaml#/components/responses/TooManyRequests"
         "502":

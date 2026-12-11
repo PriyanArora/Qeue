@@ -166,7 +166,7 @@ class LoginLockoutIntegrationTests extends IdentityIntegrationTest {
     void lockoutLogCarriesUserIdNotEmail_OBS3(CapturedOutput output) throws Exception {
         String email = randomEmail("log");
         String unknownEmail = randomEmail("log-unknown");
-        UUID userId = signUp(email, "Log User", "ATTENDEE").userId();
+        UUID userId = createVerifiedUser(email, "Log User", "ATTENDEE");
 
         fail(email, MAX_FAILURES);
         fail(unknownEmail, MAX_FAILURES);
@@ -180,9 +180,9 @@ class LoginLockoutIntegrationTests extends IdentityIntegrationTest {
                 .doesNotContain(WRONG_PASSWORD);
     }
 
-    private String signedUpEmail(String prefix) throws Exception {
+    private String signedUpEmail(String prefix) {
         String email = randomEmail(prefix);
-        signUp(email, "Lockout User", "ATTENDEE");
+        createVerifiedUser(email, "Lockout User", "ATTENDEE");
         return email;
     }
 

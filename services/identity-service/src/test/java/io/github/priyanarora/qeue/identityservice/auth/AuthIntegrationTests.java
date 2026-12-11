@@ -69,10 +69,11 @@ class AuthIntegrationTests extends IdentityIntegrationTest {
 
     @Test
     void storedHashCarriesBcryptPrefix_AUTH23() throws Exception {
-        UUID userId = signUp(randomEmail("prefix"), "Prefix User", "ATTENDEE").userId();
+        String email = randomEmail("prefix");
+        assertThat(signUp(email, "Prefix User", "ATTENDEE")).hasStatus(HttpStatus.ACCEPTED);
 
-        String hash = jdbc.queryForObject("select password_hash from identity_users where id = ?",
-                String.class, userId);
+        String hash = jdbc.queryForObject("select password_hash from identity_users where email = ?",
+                String.class, email);
 
         assertThat(hash).startsWith("{bcrypt}$2");
     }
@@ -96,38 +97,9 @@ class AuthIntegrationTests extends IdentityIntegrationTest {
     }
 
     @Test
-    void registersUserAndReturnsToken() throws Exception {
-        String email = randomEmail("register");
-
-        assertThat(mvc.perform(post("/api/auth/register")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(registerRequest(email, "Register User", "ORGANIZER"))))
-                .hasStatus(HttpStatus.CREATED)
-                .bodyJson()
-                .hasPathSatisfying("$.email", value -> assertThat(value).isEqualTo(email))
-                .hasPathSatisfying("$.role", value -> assertThat(value).isEqualTo("ORGANIZER"))
-                .hasPathSatisfying("$.tokenType", value -> assertThat(value).isEqualTo("Bearer"))
-                .hasPathSatisfying("$.accessToken", value -> assertThat(value).isNotEmpty());
-    }
-
-    @Test
-    void rejectsDuplicateEmail() throws Exception {
-        String email = randomEmail("duplicate");
-        signUp(email, "Duplicate User", "ATTENDEE");
-
-        assertThat(mvc.perform(post("/api/auth/register")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(registerRequest(email.toUpperCase(), "Duplicate User", "ATTENDEE"))))
-                .hasStatus(HttpStatus.CONFLICT)
-                .hasContentType(MediaType.APPLICATION_PROBLEM_JSON)
-                .bodyJson()
-                .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo("Email is already registered"));
-    }
-
-    @Test
     void logsInWithValidCredentials() throws Exception {
         String email = randomEmail("login");
-        signUp(email, "Login User", "ATTENDEE");
+        createVerifiedUser(email, "Login User", "ATTENDEE");
 
         assertThat(mvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -165,7 +137,7 @@ class AuthIntegrationTests extends IdentityIntegrationTest {
         String knownEmail = randomEmail("known");
         String unknownEmail = randomEmail("unknown");
         String wrongPassword = "WrongPassword1!";
-        UUID userId = signUp(knownEmail, "Known User", "ATTENDEE").userId();
+        UUID userId = createVerifiedUser(knownEmail, "Known User", "ATTENDEE");
 
         assertThat(mvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -188,13 +160,9 @@ class AuthIntegrationTests extends IdentityIntegrationTest {
     void mixedCaseEmailLogsInAsSameAccount_AUTH12() throws Exception {
         String localPart = "mixed.case-" + UUID.randomUUID();
         String storedEmail = localPart + "@example.com";
-        assertThat(mvc.perform(post("/api/auth/register")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(registerRequest(
-                                " " + localPart.toUpperCase() + "@Example.COM ", "Mixed Case User", "ATTENDEE"))))
-                .hasStatus(HttpStatus.CREATED)
-                .bodyJson()
-                .hasPathSatisfying("$.email", value -> assertThat(value).isEqualTo(storedEmail));
+        assertThat(signUp(" " + localPart.toUpperCase() + "@Example.COM ", "Mixed Case User", "ATTENDEE"))
+                .hasStatus(HttpStatus.ACCEPTED);
+        jdbc.update("update identity_users set email_verified_at = now() where email = ?", storedEmail);
 
         assertThat(mvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -203,10 +171,9 @@ class AuthIntegrationTests extends IdentityIntegrationTest {
                 .bodyJson()
                 .hasPathSatisfying("$.email", value -> assertThat(value).isEqualTo(storedEmail));
 
-        assertThat(mvc.perform(post("/api/auth/register")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(registerRequest(storedEmail.toUpperCase(), "Mixed Case User", "ATTENDEE"))))
-                .hasStatus(HttpStatus.CONFLICT);
+        assertThat(signUp(storedEmail.toUpperCase(), "Mixed Case User", "ATTENDEE")).hasStatus(HttpStatus.ACCEPTED);
+        assertThat(jdbc.queryForObject("select count(*) from identity_users where email = ?", int.class, storedEmail))
+                .isEqualTo(1);
     }
 
     @ParameterizedTest
@@ -284,7 +251,7 @@ class AuthIntegrationTests extends IdentityIntegrationTest {
         assertThat(mvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(registerRequest(randomEmail("limit"), password))))
-                .hasStatus(HttpStatus.CREATED);
+                .hasStatus(HttpStatus.ACCEPTED);
     }
 
     private String registerRequest(String email, String password) {
@@ -299,7 +266,7 @@ class AuthIntegrationTests extends IdentityIntegrationTest {
     @Test
     void unknownEmailGetsSameResponseAsWrongPasswordAndStillRunsBcrypt() throws Exception {
         String email = randomEmail("known");
-        signUp(email, "Known User", "ATTENDEE");
+        createVerifiedUser(email, "Known User", "ATTENDEE");
 
         String wrongPasswordBody = assertThat(mvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -330,7 +297,8 @@ class AuthIntegrationTests extends IdentityIntegrationTest {
             return call.callRealMethod();
         }).when(passwordEncoder).matches(any(), any());
         String email = randomEmail("bcrypt");
-        signUp(email, "Bcrypt User", "ATTENDEE");
+        assertThat(signUp(email, "Bcrypt User", "ATTENDEE")).hasStatus(HttpStatus.ACCEPTED);
+        jdbc.update("update identity_users set email_verified_at = now() where email = ?", email);
 
         assertThat(mvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -348,19 +316,20 @@ class AuthIntegrationTests extends IdentityIntegrationTest {
     @Test
     void issuesRs256TokenWithAudienceThatThePublicKeyVerifies_AUTH17() throws Exception {
         String email = randomEmail("token");
-        SignedUp user = signUp(email, "Token User", "ORGANIZER");
+        UUID userId = createVerifiedUser(email, "Token User", "ORGANIZER");
+        String accessToken = signIn(email);
 
         // Same checks the gateway runs: public key, RS256, issuer and audience
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withPublicKey(TestKeys.publicKey()).build();
         decoder.setJwtValidator(JwtValidators.createDefaultWithValidators(
                 new JwtIssuerValidator("qeue-identity"),
                 new JwtAudienceValidator("qeue-gateway")));
-        Jwt jwt = decoder.decode(user.accessToken());
+        Jwt jwt = decoder.decode(accessToken);
 
         assertThat(jwt.getHeaders()).containsEntry("alg", "RS256");
         assertThat(jwt.getClaimAsString("iss")).isEqualTo("qeue-identity");
         assertThat(jwt.getAudience()).containsExactly("qeue-gateway");
-        assertThat(jwt.getSubject()).isEqualTo(user.userId().toString());
+        assertThat(jwt.getSubject()).isEqualTo(userId.toString());
         assertThat(jwt.getClaimAsString("email")).isEqualTo(email);
         assertThat(jwt.getClaimAsString("name")).isEqualTo("Token User");
         assertThat(jwt.getClaimAsString("role")).isEqualTo("ORGANIZER");
@@ -371,7 +340,7 @@ class AuthIntegrationTests extends IdentityIntegrationTest {
     @Test
     void returnsCurrentUserFromGatewayHeader() throws Exception {
         String email = randomEmail("me");
-        UUID userId = signUp(email, "Me User", "ORGANIZER").userId();
+        UUID userId = createVerifiedUser(email, "Me User", "ORGANIZER");
 
         assertThat(mvc.perform(get("/api/auth/me")
                         .header("X-User-Id", userId)
@@ -399,7 +368,7 @@ class AuthIntegrationTests extends IdentityIntegrationTest {
     @ValueSource(strings = {"ADMIN", "organizer"})
     void unknownRoleHeaderIsUnauthorized_AUTH10(String role) throws Exception {
         String email = randomEmail("role");
-        UUID userId = signUp(email, "Role User", "ORGANIZER").userId();
+        UUID userId = createVerifiedUser(email, "Role User", "ORGANIZER");
 
         assertThat(mvc.perform(get("/api/auth/me")
                         .header("X-User-Id", userId)

@@ -67,7 +67,7 @@ components:
           schema:
             $ref: "#/components/schemas/ProblemDetail"
     Forbidden:
-      description: Wrong role, or a survey submit without a confirmed registration.
+      description: Wrong role, a survey submit without a confirmed registration, or a sign-in before the email is verified.
       headers:
         X-Request-ID:
           $ref: "#/components/headers/RequestId"

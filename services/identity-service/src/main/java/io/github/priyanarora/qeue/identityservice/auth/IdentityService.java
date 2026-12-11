@@ -1,6 +1,10 @@
 package io.github.priyanarora.qeue.identityservice.auth;
 
+import io.github.priyanarora.qeue.identityservice.account.AccountTokens;
+import io.github.priyanarora.qeue.identityservice.account.AccountTokens.IssuedToken;
 import io.github.priyanarora.qeue.identityservice.account.LoginLockout;
+import io.github.priyanarora.qeue.identityservice.account.TokenPurpose;
+import io.github.priyanarora.qeue.identityservice.outbox.IdentityOutbox;
 import io.github.priyanarora.qeue.identityservice.token.TokenIssuer;
 import io.github.priyanarora.qeue.identityservice.user.User;
 import io.github.priyanarora.qeue.identityservice.user.UserRepository;
@@ -11,6 +15,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Optional;
@@ -21,31 +26,40 @@ class IdentityService {
     private static final Logger log = LoggerFactory.getLogger(IdentityService.class);
     // Logged for a failed login whose email matches no account
     private static final String UNKNOWN_USER = "none";
+    private static final String UNVERIFIED = "Confirm your email before signing in.";
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final TokenIssuer tokenIssuer;
     private final LoginLockout loginLockout;
+    private final AccountTokens accountTokens;
+    private final IdentityOutbox outbox;
+    private final TransactionTemplate transactionTemplate;
     private final String dummyPasswordHash;
 
     public IdentityService(UserRepository userRepository,
                            PasswordEncoder passwordEncoder,
                            TokenIssuer tokenIssuer,
-                           LoginLockout loginLockout) {
+                           LoginLockout loginLockout,
+                           AccountTokens accountTokens,
+                           IdentityOutbox outbox,
+                           TransactionTemplate transactionTemplate) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.tokenIssuer = tokenIssuer;
         this.loginLockout = loginLockout;
+        this.accountTokens = accountTokens;
+        this.outbox = outbox;
+        this.transactionTemplate = transactionTemplate;
         this.dummyPasswordHash = passwordEncoder.encode("dummy-password-for-unknown-emails");
     }
 
-    // No transaction here so BCrypt never holds a database connection
-    public AuthResponseDTO register(RegisterRequestDTO request) {
-        User user = new User(request.email(), passwordEncoder.encode(request.password()),
-                request.displayName().trim(), request.role());
-
-        // saveAndFlush so a duplicate email fails here as a 409 from the handler, not at commit
-        return toAuthResponse(userRepository.saveAndFlush(user));
+    // BCrypt runs before the transaction, and a taken email answers like a new one
+    public void register(RegisterRequestDTO request) {
+        String passwordHash = passwordEncoder.encode(request.password());
+        transactionTemplate.executeWithoutResult(status -> userRepository
+                .insertIfEmailFree(request.email(), passwordHash, request.displayName().trim(), request.role().name())
+                .ifPresent(userId -> requestVerification(userId, request.email())));
     }
 
     public AuthResponseDTO login(LoginRequestDTO request) {
@@ -69,6 +83,11 @@ class IdentityService {
         }
 
         loginLockout.clear(email);
+
+        if (!user.get().isEmailVerified()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, UNVERIFIED);
+        }
+
         return toAuthResponse(user.get());
     }
 
@@ -78,6 +97,11 @@ class IdentityService {
                 .orElseThrow(() -> new ResponseStatusException(
                         HttpStatus.UNAUTHORIZED, "Current user no longer exists"));
         return AuthMapper.toUser(user);
+    }
+
+    private void requestVerification(UUID userId, String email) {
+        IssuedToken issued = accountTokens.issue(userId, TokenPurpose.VERIFY_EMAIL);
+        outbox.verificationRequested(userId, issued.id(), email, issued.token());
     }
 
     private AuthResponseDTO toAuthResponse(User user) {

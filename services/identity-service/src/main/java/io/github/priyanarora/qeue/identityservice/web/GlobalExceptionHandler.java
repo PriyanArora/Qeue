@@ -1,11 +1,9 @@
 package io.github.priyanarora.qeue.identityservice.web;
 
 import jakarta.servlet.http.HttpServletRequest;
-import org.hibernate.exception.ConstraintViolationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessResourceFailureException;
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.TransientDataAccessException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -25,9 +23,6 @@ import java.util.Map;
 @RestControllerAdvice
 class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
-    // Only these unique constraints are business conflicts, every other violation is a bug
-    private static final Map<String, String> CONFLICTS = Map.of(
-            "uk_identity_users_email", "Email is already registered");
 
     // The web client maps "fields" onto form inputs
     @Override
@@ -42,22 +37,6 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         body.setDetail("Validation failed");
         body.setProperty("fields", fields);
         return handleExceptionInternal(ex, body, headers, status, request);
-    }
-
-    @ExceptionHandler(DataIntegrityViolationException.class)
-    public ProblemDetail handleDataIntegrityViolation(DataIntegrityViolationException ex,
-                                                      HttpServletRequest request) {
-        String conflict = null;
-
-        if (ex.getCause() instanceof ConstraintViolationException violation) {
-            conflict = CONFLICTS.get(violation.getConstraintName());
-        }
-
-        if (conflict == null) {
-            return handleUnexpected(ex, request);
-        }
-
-        return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, conflict);
     }
 
     /** A lock wait, a statement or a pooled connection wait ran past its limit, so nothing changed. */
