@@ -179,10 +179,6 @@ public class Registration {
         return ticketCodeHash;
     }
 
-    public String getIdempotencyKey() {
-        return idempotencyKey;
-    }
-
     public Instant getCreatedAt() {
         return createdAt;
     }
