@@ -83,7 +83,7 @@
                                 </module>
                                 <module name="RegexpMultiline">
                                     <property name="format"
-                                              value="^(?![ \t]*//)[^\n]*[^{\s][ \t]*\n[ \t]*(?:(?:if|for|while|switch)[ \t]*\(|try[ \t]*[({])"/>
+                                              value="^(?![ \t]*//)[^\n]*[^{\s][ \t]*\n(?:[ \t]*//[^\n]*\n)*[ \t]*(?:(?:if|for|while|switch)[ \t]*\(|try[ \t]*[({]|do[ \t]*\{)"/>
                                     <property name="message" value="Blank line needed before a block"/>
                                 </module>
                                 <module name="RegexpMultiline">

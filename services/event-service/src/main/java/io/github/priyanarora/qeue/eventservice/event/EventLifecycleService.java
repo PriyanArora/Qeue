@@ -103,6 +103,7 @@ public class EventLifecycleService {
         }
 
         event.setStatus(EventStatus.CANCELLED);
+
         // A draft was never announced, so no other service has anything to cancel.
         if (previousStatus == EventStatus.PUBLISHED) {
             outbox.eventMessage(event, "EventCancelled", EVENT_CANCELLED_ROUTING_KEY);
