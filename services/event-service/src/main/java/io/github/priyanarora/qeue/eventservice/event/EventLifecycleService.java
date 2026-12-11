@@ -2,6 +2,8 @@ package io.github.priyanarora.qeue.eventservice.event;
 
 import io.github.priyanarora.qeue.eventservice.outbox.EventOutbox;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -21,6 +23,7 @@ import static org.springframework.http.HttpStatus.BAD_REQUEST;
 /** Event drafts, publish and cancel, plus the public and organizer event reads. */
 @Service
 public class EventLifecycleService {
+    private static final Logger log = LoggerFactory.getLogger(EventLifecycleService.class);
     // Soonest first for attendees, latest first for organizers, the id breaks ties so pages never overlap
     private static final Sort PUBLIC_ORDER = Sort.by("startsAt", "id");
     private static final Sort ORGANIZER_ORDER = Sort.by(Sort.Direction.DESC, "startsAt", "id");
@@ -81,7 +84,9 @@ public class EventLifecycleService {
         Event event = access.lockOwnedEvent(organizerId, eventId);
         event.publish(Instant.now());
         outbox.eventPublished(event);
-        return flushedDetail(event);
+        EventDetailResponseDTO detail = flushedDetail(event);
+        log.info("Event published action=event_published userId={} eventId={}", organizerId, eventId);
+        return detail;
     }
 
     @Transactional
@@ -93,7 +98,9 @@ public class EventLifecycleService {
             outbox.eventCancelled(event);
         }
 
-        return flushedDetail(event);
+        EventDetailResponseDTO detail = flushedDetail(event);
+        log.info("Event cancelled action=event_cancelled userId={} eventId={}", organizerId, eventId);
+        return detail;
     }
 
     // Session writes hold the same event lock, so no session can move in after this check

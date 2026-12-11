@@ -4,6 +4,8 @@ import io.github.priyanarora.qeue.identityservice.token.TokenIssuer;
 import io.github.priyanarora.qeue.identityservice.user.User;
 import io.github.priyanarora.qeue.identityservice.user.UserRepository;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -15,6 +17,10 @@ import java.util.UUID;
 
 @Service
 class IdentityService {
+    private static final Logger log = LoggerFactory.getLogger(IdentityService.class);
+    // Logged for a failed login whose email matches no account
+    private static final String UNKNOWN_USER = "none";
+
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final TokenIssuer tokenIssuer;
@@ -49,6 +55,8 @@ class IdentityService {
         boolean passwordMatches = passwordEncoder.matches(request.password(), passwordHash);
 
         if (user.isEmpty() || !passwordMatches) {
+            log.warn("Login failed action=login_failed userId={}", user.map(User::getId).map(UUID::toString)
+                    .orElse(UNKNOWN_USER));
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid email or password");
         }
 

@@ -1,5 +1,7 @@
 package io.github.priyanarora.qeue.registrationservice.inventory;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -10,6 +12,8 @@ import static org.springframework.http.HttpStatus.NOT_FOUND;
 /** Loads or locks an event's inventory and checks the organizer owns it, for every service that needs one. */
 @Component
 public class InventoryAccess {
+    private static final Logger log = LoggerFactory.getLogger(InventoryAccess.class);
+
     private final EventInventoryRepository inventoryRepository;
 
     InventoryAccess(EventInventoryRepository inventoryRepository) {
@@ -40,6 +44,8 @@ public class InventoryAccess {
     private void requireOwner(EventInventory inventory, UUID organizerId) {
         // Another organizer's event looks missing, so its id reveals nothing
         if (!inventory.getOrganizerId().equals(organizerId)) {
+            log.warn("Event of another organizer action=ownership_denied userId={} eventId={}", organizerId,
+                    inventory.getEventId());
             throw eventNotFound();
         }
     }

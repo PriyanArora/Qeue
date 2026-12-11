@@ -36,6 +36,7 @@ public class RegistrationService {
     private final EventInventoryRepository inventoryRepository;
     private final InventoryAccess inventoryAccess;
     private final RegistrationRepository registrationRepository;
+    private final RegistrationAccess registrationAccess;
     private final RegistrationAnswerRepository answerRepository;
     private final RegistrationTypeInventoryRepository typeInventoryRepository;
     private final RegistrationQuestionInventoryRepository questionInventoryRepository;
@@ -46,6 +47,7 @@ public class RegistrationService {
     public RegistrationService(EventInventoryRepository inventoryRepository,
                                InventoryAccess inventoryAccess,
                                RegistrationRepository registrationRepository,
+                               RegistrationAccess registrationAccess,
                                RegistrationAnswerRepository answerRepository,
                                RegistrationTypeInventoryRepository typeInventoryRepository,
                                RegistrationQuestionInventoryRepository questionInventoryRepository,
@@ -55,6 +57,7 @@ public class RegistrationService {
         this.inventoryRepository = inventoryRepository;
         this.inventoryAccess = inventoryAccess;
         this.registrationRepository = registrationRepository;
+        this.registrationAccess = registrationAccess;
         this.answerRepository = answerRepository;
         this.typeInventoryRepository = typeInventoryRepository;
         this.questionInventoryRepository = questionInventoryRepository;
@@ -111,10 +114,7 @@ public class RegistrationService {
         UUID eventId = registrationRepository.findEventIdById(registrationId)
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Registration not found"));
         EventInventory inventory = inventoryAccess.lock(eventId);
-        // Another attendee's registration looks missing, so its id reveals nothing
-        Registration registration = registrationRepository.findById(registrationId)
-                .filter(found -> found.getAttendeeId().equals(attendeeId))
-                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Registration not found"));
+        Registration registration = registrationAccess.findOwned(registrationId, attendeeId);
 
         if (registration.cancel(Instant.now())) {
             releaseSeats(registration, inventory);
