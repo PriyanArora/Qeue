@@ -899,7 +899,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["ProblemDetail"];
             };
         };
-        /** @description Not found. */
+        /** @description Not found, or not the caller's own. */
         NotFound: {
             headers: {
                 "X-Request-ID": components["headers"]["RequestId"];
@@ -921,7 +921,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["ProblemDetail"];
             };
         };
-        /** @description Forbidden. */
+        /** @description Wrong role. */
         Forbidden: {
             headers: {
                 "X-Request-ID": components["headers"]["RequestId"];
@@ -2066,7 +2066,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["ProblemDetail"];
             };
         };
-        /** @description Forbidden. */
+        /** @description Wrong role. */
         Forbidden: {
             headers: {
                 "X-Request-ID": components["headers"]["RequestId"];
@@ -2076,7 +2076,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["ProblemDetail"];
             };
         };
-        /** @description Not found. */
+        /** @description Not found, or not the caller's own. */
         NotFound: {
             headers: {
                 "X-Request-ID": components["headers"]["RequestId"];

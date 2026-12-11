@@ -10,13 +10,20 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
 import java.util.UUID;
 
+import static org.springframework.http.HttpStatus.CONFLICT;
+
 @Entity
 @Table(name = "events")
 public class Event {
+    private static final String DRAFT_ONLY = "Only draft events can be changed";
+    private static final String CANCELLED = "Cancelled events cannot be changed";
+    private static final String ALREADY_STARTED = "Events that have already started cannot be published";
+
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     private UUID id;
@@ -63,7 +70,7 @@ public class Event {
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 24)
-    private EventStatus status;
+    private EventStatus status = EventStatus.DRAFT;
 
     @Column(nullable = false)
     @CreationTimestamp
@@ -185,8 +192,37 @@ public class Event {
         return status;
     }
 
-    public void setStatus(EventStatus status) {
-        this.status = status;
+    public boolean isPublished() {
+        return status == EventStatus.PUBLISHED;
+    }
+
+    public void requireDraft() {
+        if (status != EventStatus.DRAFT) {
+            throw new ResponseStatusException(CONFLICT, DRAFT_ONLY);
+        }
+    }
+
+    public void requireNotCancelled() {
+        if (status == EventStatus.CANCELLED) {
+            throw new ResponseStatusException(CONFLICT, CANCELLED);
+        }
+    }
+
+    public void publish(Instant now) {
+        requireDraft();
+
+        if (!startsAt.isAfter(now)) {
+            throw new ResponseStatusException(CONFLICT, ALREADY_STARTED);
+        }
+
+        status = EventStatus.PUBLISHED;
+    }
+
+    /** Cancels the event and returns whether it was published, so other services must hear of it. */
+    public boolean cancel() {
+        boolean wasPublished = isPublished();
+        status = EventStatus.CANCELLED;
+        return wasPublished;
     }
 
     public Instant getCreatedAt() {

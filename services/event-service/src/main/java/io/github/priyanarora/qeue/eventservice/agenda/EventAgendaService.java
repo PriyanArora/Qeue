@@ -51,7 +51,7 @@ class EventAgendaService {
 
     @Transactional
     public SpeakerResponseDTO createSpeaker(UUID organizerId, UUID eventId, SpeakerRequestDTO request) {
-        access.findWritableOwnedEvent(organizerId, eventId);
+        access.lockOwnedEvent(organizerId, eventId).requireNotCancelled();
         Speaker speaker = new Speaker();
         speaker.setEventId(eventId);
         applySpeakerRequest(speaker, request);
@@ -60,7 +60,7 @@ class EventAgendaService {
 
     @Transactional
     public SpeakerResponseDTO updateSpeaker(UUID organizerId, UUID eventId, UUID speakerId, SpeakerRequestDTO request) {
-        access.findWritableOwnedEvent(organizerId, eventId);
+        access.lockOwnedEvent(organizerId, eventId).requireNotCancelled();
         Speaker speaker = findSpeaker(eventId, speakerId);
         applySpeakerRequest(speaker, request);
         return AgendaMapper.toSpeaker(speaker);
@@ -68,7 +68,7 @@ class EventAgendaService {
 
     @Transactional
     public void deleteSpeaker(UUID organizerId, UUID eventId, UUID speakerId) {
-        access.findWritableOwnedEvent(organizerId, eventId);
+        access.lockOwnedEvent(organizerId, eventId).requireNotCancelled();
         Speaker speaker = findSpeaker(eventId, speakerId);
         speakerRepository.delete(speaker);
     }
@@ -89,7 +89,8 @@ class EventAgendaService {
 
     @Transactional
     public SessionResponseDTO createSession(UUID organizerId, UUID eventId, SessionRequestDTO request) {
-        Event event = access.findWritableOwnedEvent(organizerId, eventId);
+        Event event = access.lockOwnedEvent(organizerId, eventId);
+        event.requireNotCancelled();
         validateSessionRequest(event, request);
         EventSession session = new EventSession();
         session.setEventId(eventId);
@@ -101,7 +102,8 @@ class EventAgendaService {
 
     @Transactional
     public SessionResponseDTO updateSession(UUID organizerId, UUID eventId, UUID sessionId, SessionRequestDTO request) {
-        Event event = access.findWritableOwnedEvent(organizerId, eventId);
+        Event event = access.lockOwnedEvent(organizerId, eventId);
+        event.requireNotCancelled();
         validateSessionRequest(event, request);
         EventSession session = findSession(eventId, sessionId);
         applySessionRequest(session, request);
@@ -111,7 +113,7 @@ class EventAgendaService {
 
     @Transactional
     public void deleteSession(UUID organizerId, UUID eventId, UUID sessionId) {
-        access.findWritableOwnedEvent(organizerId, eventId);
+        access.lockOwnedEvent(organizerId, eventId).requireNotCancelled();
         EventSession session = findSession(eventId, sessionId);
         sessionRepository.delete(session);
     }

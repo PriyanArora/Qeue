@@ -50,7 +50,7 @@ components:
           schema:
             $ref: "#/components/schemas/ProblemDetail"
     Forbidden:
-      description: Forbidden.
+      description: Wrong role.
       headers:
         X-Request-ID:
           $ref: "#/components/headers/RequestId"
@@ -59,7 +59,7 @@ components:
           schema:
             $ref: "#/components/schemas/ProblemDetail"
     NotFound:
-      description: Not found.
+      description: Not found, or not the caller's own.
       headers:
         X-Request-ID:
           $ref: "#/components/headers/RequestId"

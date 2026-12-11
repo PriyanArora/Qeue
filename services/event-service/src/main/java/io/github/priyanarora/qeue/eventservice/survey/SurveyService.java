@@ -2,7 +2,6 @@ package io.github.priyanarora.qeue.eventservice.survey;
 
 import io.github.priyanarora.qeue.eventservice.event.Event;
 import io.github.priyanarora.qeue.eventservice.event.EventAccess;
-import io.github.priyanarora.qeue.eventservice.event.EventStatus;
 import io.github.priyanarora.qeue.eventservice.outbox.EventOutbox;
 
 import org.springframework.stereotype.Service;
@@ -50,7 +49,8 @@ class SurveyService {
 
     @Transactional
     public SurveyResponseDTO createSurvey(UUID organizerId, UUID eventId, SurveyRequestDTO request) {
-        Event event = access.findWritableOwnedEvent(organizerId, eventId);
+        Event event = access.lockOwnedEvent(organizerId, eventId);
+        event.requireNotCancelled();
         Survey survey = new Survey();
         survey.setEventId(eventId);
         survey.setTitle(request.title());
@@ -58,7 +58,7 @@ class SurveyService {
         saveSurveyQuestions(saved.getId(), request.questions());
 
         // A draft's survey is announced on publish instead.
-        if (event.getStatus() == EventStatus.PUBLISHED) {
+        if (event.isPublished()) {
             outbox.surveyPublished(saved);
         }
 

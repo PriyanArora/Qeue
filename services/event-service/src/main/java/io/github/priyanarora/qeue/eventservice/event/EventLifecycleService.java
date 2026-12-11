@@ -5,14 +5,12 @@ import io.github.priyanarora.qeue.eventservice.outbox.EventOutbox;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
-import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
 import static io.github.priyanarora.qeue.eventservice.config.EventRabbitConfig.EVENT_CANCELLED_ROUTING_KEY;
-import static org.springframework.http.HttpStatus.CONFLICT;
 
 /** Event drafts, publish and cancel, plus the public and organizer event reads. */
 @Service
@@ -60,18 +58,13 @@ public class EventLifecycleService {
         Event event = new Event();
         event.setOrganizerId(organizerId);
         applyEventRequest(event, request);
-        event.setStatus(EventStatus.DRAFT);
         return flushedDetail(eventRepository.save(event));
     }
 
     @Transactional
     public EventDetailResponseDTO updateDraft(UUID organizerId, UUID eventId, EventRequestDTO request) {
         Event event = access.lockOwnedEvent(organizerId, eventId);
-
-        if (event.getStatus() != EventStatus.DRAFT) {
-            throw new ResponseStatusException(CONFLICT, "Only draft events can be updated");
-        }
-
+        event.requireDraft();
         applyEventRequest(event, request);
         return flushedDetail(event);
     }
@@ -79,16 +72,7 @@ public class EventLifecycleService {
     @Transactional
     public EventDetailResponseDTO publish(UUID organizerId, UUID eventId) {
         Event event = access.lockOwnedEvent(organizerId, eventId);
-
-        if (event.getStatus() != EventStatus.DRAFT) {
-            throw new ResponseStatusException(CONFLICT, "Only draft events can be published");
-        }
-
-        if (!event.getStartsAt().isAfter(Instant.now())) {
-            throw new ResponseStatusException(CONFLICT, "Events that have already started cannot be published");
-        }
-
-        event.setStatus(EventStatus.PUBLISHED);
+        event.publish(Instant.now());
         outbox.eventPublished(event);
         return flushedDetail(event);
     }
@@ -96,16 +80,9 @@ public class EventLifecycleService {
     @Transactional
     public EventDetailResponseDTO cancel(UUID organizerId, UUID eventId) {
         Event event = access.lockOwnedEvent(organizerId, eventId);
-        EventStatus previousStatus = event.getStatus();
-
-        if (previousStatus == EventStatus.CANCELLED) {
-            return EventMapper.toDetail(event);
-        }
-
-        event.setStatus(EventStatus.CANCELLED);
 
         // A draft was never announced, so no other service has anything to cancel.
-        if (previousStatus == EventStatus.PUBLISHED) {
+        if (event.cancel()) {
             outbox.eventMessage(event, "EventCancelled", EVENT_CANCELLED_ROUTING_KEY);
         }
 

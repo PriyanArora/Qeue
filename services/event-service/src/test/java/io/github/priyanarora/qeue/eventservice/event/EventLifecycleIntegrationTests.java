@@ -272,6 +272,12 @@ class EventLifecycleIntegrationTests extends EventIntegrationTest {
 
     @ParameterizedTest(name = "{0} {1}")
     @CsvSource({
+            "GET,    '',                           ''",
+            "GET,    /registration-questions,      ''",
+            "GET,    /registration-types,          ''",
+            "GET,    /speakers,                    ''",
+            "GET,    /sessions,                    ''",
+            "GET,    /surveys,                     ''",
             "PUT,    '',                           ''",
             "POST,   /publish,                     publish",
             "POST,   /cancel,                      cancel",
@@ -287,7 +293,7 @@ class EventLifecycleIntegrationTests extends EventIntegrationTest {
             "DELETE, /sessions/{id},               sessions",
             "POST,   /surveys,                     surveys"
     })
-    void anotherOrganizerCannotChangeTheEvent(HttpMethod method, String subPath, String resource) throws Exception {
+    void otherOrganizersEventIsNotFound_EVT7(HttpMethod method, String subPath, String resource) throws Exception {
         String title = "Owned " + UUID.randomUUID();
         DraftEvent created = createDraftEvent(title, 20);
         UUID eventId = created.id();
@@ -296,16 +302,41 @@ class EventLifecycleIntegrationTests extends EventIntegrationTest {
                         .headers(organizerHeaders(UUID.randomUUID()))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(setupBody(resource, created.startsAt()))))
-                .hasStatus(HttpStatus.FORBIDDEN)
+                .hasStatus(HttpStatus.NOT_FOUND)
                 .bodyJson()
                 .hasPathSatisfying("$.detail",
-                        value -> assertThat(value).isEqualTo("Organizer does not own this event"));
+                        value -> assertThat(value).isEqualTo("Event not found with id " + eventId));
 
         assertThat(mvc.perform(get("/api/organizer/events/{eventId}", eventId)
                         .headers(organizerHeaders())))
                 .bodyJson()
                 .hasPathSatisfying("$.title", value -> assertThat(value).isEqualTo(title))
                 .hasPathSatisfying("$.status", value -> assertThat(value).isEqualTo("DRAFT"));
+    }
+
+    @ParameterizedTest(name = "{0} {1}")
+    @CsvSource({
+            "PUT,    '',                           ''",
+            "POST,   /publish,                     publish",
+            "POST,   /registration-questions,      registration-questions",
+            "PUT,    /registration-questions/{id}, registration-questions",
+            "POST,   /registration-types,          registration-types",
+            "PUT,    /registration-types/{id},     registration-types"
+    })
+    void draftOnlyWritesShareOneConflictText_EVT3(HttpMethod method, String subPath, String resource)
+            throws Exception {
+        DraftEvent created = createDraftEvent("Published " + UUID.randomUUID(), 20);
+        UUID eventId = created.id();
+        publish(eventId);
+
+        assertThat(mvc.perform(request(method, "/api/organizer/events/{eventId}" + subPath, eventId, UUID.randomUUID())
+                        .headers(organizerHeaders())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(setupBody(resource, created.startsAt()))))
+                .hasStatus(HttpStatus.CONFLICT)
+                .bodyJson()
+                .hasPathSatisfying("$.detail",
+                        value -> assertThat(value).isEqualTo("Only draft events can be changed"));
     }
 
     @ParameterizedTest
@@ -324,7 +355,7 @@ class EventLifecycleIntegrationTests extends EventIntegrationTest {
                 .hasStatus(HttpStatus.CONFLICT)
                 .bodyJson()
                 .hasPathSatisfying("$.detail",
-                        value -> assertThat(value).isEqualTo("Only draft events can be updated"));
+                        value -> assertThat(value).isEqualTo("Only draft events can be changed"));
 
         assertThat(mvc.perform(get("/api/organizer/events/{eventId}", eventId)
                         .headers(organizerHeaders())))
@@ -347,7 +378,7 @@ class EventLifecycleIntegrationTests extends EventIntegrationTest {
                 .hasStatus(HttpStatus.CONFLICT)
                 .bodyJson()
                 .hasPathSatisfying("$.detail",
-                        value -> assertThat(value).isEqualTo("Only draft events can be published"));
+                        value -> assertThat(value).isEqualTo("Only draft events can be changed"));
 
         assertThat(eventRepository.findById(eventId).orElseThrow().getStatus()).isEqualTo(statusAfterAction);
         assertThat(outboxRepository.findAll()).filteredOn(row -> row.getAggregateId().equals(eventId)
@@ -437,7 +468,7 @@ class EventLifecycleIntegrationTests extends EventIntegrationTest {
                 .hasStatus(HttpStatus.CONFLICT)
                 .bodyJson()
                 .hasPathSatisfying("$.detail",
-                        value -> assertThat(value).isEqualTo("Only draft events can be updated"));
+                        value -> assertThat(value).isEqualTo("Only draft events can be changed"));
     }
 
     @Test
