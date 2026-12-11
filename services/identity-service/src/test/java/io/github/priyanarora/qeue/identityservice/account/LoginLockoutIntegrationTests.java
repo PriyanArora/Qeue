@@ -27,6 +27,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -160,6 +161,19 @@ class LoginLockoutIntegrationTests extends IdentityIntegrationTest {
         InOrder order = inOrder(loginLockout, passwordEncoder);
         order.verify(loginLockout).isLocked(email);
         order.verify(passwordEncoder).matches(any(), anyString());
+    }
+
+    @Test
+    void lockSetDuringBcryptStillRefusesLogin_AUTH26() throws Exception {
+        String email = signedUpEmail("flip");
+        Instant now = CLOCK.instant();
+        // The lock lands after the first read and before BCrypt answers
+        doAnswer(match -> {
+            insertFailures(email, now, now.plus(FIFTEEN_MINUTES));
+            return match.callRealMethod();
+        }).when(passwordEncoder).matches(any(), anyString());
+
+        assertThat(login(email, PASSWORD)).hasStatus(HttpStatus.UNAUTHORIZED);
     }
 
     @Test

@@ -16,12 +16,17 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     @Query("UPDATE User u SET u.emailVerifiedAt = COALESCE(u.emailVerifiedAt, :now) WHERE u.id = :userId")
     void markEmailVerified(UUID userId, Instant now);
 
-    // Inserts nothing when the email is taken, so two sign-ups racing on one email never throw
+    // Inserts a new account or replaces an unverified one, and returns nothing for a verified email
     @Query(value = """
             INSERT INTO identity_users (id, email, password_hash, display_name, role, created_at, updated_at)
             VALUES (gen_random_uuid(), :email, :passwordHash, :displayName, :role, now(), now())
-            ON CONFLICT (email) DO NOTHING
+            ON CONFLICT (email) DO UPDATE SET
+                password_hash = EXCLUDED.password_hash,
+                display_name = EXCLUDED.display_name,
+                role = EXCLUDED.role,
+                updated_at = now()
+            WHERE identity_users.email_verified_at IS NULL
             RETURNING id
             """, nativeQuery = true)
-    Optional<UUID> insertIfEmailFree(String email, String passwordHash, String displayName, String role);
+    Optional<UUID> saveUnlessVerified(String email, String passwordHash, String displayName, String role);
 }

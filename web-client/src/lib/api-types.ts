@@ -250,7 +250,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Same answer for a new and a taken email. A new account is unverified and gets a verification email. */
+            /** @description Same answer for a new and a taken email. A new or unverified account takes these details and gets a verification email, at most one every 5 minutes and 5 a day. */
             202: {
                 headers: {
                     [name: string]: unknown;
@@ -335,7 +335,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Same answer for any email. Only an unverified account gets a new link, which replaces the older one. */
+            /** @description Same answer for any email. Only an unverified account gets a new link, which replaces the older one, at most one every 5 minutes and 5 a day. */
             202: {
                 headers: {
                     [name: string]: unknown;

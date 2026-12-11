@@ -41,6 +41,9 @@ class EmailVerificationIntegrationTests extends IdentityIntegrationTest {
     private static final String UNVERIFIED_DETAIL = "Confirm your email before signing in.";
     private static final String INVALID_LINK = "This link is invalid or has expired.";
     private static final Duration TOKEN_LIFETIME = Duration.ofHours(24);
+    private static final Duration COOLDOWN = Duration.ofMinutes(5);
+    private static final int DAILY_CAP = 5;
+    private static final String OTHER_PASSWORD = "AnotherPassword9!";
     private static final int MAX_FAILURES = 10;
     private static final String INSERT_USER = "insert into identity_users "
             + "(id, email, password_hash, display_name, role, created_at, updated_at) "
@@ -60,23 +63,45 @@ class EmailVerificationIntegrationTests extends IdentityIntegrationTest {
 
     @Test
     void duplicateSignUpGetsSameNeutralAnswer_AUTH27() throws Exception {
-        String email = randomEmail("neutral");
+        String taken = randomEmail("neutral-taken");
+        UUID takenId = createVerifiedUser(taken, "First Owner", "ATTENDEE");
         clearInvocations(passwordEncoder);
 
-        MvcTestResult first = signUp(email, "First Owner", "ATTENDEE");
-        MvcTestResult second = signUp(email, "Someone Else", "ORGANIZER");
+        MvcTestResult fresh = signUp(randomEmail("neutral-new"), "New Owner", "ATTENDEE");
+        MvcTestResult duplicate = signUpWith(taken, OTHER_PASSWORD, "Someone Else", "ORGANIZER");
 
-        assertThat(first).hasStatus(HttpStatus.ACCEPTED);
-        assertThat(second).hasStatus(HttpStatus.ACCEPTED);
-        assertThat(first.getResponse().getContentAsString()).isEmpty();
-        assertThat(second.getResponse().getContentAsString()).isEmpty();
+        assertThat(fresh).hasStatus(HttpStatus.ACCEPTED);
+        assertThat(duplicate).hasStatus(HttpStatus.ACCEPTED);
+        assertThat(fresh.getResponse().getContentAsString()).isEmpty();
+        assertThat(duplicate.getResponse().getContentAsString()).isEmpty();
         // Both sign-ups hash the password, so both take about as long
         verify(passwordEncoder, times(2)).encode(any());
+        // A verified account is never changed by sign-up
+        assertThat(displayNameOf(takenId)).isEqualTo("First Owner");
+        assertThat(login(taken, OTHER_PASSWORD)).hasStatus(HttpStatus.UNAUTHORIZED);
+        assertThat(login(taken, PASSWORD)).hasStatusOk();
+        assertThat(tokenCount(takenId)).isZero();
+        assertThat(outboxRowsFor(takenId)).isEmpty();
+    }
+
+    @Test
+    void signUpForUnverifiedEmailHandsItToTheLatestSignUp_AUTH27() {
+        String email = randomEmail("prehijack");
+        assertThat(signUpWith(email, OTHER_PASSWORD, "Attacker", "ORGANIZER")).hasStatus(HttpStatus.ACCEPTED);
         UUID userId = userIdOf(email);
-        assertThat(jdbcTemplate.queryForObject("select display_name from identity_users where id = ?",
-                String.class, userId)).isEqualTo("First Owner");
-        assertThat(tokenCount(userId)).isEqualTo(1);
-        assertThat(outboxRowsFor(userId)).hasSize(1);
+        String attackerLink = latestToken(userId);
+        CLOCK.add(COOLDOWN);
+
+        assertThat(signUp(email, "Victim", "ATTENDEE")).hasStatus(HttpStatus.ACCEPTED);
+        String victimLink = latestToken(userId);
+
+        assertThat(confirm(attackerLink)).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(confirm(victimLink)).hasStatus(HttpStatus.NO_CONTENT);
+        assertThat(login(email, OTHER_PASSWORD)).hasStatus(HttpStatus.UNAUTHORIZED);
+        assertThat(login(email, PASSWORD)).hasStatusOk();
+        assertThat(displayNameOf(userId)).isEqualTo("Victim");
+        assertThat(jdbcTemplate.queryForObject("select role from identity_users where id = ?", String.class, userId))
+                .isEqualTo("ATTENDEE");
     }
 
     @Test
@@ -84,7 +109,7 @@ class EmailVerificationIntegrationTests extends IdentityIntegrationTest {
         String email = randomEmail("race");
         LockRaces races = new LockRaces(transactionTemplate, jdbcTemplate);
 
-        // The test's own insert holds the email, so both sign-ups wait on it and then find it taken
+        // The test's own unverified insert holds the email, so both sign-ups wait on it and then replace it
         List<Integer> statuses = races.runWhileLocked(
                 () -> jdbcTemplate.update(INSERT_USER, UUID.randomUUID(), email),
                 2,
@@ -94,8 +119,9 @@ class EmailVerificationIntegrationTests extends IdentityIntegrationTest {
         UUID userId = userIdOf(email);
         assertThat(jdbcTemplate.queryForObject("select count(*) from identity_users where email = ?",
                 int.class, email)).isEqualTo(1);
-        assertThat(tokenCount(userId)).isZero();
-        assertThat(outboxRowsFor(userId)).isEmpty();
+        // The cooldown lets only one of the two send a link
+        assertThat(tokenCount(userId)).isEqualTo(1);
+        assertThat(outboxRowsFor(userId)).hasSize(1);
     }
 
     @Test
@@ -241,6 +267,7 @@ class EmailVerificationIntegrationTests extends IdentityIntegrationTest {
         String email = randomEmail("resend");
         UUID userId = signUpUnverified(email);
         String older = latestToken(userId);
+        CLOCK.add(COOLDOWN);
 
         assertThat(resend(email)).hasStatus(HttpStatus.ACCEPTED);
         String newer = latestToken(userId);
@@ -256,6 +283,7 @@ class EmailVerificationIntegrationTests extends IdentityIntegrationTest {
         UUID unverifiedId = signUpUnverified(unverified);
         String verified = randomEmail("resend-verified");
         UUID verifiedId = createVerifiedUser(verified, "Verified User", "ATTENDEE");
+        CLOCK.add(COOLDOWN);
         long rowsBefore = outboxRepository.count();
 
         MvcTestResult unknownAnswer = resend(randomEmail("resend-unknown"));
@@ -272,6 +300,39 @@ class EmailVerificationIntegrationTests extends IdentityIntegrationTest {
         assertThat(outboxRowsFor(verifiedId)).isEmpty();
     }
 
+    @Test
+    void resendWithinCooldownSendsNoEmailAndFirstLinkWorks_AUTH31() {
+        String email = randomEmail("cooldown");
+        UUID userId = signUpUnverified(email);
+        String first = latestToken(userId);
+        CLOCK.add(COOLDOWN.minusMillis(1));
+
+        assertThat(resend(email)).hasStatus(HttpStatus.ACCEPTED);
+        assertThat(resend(email)).hasStatus(HttpStatus.ACCEPTED);
+
+        assertThat(outboxRowsFor(userId)).hasSize(1);
+        assertThat(confirm(first)).hasStatus(HttpStatus.NO_CONTENT);
+    }
+
+    @Test
+    void dailyCapStopsNewLinks_AUTH31() {
+        String email = randomEmail("cap");
+        Instant start = CLOCK.instant();
+        UUID userId = signUpUnverified(email);
+
+        // Each resend lands exactly as the cooldown ends, until the cap is reached
+        for (int link = 1; link <= DAILY_CAP; link++) {
+            CLOCK.setInstant(start.plus(COOLDOWN.multipliedBy(link)));
+            assertThat(resend(email)).hasStatus(HttpStatus.ACCEPTED);
+        }
+
+        assertThat(outboxRowsFor(userId)).hasSize(DAILY_CAP);
+        CLOCK.setInstant(start.plus(Duration.ofDays(1)));
+        assertThat(resend(email)).hasStatus(HttpStatus.ACCEPTED);
+        assertThat(outboxRowsFor(userId)).hasSize(DAILY_CAP + 1);
+        assertThat(confirm(latestToken(userId))).hasStatus(HttpStatus.NO_CONTENT);
+    }
+
     private UUID signUpUnverified(String email) {
         assertThat(signUp(email, "Unverified User", "ATTENDEE")).hasStatus(HttpStatus.ACCEPTED);
         return userIdOf(email);
@@ -284,6 +345,21 @@ class EmailVerificationIntegrationTests extends IdentityIntegrationTest {
                 .orElseThrow()
                 .getPayloadJson();
         return objectMapper.readTree(payload).get("token").asText();
+    }
+
+    private MvcTestResult signUpWith(String email, String password, String displayName, String role) {
+        return mvc.perform(post("/api/auth/register")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(Map.of(
+                        "email", email,
+                        "password", password,
+                        "displayName", displayName,
+                        "role", role))));
+    }
+
+    private String displayNameOf(UUID userId) {
+        return jdbcTemplate.queryForObject("select display_name from identity_users where id = ?",
+                String.class, userId);
     }
 
     private MvcTestResult confirm(String token) {

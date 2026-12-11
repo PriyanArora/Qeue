@@ -50,7 +50,7 @@ export function CheckEmailPage() {
     >
       <title>Check your email | qeue</title>
       <p className="text-sm text-muted-foreground">
-        If this email is new to qeue, a link to confirm it is on its way. The link works once and expires in 24 hours.
+        If this email still needs confirming, a link is on its way. The link works once and expires in 24 hours.
       </p>
       {sent ? (
         <Alert>

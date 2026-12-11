@@ -1,7 +1,6 @@
 package io.github.priyanarora.qeue.identityservice.auth;
 
 import io.github.priyanarora.qeue.identityservice.account.AccountTokens;
-import io.github.priyanarora.qeue.identityservice.account.AccountTokens.IssuedToken;
 import io.github.priyanarora.qeue.identityservice.account.LoginLockout;
 import io.github.priyanarora.qeue.identityservice.account.TokenPurpose;
 import io.github.priyanarora.qeue.identityservice.outbox.IdentityOutbox;
@@ -63,7 +62,7 @@ class IdentityService {
     public void register(RegisterRequestDTO request) {
         String passwordHash = passwordEncoder.encode(request.password());
         transactionTemplate.executeWithoutResult(status -> userRepository
-                .insertIfEmailFree(request.email(), passwordHash, request.displayName().trim(), request.role().name())
+                .saveUnlessVerified(request.email(), passwordHash, request.displayName().trim(), request.role().name())
                 .ifPresent(userId -> requestVerification(userId, request.email())));
     }
 
@@ -97,8 +96,10 @@ class IdentityService {
         // Unknown emails still run BCrypt so response time does not reveal which emails exist
         String passwordHash = user.map(User::getPasswordHash).orElse(dummyPasswordHash);
         boolean passwordMatches = passwordEncoder.matches(request.password(), passwordHash);
+        // A right password reads the lock again, so a lock set while BCrypt ran still refuses it
+        boolean lockedNow = locked || passwordMatches && loginLockout.isLocked(email);
 
-        if (user.isEmpty() || !passwordMatches || locked) {
+        if (user.isEmpty() || !passwordMatches || lockedNow) {
             String userId = user.map(User::getId).map(UUID::toString).orElse(UNKNOWN_USER);
             log.warn("Login failed action=login_failed userId={}", userId);
 
@@ -126,9 +127,10 @@ class IdentityService {
         return AuthMapper.toUser(user);
     }
 
+    // Inside the cooldown or over the daily cap no token is issued and no email is sent
     private void requestVerification(UUID userId, String email) {
-        IssuedToken issued = accountTokens.issue(userId, TokenPurpose.VERIFY_EMAIL);
-        outbox.verificationRequested(userId, issued.id(), email, issued.token());
+        accountTokens.issue(userId, TokenPurpose.VERIFY_EMAIL)
+                .ifPresent(issued -> outbox.verificationRequested(userId, issued.id(), email, issued.token()));
     }
 
     private AuthResponseDTO toAuthResponse(User user) {
