@@ -1,7 +1,7 @@
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import type { Registration, RegistrationQuestion } from '../../../lib/types';
+import type { Registration, RegistrationQuestion } from '@/lib/types';
 import { event, organizer, renderApp } from '@/test/app';
 import { mockApi } from '@/test/fetch';
 

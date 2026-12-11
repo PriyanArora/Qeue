@@ -1,16 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Search, Download, Users, Eye } from 'lucide-react';
 import { toast } from 'sonner';
-import { organizerApi, errorMessage } from '../../../lib/api';
-import { useApi } from '../../../hooks/useApi';
+import { organizerApi, errorMessage } from '@/lib/api';
+import { useApi } from '@/hooks/useApi';
 import type {
   Registration,
   RegistrationListParams,
   RegistrationStatus,
-} from '../../../lib/types';
-import { checkInMeta, formatDateTime, registrationStatusMeta } from '../../../lib/format';
-import { useEventContext } from '../eventContext';
-import { PageLoading } from '../../../components/layout/Page';
+} from '@/lib/types';
+import { checkInMeta, registrationStatusMeta } from '@/lib/labels';
+import { formatDateTime } from '@/lib/datetime';
+import { useEventContext } from '@/pages/organizer/eventContext';
+import { PageLoading } from '@/components/layout/Page';
 import { Alert, AlertAction, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';

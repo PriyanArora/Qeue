@@ -1,5 +1,5 @@
 import { Star } from 'lucide-react';
-import type { QuestionType } from '../../lib/types';
+import type { QuestionType } from '@/lib/types';
 import { Field, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';

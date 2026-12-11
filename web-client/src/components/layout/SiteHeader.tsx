@@ -20,10 +20,10 @@ import {
 } from '@/components/ui/navigation-menu';
 import { Separator } from '@/components/ui/separator';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
-import { useAuth } from '../../lib/auth';
-import { initials } from '../../lib/format';
-import { Logo } from './Logo';
-import { cn } from '@/lib/utils';
+import { useAuth } from '@/lib/auth';
+import { initials } from '@/lib/labels';
+import { Logo } from '@/components/layout/Logo';
+import { cn } from 'cn';
 
 export function SiteHeader() {
   const { isAuthenticated, isOrganizer, user, logout } = useAuth();

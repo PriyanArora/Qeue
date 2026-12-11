@@ -1,12 +1,13 @@
 import { Link } from 'react-router';
 import { CalendarDays, MapPin, Users } from 'lucide-react';
-import type { EventSummary } from '../../lib/types';
-import { eventFormatLabel, formatDate, formatTime } from '../../lib/format';
+import type { EventSummary } from '@/lib/types';
+import { eventFormatLabel } from '@/lib/labels';
+import { formatDate, formatTime } from '@/lib/datetime';
 import { AspectRatio } from '@/components/ui/aspect-ratio';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
-import { EventBanner } from './EventBanner';
+import { EventBanner } from '@/components/events/EventBanner';
 
 export function EventCard({ event }: { event: EventSummary }) {
   const location =

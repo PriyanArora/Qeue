@@ -4,10 +4,11 @@ import { ChevronRight } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Item, ItemActions, ItemContent, ItemGroup, ItemMedia, ItemSeparator, ItemTitle } from '@/components/ui/item';
-import { organizerApi } from '../../../lib/api';
-import { useApi } from '../../../hooks/useApi';
-import { useEventContext } from '../eventContext';
-import { eventFormatLabel, formatDateTime } from '../../../lib/format';
+import { organizerApi } from '@/lib/api';
+import { useApi } from '@/hooks/useApi';
+import { useEventContext } from '@/pages/organizer/eventContext';
+import { eventFormatLabel } from '@/lib/labels';
+import { formatDateTime } from '@/lib/datetime';
 
 export function OverviewTab() {
   const { event } = useEventContext();

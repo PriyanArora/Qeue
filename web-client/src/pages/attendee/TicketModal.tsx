@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { AlertCircleIcon, CheckIcon, CopyIcon, TicketIcon } from 'lucide-react';
-import { registrationsApi } from '../../lib/api';
-import { useApi } from '../../hooks/useApi';
-import type { Registration } from '../../lib/types';
-import { formatDateTime } from '../../lib/format';
+import { registrationsApi } from '@/lib/api';
+import { useApi } from '@/hooks/useApi';
+import type { Registration } from '@/lib/types';
+import { formatDateTime } from '@/lib/datetime';
 import { PageLoading } from '@/components/layout/Page';
 import { Alert, AlertTitle } from '@/components/ui/alert';
 import {

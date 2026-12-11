@@ -11,10 +11,10 @@ import {
   ScanLine,
   Ticket,
 } from 'lucide-react';
-import { eventsApi } from '../lib/api';
-import { useApi } from '../hooks/useApi';
-import { Container } from '../components/layout/Page';
-import { EventCard, EventCardSkeleton } from '../components/events/EventCard';
+import { eventsApi } from '@/lib/api';
+import { useApi } from '@/hooks/useApi';
+import { Container } from '@/components/layout/Page';
+import { EventCard, EventCardSkeleton } from '@/components/events/EventCard';
 import { Alert, AlertAction, AlertTitle } from '@/components/ui/alert';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';

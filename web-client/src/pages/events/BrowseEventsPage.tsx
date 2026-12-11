@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react';
 import { AlertCircle, CalendarX2, Search } from 'lucide-react';
-import { eventsApi } from '../lib/api';
-import { useApi } from '../hooks/useApi';
-import type { EventFormat } from '../lib/types';
-import { EVENT_FORMATS, eventFormatLabel, isKeyOf } from '../lib/format';
-import { Container, PageHeader } from '../components/layout/Page';
-import { EventCard, EventCardSkeleton } from '../components/events/EventCard';
+import { eventsApi } from '@/lib/api';
+import { useApi } from '@/hooks/useApi';
+import type { EventFormat } from '@/lib/types';
+import { EVENT_FORMATS, eventFormatLabel, isKeyOf } from '@/lib/labels';
+import { Container, PageHeader } from '@/components/layout/Page';
+import { EventCard, EventCardSkeleton } from '@/components/events/EventCard';
 import { Alert, AlertAction, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';

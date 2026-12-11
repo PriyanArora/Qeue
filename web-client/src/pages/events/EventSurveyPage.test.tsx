@@ -1,6 +1,6 @@
 import { screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import type { Survey } from '../lib/types';
+import type { Survey } from '@/lib/types';
 import { attendee, event, organizer, renderApp } from '@/test/app';
 import { mockApi } from '@/test/fetch';
 

@@ -1,15 +1,15 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { AlertCircleIcon } from 'lucide-react';
-import { AuthShell } from './AuthShell';
+import { AuthShell } from '@/pages/auth/AuthShell';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
-import { useAuth } from '../../lib/auth';
-import { errorMessage } from '../../lib/api';
-import type { Role } from '../../lib/types';
+import { useAuth } from '@/lib/auth';
+import { errorMessage } from '@/lib/api';
+import type { Role } from '@/lib/types';
 
 interface LocationState {
   from?: string;

@@ -8,16 +8,11 @@ import {
   MessageSquareTextIcon,
   TicketIcon,
 } from 'lucide-react';
-import { registrationsApi, errorMessage } from '../../lib/api';
-import { useApi } from '../../hooks/useApi';
-import type { Registration } from '../../lib/types';
-import {
-  checkInMeta,
-  formatDate,
-  formatTime,
-  hasStarted,
-  registrationStatusMeta,
-} from '../../lib/format';
+import { registrationsApi, errorMessage } from '@/lib/api';
+import { useApi } from '@/hooks/useApi';
+import type { Registration } from '@/lib/types';
+import { checkInMeta, registrationStatusMeta } from '@/lib/labels';
+import { formatDate, formatTime, hasStarted } from '@/lib/datetime';
 import { Container, PageHeader, PageLoading } from '@/components/layout/Page';
 import { Alert, AlertAction, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -38,8 +33,8 @@ import {
   ItemGroup,
   ItemTitle,
 } from '@/components/ui/item';
-import { ConfirmDialog } from '../../components/organizer/ConfirmDialog';
-import { TicketModal } from '../../components/events/TicketModal';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
+import { TicketModal } from '@/pages/attendee/TicketModal';
 
 export function MyRegistrationsPage() {
   const { data, initialLoading, error, reload, setData } = useApi((s) => registrationsApi.mine(s), []);

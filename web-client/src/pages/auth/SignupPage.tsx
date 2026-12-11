@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { AlertCircleIcon, CalendarCogIcon, TicketIcon } from 'lucide-react';
-import { AuthShell } from './AuthShell';
+import { AuthShell } from '@/pages/auth/AuthShell';
 import { Alert, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
@@ -18,9 +18,9 @@ import {
 import { Input } from '@/components/ui/input';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Spinner } from '@/components/ui/spinner';
-import { useAuth } from '../../lib/auth';
-import { ApiError } from '../../lib/api';
-import type { Role } from '../../lib/types';
+import { useAuth } from '@/lib/auth';
+import { ApiError } from '@/lib/api';
+import type { Role } from '@/lib/types';
 
 export function SignupPage() {
   const { register } = useAuth();

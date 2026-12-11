@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 import { toast } from 'sonner';
-import { organizerApi, ApiError } from '../../lib/api';
-import type { EventRequest } from '../../lib/types';
-import { Container, PageHeader } from '../../components/layout/Page';
-import { EventForm } from '../../components/organizer/EventForm';
+import { organizerApi, ApiError } from '@/lib/api';
+import type { EventRequest } from '@/lib/types';
+import { Container, PageHeader } from '@/components/layout/Page';
+import { EventForm } from '@/pages/organizer/EventForm';
 
 export function EventCreatePage() {
   const navigate = useNavigate();

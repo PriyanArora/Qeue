@@ -1,6 +1,6 @@
 import { MapPin, Mic } from 'lucide-react';
-import type { Session } from '../../lib/types';
-import { formatDate, formatTime } from '../../lib/format';
+import type { Session } from '@/lib/types';
+import { formatDate, formatTime } from '@/lib/datetime';
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from '@/components/ui/item';
 
 /** Sessions grouped by day, sorted chronologically. */

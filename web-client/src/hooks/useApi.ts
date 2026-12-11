@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ApiError, errorMessage } from '../lib/api';
+import { ApiError, errorMessage } from '@/lib/api';
 
 interface AsyncState<T> {
   data: T | null;

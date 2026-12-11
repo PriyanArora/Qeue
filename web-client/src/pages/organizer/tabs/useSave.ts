@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { errorMessage } from '../lib/api';
+import { errorMessage } from '@/lib/api';
 
 /**
  * Wraps a save call with a busy flag and success/error toasts.

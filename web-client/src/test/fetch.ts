@@ -1,6 +1,6 @@
 import { vi } from 'vitest';
 
-export interface Reply {
+interface Reply {
   status?: number;
   body?: unknown;
 }

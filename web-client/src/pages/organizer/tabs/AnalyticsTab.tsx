@@ -1,7 +1,7 @@
-import { organizerApi } from '../../../lib/api';
-import { useApi } from '../../../hooks/useApi';
-import { useEventContext } from '../eventContext';
-import { PageLoading } from '../../../components/layout/Page';
+import { organizerApi } from '@/lib/api';
+import { useApi } from '@/hooks/useApi';
+import { useEventContext } from '@/pages/organizer/eventContext';
+import { PageLoading } from '@/components/layout/Page';
 import { Alert, AlertAction, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';

@@ -1,4 +1,4 @@
-import { cn } from '@/lib/utils';
+import { cn } from 'cn';
 
 /** Event banner image, or a flat muted placeholder showing the title. */
 export function EventBanner({

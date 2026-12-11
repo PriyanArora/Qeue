@@ -1,7 +1,7 @@
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import type { CheckInResponse } from '../../../lib/types';
+import type { CheckInResponse } from '@/lib/types';
 import { event, organizer, renderApp } from '@/test/app';
 import { mockApi } from '@/test/fetch';
 

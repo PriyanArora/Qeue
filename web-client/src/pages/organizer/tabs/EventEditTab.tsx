@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { organizerApi, ApiError } from '../../../lib/api';
-import type { EventRequest } from '../../../lib/types';
-import { useEventContext } from '../eventContext';
-import { EventForm } from '../../../components/organizer/EventForm';
+import { organizerApi, ApiError } from '@/lib/api';
+import type { EventRequest } from '@/lib/types';
+import { useEventContext } from '@/pages/organizer/eventContext';
+import { EventForm } from '@/pages/organizer/EventForm';
 
 export function EventEditTab() {
   const { event, reload } = useEventContext();

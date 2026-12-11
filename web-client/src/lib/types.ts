@@ -1,5 +1,5 @@
 // Short names for the generated contract types. Run `npm run gen:api` after editing contracts/openapi.
-import type { Event, Identity, Registration as Reg } from './api-types';
+import type { Event, Identity, Registration as Reg } from '@/lib/api-types';
 
 type IdentitySchemas = Identity.components['schemas'];
 type EventSchemas = Event.components['schemas'];

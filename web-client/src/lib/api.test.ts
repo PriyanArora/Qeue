@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { organizerApi, setToken } from './api';
+import { organizerApi, setToken } from '@/lib/api';
 
 afterEach(() => setToken(null));
 

@@ -19,11 +19,12 @@ import { Alert, AlertAction, AlertDescription, AlertTitle } from '@/components/u
 import { Badge } from '@/components/ui/badge';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { organizerApi, errorMessage } from '../../lib/api';
-import { useApi } from '../../hooks/useApi';
-import { eventFormatLabel, eventStatusMeta, formatDate, formatTime } from '../../lib/format';
-import { Container, Breadcrumbs, PageLoading } from '../../components/layout/Page';
-import { ConfirmDialog } from '../../components/organizer/ConfirmDialog';
+import { organizerApi, errorMessage } from '@/lib/api';
+import { useApi } from '@/hooks/useApi';
+import { eventFormatLabel, eventStatusMeta } from '@/lib/labels';
+import { formatDate, formatTime } from '@/lib/datetime';
+import { Container, Breadcrumbs, PageLoading } from '@/components/layout/Page';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 
 const TABS = [
   { to: '.', label: 'Overview', icon: LayoutDashboard },

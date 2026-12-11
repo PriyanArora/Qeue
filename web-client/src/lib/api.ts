@@ -23,7 +23,7 @@ import type {
   SurveySubmissionRequest,
   Ticket,
   User,
-} from './types';
+} from '@/lib/types';
 
 const TOKEN_KEY = 'qeue.token';
 

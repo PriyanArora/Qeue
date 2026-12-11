@@ -1,6 +1,6 @@
 import { Link } from 'react-router';
 import { Separator } from '@/components/ui/separator';
-import { Logo } from './Logo';
+import { Logo } from '@/components/layout/Logo';
 
 const COLUMNS: { title: string; links: [string, string][] }[] = [
   {

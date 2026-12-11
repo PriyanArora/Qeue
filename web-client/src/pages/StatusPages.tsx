@@ -1,5 +1,5 @@
 import { Link } from 'react-router';
-import { Container } from '../components/layout/Page';
+import { Container } from '@/components/layout/Page';
 import { buttonVariants } from '@/components/ui/button';
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
 

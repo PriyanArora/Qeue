@@ -1,5 +1,5 @@
 import { useOutletContext } from 'react-router';
-import type { EventDetail } from '../../lib/types';
+import type { EventDetail } from '@/lib/types';
 
 interface EventContext {
   event: EventDetail;

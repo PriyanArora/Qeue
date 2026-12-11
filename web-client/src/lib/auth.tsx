@@ -7,8 +7,8 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { authApi, getToken, setToken } from './api';
-import type { AuthResponse, Role, User } from './types';
+import { authApi, getToken, setToken } from '@/lib/api';
+import type { AuthResponse, Role, User } from '@/lib/types';
 
 function toUser({ userId, email, displayName, role }: AuthResponse): User {
   return { userId, email, displayName, role };

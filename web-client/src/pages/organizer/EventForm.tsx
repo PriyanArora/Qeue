@@ -16,8 +16,9 @@ import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Spinner } from '@/components/ui/spinner';
 import { Textarea } from '@/components/ui/textarea';
-import type { EventDetail, EventRequest } from '../../lib/types';
-import { EVENT_FORMATS, eventFormatLabel, fromZonedInputValue, isKeyOf, toZonedInputValue } from '../../lib/format';
+import type { EventDetail, EventRequest } from '@/lib/types';
+import { EVENT_FORMATS, eventFormatLabel, isKeyOf } from '@/lib/labels';
+import { fromZonedInputValue, toZonedInputValue } from '@/lib/datetime';
 
 const TIMEZONES = Intl.supportedValuesOf('timeZone');
 
