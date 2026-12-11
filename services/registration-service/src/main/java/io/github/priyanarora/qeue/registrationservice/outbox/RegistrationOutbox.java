@@ -8,7 +8,6 @@ import org.slf4j.MDC;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
-import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -31,7 +30,6 @@ public class RegistrationOutbox {
         message.setRoutingKey(routingKey);
         message.setPayloadJson(toPayloadJson(registration, inventory, eventType, reason));
         message.setStatus(OutboxStatus.PENDING);
-        message.setCreatedAt(Instant.now());
         message.setRequestId(MDC.get(RequestIdFilter.MDC_KEY));
         outboxRepository.save(message);
     }

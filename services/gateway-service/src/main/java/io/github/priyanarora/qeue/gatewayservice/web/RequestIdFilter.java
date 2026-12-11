@@ -14,25 +14,29 @@ import java.io.IOException;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
-// Runs before Spring Security so even rejected requests log with an id.
+// Runs before Spring Security so even rejected requests log with an id
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
 public class RequestIdFilter extends OncePerRequestFilter {
     public static final String HEADER = "X-Request-ID";
     public static final String MDC_KEY = "requestId";
-    // The id is client input that lands in logs, so only a short safe token is kept.
+    // The id is client input that lands in logs, so only a short safe token is kept
     private static final Pattern SAFE_ID = Pattern.compile("[A-Za-z0-9-]{1,64}");
 
     @Override
-    protected void doFilterInternal(HttpServletRequest request,
-                                    HttpServletResponse response,
-                                    FilterChain filterChain) throws ServletException, IOException {
+    protected void doFilterInternal(
+            HttpServletRequest request,
+            HttpServletResponse response,
+            FilterChain filterChain) throws ServletException, IOException {
         String requestId = request.getHeader(HEADER);
+
         if (requestId == null || !SAFE_ID.matcher(requestId).matches()) {
             requestId = UUID.randomUUID().toString();
         }
+
         MDC.put(MDC_KEY, requestId);
         response.setHeader(HEADER, requestId);
+
         try {
             filterChain.doFilter(request, response);
         } finally {

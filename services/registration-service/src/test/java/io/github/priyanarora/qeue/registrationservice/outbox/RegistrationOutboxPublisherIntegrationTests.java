@@ -20,7 +20,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 
 import java.net.ConnectException;
-import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.IntStream;
@@ -128,8 +127,11 @@ class RegistrationOutboxPublisherIntegrationTests extends RegistrationIntegratio
     @Test
     void publisherSendsRowsInInsertOrderEvenWhenCreatedAtDisagrees() {
         brokerAcks();
-        outboxRepository.saveAndFlush(outboxRow("first", Instant.now()));
-        outboxRepository.saveAndFlush(outboxRow("second", Instant.now().minusSeconds(60)));
+        outboxRepository.saveAndFlush(outboxRow("first"));
+        RegistrationOutboxMessage second = outboxRepository.saveAndFlush(outboxRow("second"));
+        jdbcTemplate.update(
+                "UPDATE registration_outbox_messages SET created_at = created_at - interval '1 minute' WHERE id = ?",
+                second.getId());
 
         outboxPublisher.publishPending();
 
@@ -143,7 +145,7 @@ class RegistrationOutboxPublisherIntegrationTests extends RegistrationIntegratio
     void publisherDrainsABacklogLargerThanOneBatchInOneRun() {
         brokerAcks();
         List<RegistrationOutboxMessage> backlog = IntStream.range(0, 101)
-                .mapToObj(i -> outboxRow("row-" + i, Instant.now()))
+                .mapToObj(i -> outboxRow("row-" + i))
                 .toList();
         outboxRepository.saveAll(backlog);
 
@@ -166,14 +168,13 @@ class RegistrationOutboxPublisherIntegrationTests extends RegistrationIntegratio
         };
     }
 
-    private RegistrationOutboxMessage outboxRow(String payload, Instant createdAt) {
+    private RegistrationOutboxMessage outboxRow(String payload) {
         RegistrationOutboxMessage row = new RegistrationOutboxMessage();
         row.setAggregateId(UUID.randomUUID());
         row.setEventType("RegistrationConfirmed");
         row.setRoutingKey(REGISTRATION_CONFIRMED_ROUTING_KEY);
         row.setPayloadJson(payload);
         row.setStatus(OutboxStatus.PENDING);
-        row.setCreatedAt(createdAt);
         return row;
     }
 

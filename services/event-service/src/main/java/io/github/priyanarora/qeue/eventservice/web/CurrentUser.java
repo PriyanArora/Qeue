@@ -6,9 +6,8 @@ import java.util.UUID;
 
 import static org.springframework.http.HttpStatus.FORBIDDEN;
 
-/** The caller, read from the gateway's X-User-* headers by {@link CurrentUserResolver} (AUTH-10). */
+/** The caller, read from the gateway's X-User-* headers by {@link CurrentUserResolver}. */
 public record CurrentUser(UUID id, String email, String name, Role role) {
-
     /** The roles the gateway forwards in X-User-Role. */
     public enum Role {
         ORGANIZER,
@@ -29,6 +28,7 @@ public record CurrentUser(UUID id, String email, String name, Role role) {
         if (role != expected) {
             throw new ResponseStatusException(FORBIDDEN, message);
         }
+
         return id;
     }
 }

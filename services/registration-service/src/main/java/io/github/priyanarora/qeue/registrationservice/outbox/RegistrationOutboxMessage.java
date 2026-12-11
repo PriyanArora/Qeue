@@ -1,6 +1,14 @@
 package io.github.priyanarora.qeue.registrationservice.outbox;
 
-import jakarta.persistence.*;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import org.hibernate.annotations.CreationTimestamp;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -29,11 +37,12 @@ public class RegistrationOutboxMessage {
     private OutboxStatus status;
 
     @Column(nullable = false)
+    @CreationTimestamp
     private Instant createdAt;
 
     private Instant publishedAt;
 
-    // Set by the database sequence on insert; the publishing order (OUT-4).
+    // Set by the database sequence on insert and gives the publishing order
     @Column(insertable = false, updatable = false)
     private Long seq;
 
@@ -102,10 +111,6 @@ public class RegistrationOutboxMessage {
 
     public Instant getCreatedAt() {
         return createdAt;
-    }
-
-    public void setCreatedAt(Instant createdAt) {
-        this.createdAt = createdAt;
     }
 
     public Instant getPublishedAt() {

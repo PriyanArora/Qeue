@@ -5,14 +5,17 @@ import io.github.priyanarora.qeue.eventservice.web.RequestIdFilter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.amqp.AmqpException;
+import org.springframework.amqp.core.MessagePostProcessor;
 import org.springframework.amqp.core.MessageProperties;
 import org.springframework.amqp.rabbit.connection.CorrelationData;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.Limit;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -23,74 +26,82 @@ import static io.github.priyanarora.qeue.eventservice.config.EventRabbitConfig.E
 public class EventOutboxPublisher {
     private static final Logger log = LoggerFactory.getLogger(EventOutboxPublisher.class);
     private static final long CONFIRM_TIMEOUT_SECONDS = 5;
-    // Matches findTop100ByStatusOrderBySeqAsc.
+    private static final long PUBLISH_INTERVAL_MS = 5000;
     private static final int BATCH_SIZE = 100;
 
     private final EventOutboxRepository outboxRepository;
     private final RabbitTemplate rabbitTemplate;
     private final boolean publisherEnabled;
 
-    public EventOutboxPublisher(EventOutboxRepository outboxRepository,
-                                RabbitTemplate rabbitTemplate,
-                                @Value("${qeue.rabbitmq.publisher-enabled}") boolean publisherEnabled) {
+    public EventOutboxPublisher(
+            EventOutboxRepository outboxRepository,
+            RabbitTemplate rabbitTemplate,
+            @Value("${qeue.rabbitmq.publisher-enabled}") boolean publisherEnabled) {
         this.outboxRepository = outboxRepository;
         this.rabbitTemplate = rabbitTemplate;
         this.publisherEnabled = publisherEnabled;
     }
 
-    @Scheduled(fixedDelay = 5000)
+    @Scheduled(fixedDelay = PUBLISH_INTERVAL_MS)
     public void publishPendingIfEnabled() {
         if (publisherEnabled) {
             publishPending();
         }
     }
 
-    // Keeps going while a whole batch went out, so a backlog does not wait 5 s per 100 rows.
+    // Keeps going while a whole batch went out, so a backlog does not wait one interval per batch.
     public int publishPending() {
         int total = 0;
         int sent;
+
         do {
             sent = publishBatch();
             total += sent;
         } while (sent == BATCH_SIZE);
+
         return total;
     }
 
     // ponytail: single replica, add FOR UPDATE SKIP LOCKED when replicas > 1
     private int publishBatch() {
+        List<EventOutboxMessage> pending =
+                outboxRepository.findByStatusOrderBySeqAsc(OutboxStatus.PENDING, Limit.of(BATCH_SIZE));
         int publishedCount = 0;
-        for (EventOutboxMessage message : outboxRepository.findTop100ByStatusOrderBySeqAsc(OutboxStatus.PENDING)) {
+
+        for (EventOutboxMessage message : pending) {
             if (!publishOne(message)) {
-                // Stop so later rows never overtake this one; the next run retries it.
+                // Stops so later rows never overtake this one, and the next run retries it
                 break;
             }
+
             publishedCount++;
         }
+
         return publishedCount;
     }
 
     private boolean publishOne(EventOutboxMessage message) {
         CorrelationData correlation = new CorrelationData(message.getId().toString());
+        MessagePostProcessor addHeaders = rabbitMessage -> {
+            MessageProperties messageProperties = rabbitMessage.getMessageProperties();
+            messageProperties.setMessageId(message.getId().toString());
+            messageProperties.setContentType(MessageProperties.CONTENT_TYPE_JSON);
+            messageProperties.setHeader("eventType", message.getEventType());
+            messageProperties.setHeader("aggregateId", message.getAggregateId().toString());
+
+            if (message.getRequestId() != null) {
+                messageProperties.setHeader(RequestIdFilter.HEADER, message.getRequestId());
+            }
+
+            return rabbitMessage;
+        };
+
         try {
             rabbitTemplate.convertAndSend(
-                    EXCHANGE,
-                    message.getRoutingKey(),
-                    message.getPayloadJson(),
-                    rabbitMessage -> {
-                        MessageProperties messageProperties = rabbitMessage.getMessageProperties();
-                        messageProperties.setMessageId(message.getId().toString());
-                        messageProperties.setContentType(MessageProperties.CONTENT_TYPE_JSON);
-                        messageProperties.setHeader("eventType", message.getEventType());
-                        messageProperties.setHeader("aggregateId", message.getAggregateId().toString());
-                        if (message.getRequestId() != null) {
-                            messageProperties.setHeader(RequestIdFilter.HEADER, message.getRequestId());
-                        }
-                        return rabbitMessage;
-                    },
-                    correlation
-            );
+                    EXCHANGE, message.getRoutingKey(), message.getPayloadJson(), addHeaders, correlation);
             CorrelationData.Confirm confirm = correlation.getFuture().get(CONFIRM_TIMEOUT_SECONDS, TimeUnit.SECONDS);
-            // Spring sets the returned message before completing the future, so this check is not racy.
+
+            // Spring sets the returned message before completing the future, so this check is not racy
             if (!confirm.ack() || correlation.getReturned() != null) {
                 logRetry(message, confirm.ack() ? "returned: no queue bound" : "nack: " + confirm.reason());
                 return false;
@@ -102,6 +113,7 @@ public class EventOutboxPublisher {
             Thread.currentThread().interrupt();
             return false;
         }
+
         message.setStatus(OutboxStatus.PUBLISHED);
         message.setPublishedAt(Instant.now());
         outboxRepository.save(message);
@@ -110,7 +122,8 @@ public class EventOutboxPublisher {
 
     private void logRetry(EventOutboxMessage message, String reason) {
         log.warn(
-                "Outbox message not confirmed, will retry action=publish_outbox messageId={} aggregateId={} eventType={} reason={}",
+                "Outbox message not confirmed, will retry action=publish_outbox messageId={} aggregateId={} "
+                        + "eventType={} reason={}",
                 message.getId(),
                 message.getAggregateId(),
                 message.getEventType(),
