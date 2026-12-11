@@ -14,10 +14,13 @@ spec:
     spec:
       containers:
         - name: identity-service
-          image: qeue/identity-service:local
+          image: qeue/identity-service
           imagePullPolicy: IfNotPresent
           ports:
-            - containerPort: 4001
+            - name: http
+              containerPort: 4001
+            - name: management
+              containerPort: 9090
           envFrom:
             - configMapRef:
                 name: identity-config
@@ -37,24 +40,27 @@ spec:
                 secretKeyRef:
                   name: qeue-secret
                   key: IDENTITY_JWT_PRIVATE_KEY
+          startupProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: management
+            periodSeconds: 10
+            failureThreshold: 30
           readinessProbe:
             httpGet:
               path: /actuator/health/readiness
-              port: 9090
-            initialDelaySeconds: 20
+              port: management
             periodSeconds: 10
           livenessProbe:
             httpGet:
               path: /actuator/health/liveness
-              port: 9090
-            initialDelaySeconds: 40
+              port: management
             periodSeconds: 20
           resources:
             requests:
               cpu: 100m
               memory: 256Mi
             limits:
-              cpu: 750m
               memory: 512Mi
 ---
 apiVersion: v1
@@ -65,8 +71,9 @@ spec:
   selector:
     app.kubernetes.io/name: identity-service
   ports:
-    - port: 4001
-      targetPort: 4001
+    - name: http
+      port: 4001
+      targetPort: http
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -74,6 +81,9 @@ metadata:
   name: event-service
 spec:
   replicas: 1
+  # One pod at a time so a rollout never runs two publishers or consumers
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app.kubernetes.io/name: event-service
@@ -84,10 +94,13 @@ spec:
     spec:
       containers:
         - name: event-service
-          image: qeue/event-service:local
+          image: qeue/event-service
           imagePullPolicy: IfNotPresent
           ports:
-            - containerPort: 4000
+            - name: http
+              containerPort: 4000
+            - name: management
+              containerPort: 9090
           envFrom:
             - configMapRef:
                 name: event-config
@@ -107,24 +120,27 @@ spec:
                 secretKeyRef:
                   name: qeue-secret
                   key: RABBITMQ_EVENT_PASSWORD
+          startupProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: management
+            periodSeconds: 10
+            failureThreshold: 30
           readinessProbe:
             httpGet:
               path: /actuator/health/readiness
-              port: 9090
-            initialDelaySeconds: 20
+              port: management
             periodSeconds: 10
           livenessProbe:
             httpGet:
               path: /actuator/health/liveness
-              port: 9090
-            initialDelaySeconds: 40
+              port: management
             periodSeconds: 20
           resources:
             requests:
               cpu: 100m
               memory: 256Mi
             limits:
-              cpu: 750m
               memory: 512Mi
 ---
 apiVersion: v1
@@ -135,8 +151,9 @@ spec:
   selector:
     app.kubernetes.io/name: event-service
   ports:
-    - port: 4000
-      targetPort: 4000
+    - name: http
+      port: 4000
+      targetPort: http
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -144,6 +161,9 @@ metadata:
   name: registration-service
 spec:
   replicas: 1
+  # One pod at a time so a rollout never runs two publishers or consumers
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app.kubernetes.io/name: registration-service
@@ -154,10 +174,13 @@ spec:
     spec:
       containers:
         - name: registration-service
-          image: qeue/registration-service:local
+          image: qeue/registration-service
           imagePullPolicy: IfNotPresent
           ports:
-            - containerPort: 4002
+            - name: http
+              containerPort: 4002
+            - name: management
+              containerPort: 9090
           envFrom:
             - configMapRef:
                 name: registration-config
@@ -182,24 +205,27 @@ spec:
                 secretKeyRef:
                   name: qeue-secret
                   key: RABBITMQ_REGISTRATION_PASSWORD
+          startupProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: management
+            periodSeconds: 10
+            failureThreshold: 30
           readinessProbe:
             httpGet:
               path: /actuator/health/readiness
-              port: 9090
-            initialDelaySeconds: 20
+              port: management
             periodSeconds: 10
           livenessProbe:
             httpGet:
               path: /actuator/health/liveness
-              port: 9090
-            initialDelaySeconds: 40
+              port: management
             periodSeconds: 20
           resources:
             requests:
               cpu: 100m
               memory: 256Mi
             limits:
-              cpu: 750m
               memory: 512Mi
 ---
 apiVersion: v1
@@ -212,7 +238,7 @@ spec:
   ports:
     - name: http
       port: 4002
-      targetPort: 4002
+      targetPort: http
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -220,6 +246,9 @@ metadata:
   name: notification-worker
 spec:
   replicas: 1
+  # One pod at a time so a rollout never runs two publishers or consumers
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app.kubernetes.io/name: notification-worker
@@ -230,10 +259,13 @@ spec:
     spec:
       containers:
         - name: notification-worker
-          image: qeue/notification-worker:local
+          image: qeue/notification-worker
           imagePullPolicy: IfNotPresent
           ports:
-            - containerPort: 4003
+            - name: http
+              containerPort: 4003
+            - name: management
+              containerPort: 9090
           envFrom:
             - configMapRef:
                 name: notification-config
@@ -253,24 +285,27 @@ spec:
                 secretKeyRef:
                   name: qeue-secret
                   key: RABBITMQ_NOTIFICATION_PASSWORD
+          startupProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: management
+            periodSeconds: 10
+            failureThreshold: 30
           readinessProbe:
             httpGet:
               path: /actuator/health/readiness
-              port: 9090
-            initialDelaySeconds: 20
+              port: management
             periodSeconds: 10
           livenessProbe:
             httpGet:
               path: /actuator/health/liveness
-              port: 9090
-            initialDelaySeconds: 40
+              port: management
             periodSeconds: 20
           resources:
             requests:
               cpu: 100m
               memory: 256Mi
             limits:
-              cpu: 750m
               memory: 512Mi
 ---
 apiVersion: apps/v1
@@ -289,10 +324,13 @@ spec:
     spec:
       containers:
         - name: gateway-service
-          image: qeue/gateway-service:local
+          image: qeue/gateway-service
           imagePullPolicy: IfNotPresent
           ports:
-            - containerPort: 8080
+            - name: http
+              containerPort: 8080
+            - name: management
+              containerPort: 9090
           envFrom:
             - configMapRef:
                 name: gateway-config
@@ -302,24 +340,32 @@ spec:
                 secretKeyRef:
                   name: qeue-secret
                   key: IDENTITY_JWT_PUBLIC_KEY
+          # Keep serving while the endpoint is removed from the Service
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 5
+          startupProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: management
+            periodSeconds: 10
+            failureThreshold: 30
           readinessProbe:
             httpGet:
               path: /actuator/health/readiness
-              port: 9090
-            initialDelaySeconds: 20
+              port: management
             periodSeconds: 10
           livenessProbe:
             httpGet:
               path: /actuator/health/liveness
-              port: 9090
-            initialDelaySeconds: 40
+              port: management
             periodSeconds: 20
           resources:
             requests:
               cpu: 100m
               memory: 256Mi
             limits:
-              cpu: 750m
               memory: 512Mi
 ---
 apiVersion: v1
@@ -330,8 +376,9 @@ spec:
   selector:
     app.kubernetes.io/name: gateway-service
   ports:
-    - port: 8080
-      targetPort: 8080
+    - name: http
+      port: 8080
+      targetPort: http
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -349,21 +396,31 @@ spec:
     spec:
       containers:
         - name: web-client
-          image: qeue/web-client:local
+          image: qeue/web-client
           imagePullPolicy: IfNotPresent
           ports:
-            - containerPort: 8080
+            - name: http
+              containerPort: 8080
+          # Keep serving while the endpoint is removed from the Service
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 5
+          startupProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 10
+            failureThreshold: 30
           readinessProbe:
             httpGet:
               path: /
-              port: 8080
-            initialDelaySeconds: 5
+              port: http
             periodSeconds: 10
           livenessProbe:
             httpGet:
               path: /
-              port: 8080
-            initialDelaySeconds: 15
+              port: http
             periodSeconds: 20
           resources:
             requests:
@@ -381,5 +438,6 @@ spec:
   selector:
     app.kubernetes.io/name: web-client
   ports:
-    - port: 8080
-      targetPort: 8080
+    - name: http
+      port: 8080
+      targetPort: http

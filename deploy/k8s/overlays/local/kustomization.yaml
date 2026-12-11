@@ -3,6 +3,61 @@ kind: Kustomization
 namespace: qeue-local
 resources:
   - ../../base
+  - namespace.yaml
+  - postgres.yaml
+  - rabbitmq.yaml
+  - mailpit.yaml
+  - network-policy.yaml
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: qeue
+    includeSelectors: false
+images:
+  - name: qeue/identity-service
+    newTag: local
+  - name: qeue/event-service
+    newTag: local
+  - name: qeue/registration-service
+    newTag: local
+  - name: qeue/notification-worker
+    newTag: local
+  - name: qeue/gateway-service
+    newTag: local
+  - name: qeue/web-client
+    newTag: local
+configMapGenerator:
+  - name: postgres-init
+    files:
+      - 01-create-databases.sh
+  - name: rabbitmq-config
+    files:
+      - rabbitmq.conf
+      - enabled_plugins
+  # The in-cluster data stores, mail catcher and the seed-data profile
+  - name: identity-config
+    behavior: merge
+    literals:
+      - IDENTITY_DB_URL=jdbc:postgresql://postgres:5432/qeue_identity
+      - SPRING_PROFILES_ACTIVE=local
+  - name: event-config
+    behavior: merge
+    literals:
+      - EVENT_DB_URL=jdbc:postgresql://postgres:5432/qeue_event
+      - RABBITMQ_HOST=rabbitmq
+      - SPRING_PROFILES_ACTIVE=local
+  - name: registration-config
+    behavior: merge
+    literals:
+      - REGISTRATION_DB_URL=jdbc:postgresql://postgres:5432/qeue_registration
+      - RABBITMQ_HOST=rabbitmq
+      - SPRING_PROFILES_ACTIVE=local
+  - name: notification-config
+    behavior: merge
+    literals:
+      - NOTIFICATION_DB_URL=jdbc:postgresql://postgres:5432/qeue_notification
+      - RABBITMQ_HOST=rabbitmq
+      - SMTP_FROM=noreply@qeue.local
+      - SMTP_HOST=mailpit
 secretGenerator:
   - name: qeue-secret
     envs:

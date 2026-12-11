@@ -186,7 +186,7 @@ docker compose down               # stop
 docker compose down -v            # stop and wipe the database and broker volumes
 ```
 
-`deploy/k8s/base/01-create-databases.sh` creates the four service databases and users, and `deploy/k8s/base/rabbitmq.conf` creates one broker user per service plus the `qeue_admin` login. Both run only on an empty volume, so changing a password in `.env` needs `down -v`.
+`deploy/k8s/overlays/local/01-create-databases.sh` creates the four service databases and users, and `deploy/k8s/overlays/local/rabbitmq.conf` creates one broker user per service plus the `qeue_admin` login. Both run only on an empty volume, so changing a password in `.env` needs `down -v`.
 
 A second checkout can run beside the first: set `COMPOSE_PROJECT_NAME` and its own host ports in that checkout's `.env`.
 
@@ -248,11 +248,11 @@ npm run build
 npm run lint
 ```
 
-Kubernetes manifest validation. The overlay needs its secret file first (see [deploy/k8s/README.md](deploy/k8s/README.md)):
+Kubernetes manifest validation renders base, the local overlay and the prod overlay and checks their shape (needs `kubectl`, `yq` and `jq`). The local overlay needs its secret file first (see [deploy/k8s/README.md](deploy/k8s/README.md)):
 
 ```sh
 cp -n deploy/k8s/overlays/local/local.env.example deploy/k8s/overlays/local/local.env
-kubectl kustomize deploy/k8s/overlays/local
+bash .github/scripts/check-manifests.sh
 ```
 
 ## API Contracts
