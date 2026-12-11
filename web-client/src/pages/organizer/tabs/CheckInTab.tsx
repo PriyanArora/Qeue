@@ -30,8 +30,14 @@ interface LogEntry {
 const LOG_LIMIT = 12;
 
 function OutcomeIcon({ outcome }: { outcome: Outcome }) {
-  if (outcome === 'CHECKED_IN') return <CheckCircle2 />;
-  if (outcome === 'ALREADY') return <AlertTriangle />;
+  if (outcome === 'CHECKED_IN') {
+return <CheckCircle2 />;
+}
+
+  if (outcome === 'ALREADY') {
+return <AlertTriangle />;
+}
+
   return <XCircle />;
 }
 
@@ -46,8 +52,13 @@ export function CheckInTab() {
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     const ticketCode = code.trim();
-    if (!ticketCode) return;
+
+    if (!ticketCode) {
+return;
+}
+
     setBusy(true);
+
     try {
       const res = await organizerApi.checkIn(event.id, ticketCode);
       const outcome: Outcome = res.firstCheckIn ? 'CHECKED_IN' : 'ALREADY';

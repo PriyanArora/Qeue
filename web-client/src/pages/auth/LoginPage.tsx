@@ -38,6 +38,7 @@ export function LoginPage() {
     e.preventDefault();
     setError(null);
     setLoading(true);
+
     try {
       const user = await login(email, password);
       navigate(destinationAfterLogin(user.role, from), { replace: true });

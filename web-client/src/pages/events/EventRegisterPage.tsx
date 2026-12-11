@@ -62,7 +62,10 @@ export function EventRegisterPage() {
   // One key per form mount, so a retried submit replays the same registration (CAP-8).
   const [registrationKey] = useState(idempotencyKey);
 
-  if (initialLoading) return <PageLoading label="Loading registration…" />;
+  if (initialLoading) {
+return <PageLoading label="Loading registration…" />;
+}
+
   if (error || !event || !types || !questions) {
     return (
       <Container>
@@ -82,6 +85,7 @@ export function EventRegisterPage() {
   const eventPath = `/events/${eventId}`;
 
   const cancelled = event.status === 'CANCELLED';
+
   if (cancelled || hasStarted(event.startsAt)) {
     return (
       <Container size="md">
@@ -136,18 +140,30 @@ export function EventRegisterPage() {
 
   const validate = (): boolean => {
     const errs: Record<string, string> = {};
-    if (activeTypes.length > 0 && !typeId) errs.type = 'Please choose a registration type.';
+
+    if (activeTypes.length > 0 && !typeId) {
+errs.type = 'Please choose a registration type.';
+}
+
     for (const q of activeQuestions) {
-      if (q.required && !(answers[q.id] ?? '').trim()) errs[q.id] = 'This question is required.';
+      if (q.required && !(answers[q.id] ?? '').trim()) {
+errs[q.id] = 'This question is required.';
+}
     }
+
     setFieldErrors(errs);
     return Object.keys(errs).length === 0;
   };
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!validate()) return;
+
+    if (!validate()) {
+return;
+}
+
     setSubmitting(true);
+
     try {
       const answerList: RegistrationAnswer[] = activeQuestions
         .flatMap((q) => {
@@ -163,7 +179,10 @@ export function EventRegisterPage() {
       toast.success("You're registered! Your ticket is ready.");
     } catch (err) {
       toast.error(errorMessage(err, 'Could not complete registration.'));
-      if (err instanceof ApiError && err.fields) setFieldErrors(err.fields);
+
+      if (err instanceof ApiError && err.fields) {
+setFieldErrors(err.fields);
+}
     } finally {
       setSubmitting(false);
     }

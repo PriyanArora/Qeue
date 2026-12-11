@@ -11,6 +11,7 @@ export function useSave(save: () => Promise<unknown>, successMessage: string, fa
 
   const run = async (): Promise<boolean> => {
     setBusy(true);
+
     try {
       await save();
       toast.success(successMessage);

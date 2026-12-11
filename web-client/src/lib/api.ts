@@ -32,8 +32,11 @@ export function getToken(): string | null {
 }
 
 export function setToken(token: string | null): void {
-  if (token) localStorage.setItem(TOKEN_KEY, token);
-  else localStorage.removeItem(TOKEN_KEY);
+  if (token) {
+localStorage.setItem(TOKEN_KEY, token);
+} else {
+localStorage.removeItem(TOKEN_KEY);
+}
 }
 
 /** Error thrown for non-2xx responses, carrying the ProblemDetail `detail` and `fields`. */
@@ -66,12 +69,19 @@ interface RequestOptions {
 async function request<T>(url: string, options: RequestOptions = {}): Promise<T> {
   const { method = 'GET', body, auth = true, signal, responseType = 'json' } = options;
   const headers: Record<string, string> = {};
-  if (body !== undefined) headers['Content-Type'] = 'application/json';
+
+  if (body !== undefined) {
+headers['Content-Type'] = 'application/json';
+}
 
   const token = getToken();
-  if (auth && token) headers['Authorization'] = `Bearer ${token}`;
+
+  if (auth && token) {
+headers['Authorization'] = `Bearer ${token}`;
+}
 
   let response: Response;
+
   try {
     response = await fetch(url, {
       method,
@@ -80,12 +90,20 @@ async function request<T>(url: string, options: RequestOptions = {}): Promise<T>
       signal,
     });
   } catch (err) {
-    if ((err as Error).name === 'AbortError') throw err;
+    if ((err as Error).name === 'AbortError') {
+throw err;
+}
+
     throw new ApiError(0, 'Network error. Is the gateway running?');
   }
 
-  if (response.status === 204) return undefined as T;
-  if (responseType === 'blob' && response.ok) return (await response.blob()) as T;
+  if (response.status === 204) {
+return undefined as T;
+}
+
+  if (responseType === 'blob' && response.ok) {
+return (await response.blob()) as T;
+}
 
   const text = await response.text();
   const data = text ? parseJsonResponse(text, response) : null;
@@ -97,6 +115,7 @@ async function request<T>(url: string, options: RequestOptions = {}): Promise<T>
       setToken(null);
       window.dispatchEvent(new Event('qeue:unauthorized'));
     }
+
     const problem: ProblemDetail = data && typeof data === 'object' ? data : {};
     throw new ApiError(
       response.status,
@@ -123,6 +142,7 @@ function parseJsonResponse(text: string, response: Response): unknown {
         'Unexpected response from API. Check the /api proxy configuration.',
       );
     }
+
     return text;
   }
 }
@@ -153,7 +173,11 @@ function path(strings: TemplateStringsArray, ...params: string[]): string {
 
 function qs(params: Record<string, string | undefined>): string {
   const entries = Object.entries(params).filter(([, v]) => v != null && v !== '');
-  if (entries.length === 0) return '';
+
+  if (entries.length === 0) {
+return '';
+}
+
   return '?' + new URLSearchParams(entries as [string, string][]).toString();
 }
 

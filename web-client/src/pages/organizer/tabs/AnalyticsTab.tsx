@@ -12,7 +12,10 @@ export function AnalyticsTab() {
   const { event } = useEventContext();
   const { data, initialLoading, error, reload } = useApi((s) => organizerApi.analytics(event.id, s), [event.id]);
 
-  if (initialLoading) return <PageLoading />;
+  if (initialLoading) {
+return <PageLoading />;
+}
+
   if (error || !data) {
     return (
       <Alert variant="destructive">

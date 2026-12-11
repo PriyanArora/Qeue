@@ -50,12 +50,17 @@ export function EventManageLayout() {
   // A failed background refetch keeps the page on screen and only warns.
   const loaded = event !== null;
   useEffect(() => {
-    if (error && loaded) toast.error(error);
+    if (error && loaded) {
+toast.error(error);
+}
   }, [error, loaded]);
 
-  if (initialLoading) return <PageLoading label="Loading event…" />;
-  if (!event)
-    return (
+  if (initialLoading) {
+return <PageLoading label="Loading event…" />;
+}
+
+  if (!event) {
+return (
       <Container>
         <Alert variant="destructive">
           <AlertCircle />
@@ -69,6 +74,7 @@ export function EventManageLayout() {
         </Alert>
       </Container>
     );
+}
 
   const publish = async () => {
     try {

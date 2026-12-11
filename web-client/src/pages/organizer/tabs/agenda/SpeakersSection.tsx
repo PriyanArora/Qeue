@@ -32,7 +32,10 @@ export function SpeakersSection({
   const [removing, setRemoving] = useState<Speaker | null>(null);
 
   const remove = async () => {
-    if (!removing) return;
+    if (!removing) {
+return;
+}
+
     try {
       await organizerApi.deleteSpeaker(eventId, removing.id);
       toast.success('Speaker removed.');
@@ -148,7 +151,10 @@ function SpeakerDialog({
   );
 
   const save = async () => {
-    if (!form.name.trim()) return toast.error('Name is required.');
+    if (!form.name.trim()) {
+return toast.error('Name is required.');
+}
+
     if (await run()) {
       onSaved();
       onClose();

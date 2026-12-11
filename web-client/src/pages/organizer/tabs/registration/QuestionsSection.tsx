@@ -32,7 +32,10 @@ export function QuestionsSection() {
   const list = (data ?? []).slice().sort((a, b) => a.sortOrder - b.sortOrder);
 
   const remove = async () => {
-    if (!removing) return;
+    if (!removing) {
+return;
+}
+
     try {
       const { questionText, questionType, required, sortOrder } = removing;
       await organizerApi.updateQuestion(event.id, removing.id, { questionText, questionType, required, sortOrder, active: false });
@@ -151,8 +154,14 @@ function QuestionDialog({
   );
 
   const save = async () => {
-    if (!form.questionText.trim()) return toast.error('Question text is required.');
-    if (parseWholeNumber(form.sortOrder, 0) === null) return toast.error('Sort order must be a whole number, 0 or more.');
+    if (!form.questionText.trim()) {
+return toast.error('Question text is required.');
+}
+
+    if (parseWholeNumber(form.sortOrder, 0) === null) {
+return toast.error('Sort order must be a whole number, 0 or more.');
+}
+
     if (await run()) {
       onSaved();
       onClose();

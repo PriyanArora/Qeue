@@ -7,6 +7,7 @@ import { Item, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } f
 export function AgendaList({ sessions, timezone }: { sessions: Session[]; timezone?: string }) {
   const sorted = sessions.slice().sort((a, b) => +new Date(a.startsAt) - +new Date(b.startsAt));
   const days = new Map<string, Session[]>();
+
   for (const s of sorted) {
     const day = formatDate(s.startsAt, timezone);
     days.set(day, [...(days.get(day) ?? []), s]);

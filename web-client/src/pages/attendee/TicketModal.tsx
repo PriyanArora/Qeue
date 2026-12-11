@@ -53,7 +53,10 @@ function TicketBody({ registration }: { registration: Registration }) {
   const [copied, setCopied] = useState(false);
 
   const copy = () => {
-    if (!ticket) return;
+    if (!ticket) {
+return;
+}
+
     navigator.clipboard?.writeText(ticket.ticketCode);
     setCopied(true);
     setTimeout(() => setCopied(false), 1800);

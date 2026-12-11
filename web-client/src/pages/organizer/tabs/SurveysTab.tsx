@@ -133,8 +133,14 @@ function CreateSurveyDialog({
   );
 
   const save = async () => {
-    if (!title.trim()) return toast.error('Survey title is required.');
-    if (cleaned.length === 0) return toast.error('Add at least one question.');
+    if (!title.trim()) {
+return toast.error('Survey title is required.');
+}
+
+    if (cleaned.length === 0) {
+return toast.error('Add at least one question.');
+}
+
     if (await run()) {
       onSaved();
       onClose();
@@ -142,7 +148,11 @@ function CreateSurveyDialog({
   };
 
   return (
-    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+    <Dialog open onOpenChange={(open) => {
+ if (!open) {
+onClose();
+} 
+}}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>Create survey</DialogTitle>
@@ -240,7 +250,11 @@ function SubmissionsDialog({
   const submissions = data ?? [];
 
   return (
-    <Dialog open onOpenChange={(open) => { if (!open) onClose(); }}>
+    <Dialog open onOpenChange={(open) => {
+ if (!open) {
+onClose();
+} 
+}}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>{survey.title}</DialogTitle>

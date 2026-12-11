@@ -25,7 +25,9 @@ export function EventSurveyPage() {
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState(false);
 
-  if (initialLoading) return <PageLoading label="Loading survey…" />;
+  if (initialLoading) {
+return <PageLoading label="Loading survey…" />;
+}
 
   const eventPath = `/events/${eventId}`;
 
@@ -95,22 +97,36 @@ export function EventSurveyPage() {
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+
     if (!isAuthenticated) {
       navigate('/login', { state: { from: `${eventPath}/survey` } });
       return;
     }
+
     const errs: Record<string, string> = {};
+
     for (const q of questions) {
-      if (q.required && !(answers[q.id] ?? '').trim()) errs[q.id] = 'This question is required.';
+      if (q.required && !(answers[q.id] ?? '').trim()) {
+errs[q.id] = 'This question is required.';
+}
     }
+
     setFieldErrors(errs);
-    if (Object.keys(errs).length > 0) return;
+
+    if (Object.keys(errs).length > 0) {
+return;
+}
 
     setSubmitting(true);
+
     try {
       const answerList: SurveyAnswer[] = questions.flatMap<SurveyAnswer>((q) => {
         const raw = (answers[q.id] ?? '').trim();
-        if (!raw) return [];
+
+        if (!raw) {
+return [];
+}
+
         return q.questionType === 'RATING_1_TO_5'
           ? [{ questionId: q.id, ratingValue: Number(raw) }]
           : [{ questionId: q.id, answerText: raw }];

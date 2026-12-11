@@ -39,14 +39,18 @@ export function SignupPage() {
     setError(null);
     setFields({});
     setLoading(true);
+
     try {
       const user = await register({ email, password, displayName, role });
       navigate(user.role === 'ORGANIZER' ? '/organizer' : '/events', { replace: true });
     } catch (err) {
       if (err instanceof ApiError) {
         setError(err.message);
+
         // The UTF-8 byte-limit error arrives under its own key; show it on the password field.
-        if (err.fields) setFields({ password: err.fields.passwordWithinBcryptLimit, ...err.fields });
+        if (err.fields) {
+setFields({ password: err.fields.passwordWithinBcryptLimit, ...err.fields });
+}
       } else {
         setError('Could not create your account.');
       }

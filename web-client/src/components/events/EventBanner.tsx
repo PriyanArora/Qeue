@@ -20,6 +20,7 @@ export function EventBanner({
       />
     );
   }
+
   return (
     <div
       className={cn(

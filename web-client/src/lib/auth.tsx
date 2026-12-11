@@ -40,17 +40,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // On mount, if a token is present, hydrate the user from /api/auth/me.
   useEffect(() => {
     const controller = new AbortController();
-    if (!getToken()) return;
+
+    if (!getToken()) {
+return;
+}
+
     authApi
       .me(controller.signal)
       .then(setUser)
       .catch((err: unknown) => {
         // Ignore aborts (StrictMode double-mount / unmount). A 401 already cleared the token in api.ts.
-        if (controller.signal.aborted || (err as Error)?.name === 'AbortError') return;
+        if (controller.signal.aborted || (err as Error)?.name === 'AbortError') {
+return;
+}
+
         setUser(null);
       })
       .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
+        if (!controller.signal.aborted) {
+setLoading(false);
+}
       });
     return () => controller.abort();
   }, []);
@@ -105,6 +114,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
 export function useAuth(): AuthState {
   const ctx = useContext(AuthContext);
-  if (!ctx) throw new Error('useAuth must be used within AuthProvider');
+
+  if (!ctx) {
+throw new Error('useAuth must be used within AuthProvider');
+}
+
   return ctx;
 }

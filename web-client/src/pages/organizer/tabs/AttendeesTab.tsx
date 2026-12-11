@@ -93,6 +93,7 @@ export function AttendeesTab() {
 
   const exportCsv = async () => {
     setExporting(true);
+
     try {
       const blob = await organizerApi.exportRegistrationsCsv(event.id);
       const url = URL.createObjectURL(blob);
@@ -161,7 +162,11 @@ export function AttendeesTab() {
               ))}
             </SelectContent>
           </Select>
-          <Select items={SORTS} value={sort} onValueChange={(v) => { if (v) setSort(v); }}>
+          <Select items={SORTS} value={sort} onValueChange={(v) => {
+ if (v) {
+setSort(v);
+} 
+}}>
             <SelectTrigger aria-label="Sort">
               <SelectValue />
             </SelectTrigger>
@@ -229,7 +234,11 @@ export function AttendeesTab() {
 
       {rows.length > 0 ? <p className="text-xs text-muted-foreground">{rows.length} registration(s)</p> : null}
 
-      <Sheet open={detail !== null} onOpenChange={(open) => { if (!open) setDetail(null); }}>
+      <Sheet open={detail !== null} onOpenChange={(open) => {
+ if (!open) {
+setDetail(null);
+} 
+}}>
         <SheetContent>
           {detail ? <RegistrationDetail registration={detail} questionText={questionText} /> : null}
         </SheetContent>

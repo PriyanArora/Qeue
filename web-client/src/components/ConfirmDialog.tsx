@@ -32,10 +32,14 @@ export function ConfirmDialog({
   const [busy, setBusy] = useState(false);
   // Keep the last open message so the exit animation doesn't show a cleared item.
   const [shownMessage, setShownMessage] = useState(message);
-  if (open && message !== shownMessage) setShownMessage(message);
+
+  if (open && message !== shownMessage) {
+setShownMessage(message);
+}
 
   const confirm = async () => {
     setBusy(true);
+
     try {
       await onConfirm();
       onClose();

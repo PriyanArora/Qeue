@@ -50,8 +50,12 @@ export function MyRegistrationsPage() {
   }, [data]);
 
   const doCancel = async () => {
-    if (!cancelFor) return;
+    if (!cancelFor) {
+return;
+}
+
     const target = cancelFor;
+
     try {
       const updated = await registrationsApi.cancel(target.registrationId);
       setData((prev) =>
@@ -141,7 +145,10 @@ function RegSection({
   onCancel: (r: Registration) => void;
   past?: boolean;
 }) {
-  if (regs.length === 0) return null;
+  if (regs.length === 0) {
+return null;
+}
+
   return (
     <section>
       <h2 className="mb-4 flex items-center gap-2 text-sm font-medium text-muted-foreground">

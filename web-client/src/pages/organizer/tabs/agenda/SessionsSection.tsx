@@ -42,7 +42,10 @@ export function SessionsSection({
   const list = (data ?? []).slice().sort((a, b) => +new Date(a.startsAt) - +new Date(b.startsAt));
 
   const remove = async () => {
-    if (!removing) return;
+    if (!removing) {
+return;
+}
+
     try {
       await organizerApi.deleteSession(eventId, removing.id);
       toast.success('Session removed.');
@@ -186,10 +189,22 @@ function SessionDialog({
   );
 
   const save = async () => {
-    if (!form.title.trim()) return toast.error('Title is required.');
-    if (!form.startsAt || !form.endsAt) return toast.error('Start and end times are required.');
-    if (new Date(form.endsAt) <= new Date(form.startsAt)) return toast.error('End must be after start.');
-    if (parseWholeNumber(form.capacity, 1) === null) return toast.error('Capacity must be a whole number, 1 or more.');
+    if (!form.title.trim()) {
+return toast.error('Title is required.');
+}
+
+    if (!form.startsAt || !form.endsAt) {
+return toast.error('Start and end times are required.');
+}
+
+    if (new Date(form.endsAt) <= new Date(form.startsAt)) {
+return toast.error('End must be after start.');
+}
+
+    if (parseWholeNumber(form.capacity, 1) === null) {
+return toast.error('Capacity must be a whole number, 1 or more.');
+}
+
     if (await run()) {
       onSaved();
       onClose();

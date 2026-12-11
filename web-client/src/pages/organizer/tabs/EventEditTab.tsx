@@ -11,6 +11,7 @@ export function EventEditTab() {
 
   const save = async (body: EventRequest) => {
     setServerErrors({});
+
     try {
       await organizerApi.updateEvent(event.id, body);
       toast.success('Event details saved.');
@@ -18,7 +19,10 @@ export function EventEditTab() {
     } catch (err) {
       if (err instanceof ApiError) {
         toast.error(err.message);
-        if (err.fields) setServerErrors(err.fields);
+
+        if (err.fields) {
+setServerErrors(err.fields);
+}
       } else {
         toast.error('Could not save changes.');
       }

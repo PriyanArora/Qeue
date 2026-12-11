@@ -46,7 +46,10 @@ export function useApi<T>(
         }
       })
       .catch((err) => {
-        if (controller.signal.aborted || (err as Error).name === 'AbortError') return;
+        if (controller.signal.aborted || (err as Error).name === 'AbortError') {
+return;
+}
+
         setError(errorMessage(err, 'Something went wrong.'));
         setErrorStatus(err instanceof ApiError ? err.status : null);
         setLoading(false);

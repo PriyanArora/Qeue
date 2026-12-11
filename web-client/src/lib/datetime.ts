@@ -8,7 +8,11 @@ export function hasStarted(startsAt: string): boolean {
 /** Format an ISO instant in a given IANA timezone (falls back to local). */
 export function formatDateTime(iso: string, timezone?: string): string {
   const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
+
+  if (Number.isNaN(d.getTime())) {
+return iso;
+}
+
   return new Intl.DateTimeFormat('en-US', {
     weekday: 'short',
     month: 'short',
@@ -23,7 +27,11 @@ export function formatDateTime(iso: string, timezone?: string): string {
 
 export function formatDate(iso: string, timezone?: string): string {
   const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
+
+  if (Number.isNaN(d.getTime())) {
+return iso;
+}
+
   return new Intl.DateTimeFormat('en-US', {
     weekday: 'short',
     month: 'short',
@@ -35,7 +43,11 @@ export function formatDate(iso: string, timezone?: string): string {
 
 export function formatTime(iso: string, timezone?: string): string {
   const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
+
+  if (Number.isNaN(d.getTime())) {
+return iso;
+}
+
   return new Intl.DateTimeFormat('en-US', {
     hour: 'numeric',
     minute: '2-digit',
@@ -45,13 +57,19 @@ export function formatTime(iso: string, timezone?: string): string {
 
 /** ISO instant -> datetime-local input value, as wall-clock time in the event's timezone. */
 export function toZonedInputValue(iso: string | undefined, timezone: string): string {
-  if (!iso || Number.isNaN(new Date(iso).getTime())) return '';
+  if (!iso || Number.isNaN(new Date(iso).getTime())) {
+return '';
+}
+
   return formatInTimeZone(iso, timezone, "yyyy-MM-dd'T'HH:mm");
 }
 
 /** datetime-local input value (wall-clock time in the event's timezone) -> ISO instant. */
 export function fromZonedInputValue(value: string, timezone: string): string {
-  if (!value) return '';
+  if (!value) {
+return '';
+}
+
   const d = fromZonedTime(value, timezone);
   return Number.isNaN(d.getTime()) ? '' : d.toISOString();
 }

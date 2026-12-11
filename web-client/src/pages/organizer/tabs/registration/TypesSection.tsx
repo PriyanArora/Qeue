@@ -31,7 +31,10 @@ export function TypesSection() {
   const list = (data ?? []).slice().sort((a, b) => a.sortOrder - b.sortOrder);
 
   const remove = async () => {
-    if (!removing) return;
+    if (!removing) {
+return;
+}
+
     try {
       // There is no delete: an inactive type is hidden from new registrations.
       const { name, description, capacity, sortOrder } = removing;
@@ -158,9 +161,18 @@ function TypeDialog({
   );
 
   const save = async () => {
-    if (!form.name.trim()) return toast.error('Name is required.');
-    if (parseWholeNumber(form.capacity, 1) === null) return toast.error('Capacity must be a whole number, 1 or more.');
-    if (parseWholeNumber(form.sortOrder, 0) === null) return toast.error('Sort order must be a whole number, 0 or more.');
+    if (!form.name.trim()) {
+return toast.error('Name is required.');
+}
+
+    if (parseWholeNumber(form.capacity, 1) === null) {
+return toast.error('Capacity must be a whole number, 1 or more.');
+}
+
+    if (parseWholeNumber(form.sortOrder, 0) === null) {
+return toast.error('Sort order must be a whole number, 0 or more.');
+}
+
     if (await run()) {
       onSaved();
       onClose();
