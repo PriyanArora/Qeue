@@ -290,6 +290,8 @@ public abstract class RegistrationIntegrationTest {
 
     protected Registration registration(UUID eventId, UUID attendeeId, String idempotencyKey) {
         Registration registration = new Registration();
+        registration.setId(UUID.randomUUID());
+        registration.setTicketCodeHash(ticketCodes.hash(ticketCodes.codeFor(registration.getId())));
         registration.setEventId(eventId);
         registration.setAttendeeId(attendeeId);
         registration.setAttendeeEmail(attendeeId + "@example.com");

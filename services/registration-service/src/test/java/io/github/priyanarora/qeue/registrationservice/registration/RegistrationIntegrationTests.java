@@ -10,6 +10,7 @@ import io.github.priyanarora.qeue.registrationservice.outbox.RegistrationOutboxM
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -37,6 +38,54 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 class RegistrationIntegrationTests extends RegistrationIntegrationTest {
+    // Each row breaks one constraint, on every row of the table, inside a transaction that never commits
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "registrations | status = 'PENDING'",
+            "registrations | check_in_status = 'MAYBE'",
+            "registrations | ticket_code_hash = null",
+            "registrations | registration_type_id = gen_random_uuid()",
+            "event_inventory | event_status = 'DRAFT'",
+            "event_inventory | capacity = 0",
+            "event_inventory | organizer_id = null",
+            "event_inventory | venue_name = null",
+            "registration_type_inventory | capacity = 0",
+            "survey_answers | rating_value = 6",
+            "survey_answers | answer_text = 'Both'",
+            "survey_submissions | event_id = gen_random_uuid()",
+            "survey_question_inventory | question_type = 'ESSAY'",
+            "registration_outbox_messages | status = 'LOST'"
+    })
+    void databaseRejectsInvalidRegistrationRow_CAP26(String table, String change) throws Exception {
+        UUID eventId = UUID.randomUUID();
+        UUID typeId = UUID.randomUUID();
+        UUID attendeeId = UUID.randomUUID();
+        UUID surveyId = UUID.randomUUID();
+        UUID questionId = UUID.randomUUID();
+        eventInventoryConsumer.consumeEventMessage(eventMessage("EventPublished", eventId, "Constraint Rows", 5,
+                Map.of("registrationTypes", List.of(Map.of("registrationTypeId", typeId, "name", "General",
+                        "capacity", 5)))), null);
+        eventInventoryConsumer.consumeEventMessage(surveyMessage(eventId, surveyId,
+                List.of(surveyQuestion(questionId, true, "RATING_1_TO_5"))), null);
+        assertThat(mvc.perform(post("/api/events/{eventId}/registrations", eventId)
+                        .headers(attendeeHeaders(attendeeId, "rows@example.com"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("idempotencyKey", "rows",
+                                "registrationTypeId", typeId)))))
+                .hasStatus(HttpStatus.CREATED);
+        assertThat(mvc.perform(post("/api/events/{eventId}/surveys/{surveyId}/responses", eventId, surveyId)
+                        .headers(attendeeHeaders(attendeeId, "rows@example.com"))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("answers",
+                                List.of(Map.of("questionId", questionId, "ratingValue", 4)))))))
+                .hasStatus(HttpStatus.CREATED);
+
+        assertThatThrownBy(() -> transactionTemplate.executeWithoutResult(status -> {
+            status.setRollbackOnly();
+            jdbcTemplate.update("update " + table + " set " + change);
+        })).isInstanceOf(DataIntegrityViolationException.class);
+    }
+
     @Test
     void listsCurrentAttendeeRegistrations() throws Exception {
         assertThat(mvc.perform(get("/api/me/registrations")

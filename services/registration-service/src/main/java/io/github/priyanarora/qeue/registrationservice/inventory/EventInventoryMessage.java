@@ -21,7 +21,7 @@ record EventInventoryMessage(
         @NotBlank(groups = EventSnapshot.class) String title,
         @NotNull(groups = EventSnapshot.class) Instant startsAt,
         @NotNull(groups = EventSnapshot.class) @Min(value = 1, groups = EventSnapshot.class) Integer capacity,
-        String venueName,
+        @NotBlank(groups = EventSnapshot.class) String venueName,
         String timezone,
         @NotNull(groups = EventSnapshot.class)
         List<@NotNull(groups = EventSnapshot.class) @Valid RegistrationTypeProjection> registrationTypes,

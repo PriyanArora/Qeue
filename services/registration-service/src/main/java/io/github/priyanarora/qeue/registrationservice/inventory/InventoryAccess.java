@@ -37,7 +37,7 @@ public class InventoryAccess {
     }
 
     private void requireOwner(EventInventory inventory, UUID organizerId) {
-        if (inventory.getOrganizerId() == null || !inventory.getOrganizerId().equals(organizerId)) {
+        if (!inventory.getOrganizerId().equals(organizerId)) {
             throw new ResponseStatusException(FORBIDDEN, "Organizer does not own this event");
         }
     }

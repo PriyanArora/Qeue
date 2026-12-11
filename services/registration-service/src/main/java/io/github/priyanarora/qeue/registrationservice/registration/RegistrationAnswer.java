@@ -33,10 +33,6 @@ class RegistrationAnswer {
         return id;
     }
 
-    public void setId(UUID id) {
-        this.id = id;
-    }
-
     public UUID getRegistrationId() {
         return registrationId;
     }

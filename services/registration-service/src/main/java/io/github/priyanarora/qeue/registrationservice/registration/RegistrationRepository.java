@@ -47,12 +47,10 @@ public interface RegistrationRepository extends JpaRepository<Registration, UUID
             update Registration registration
             set registration.checkInStatus =
                     io.github.priyanarora.qeue.registrationservice.registration.CheckInStatus.CHECKED_IN,
-                registration.checkedInAt = :checkedInAt,
-                registration.checkedInByOrganizerId = :organizerId
+                registration.checkedInAt = :checkedInAt
             where registration.id = :id
               and registration.checkInStatus <>
                     io.github.priyanarora.qeue.registrationservice.registration.CheckInStatus.CHECKED_IN
             """)
-    int markCheckedIn(@Param("id") UUID id, @Param("organizerId") UUID organizerId,
-            @Param("checkedInAt") Instant checkedInAt);
+    int markCheckedIn(@Param("id") UUID id, @Param("checkedInAt") Instant checkedInAt);
 }

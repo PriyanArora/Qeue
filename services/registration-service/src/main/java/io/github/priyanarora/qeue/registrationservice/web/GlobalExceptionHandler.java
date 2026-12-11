@@ -1,9 +1,9 @@
 package io.github.priyanarora.qeue.registrationservice.web;
 
+import org.hibernate.exception.ConstraintViolationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatusCode;
@@ -26,6 +26,11 @@ import static org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE;
 @RestControllerAdvice
 class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+    // Only these unique constraints are business conflicts, every other violation is a bug
+    private static final Map<String, String> CONFLICTS = Map.of(
+            "uk_registration_attendee_idempotency", "Idempotency key was already used for another event",
+            "uk_registration_confirmed_attendee_event", "Attendee is already registered for this event",
+            "uk_survey_submission_attendee", "Survey already submitted");
 
     @Override
     protected ResponseEntity<Object> handleMethodArgumentNotValid(MethodArgumentNotValidException ex,
@@ -42,13 +47,18 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)
-    ProblemDetail handleDataIntegrityViolation() {
-        return ProblemDetail.forStatusAndDetail(CONFLICT, "Registration conflicts with an existing record");
-    }
+    ProblemDetail handleDataIntegrityViolation(DataIntegrityViolationException ex) {
+        String conflict = null;
 
-    @ExceptionHandler(OptimisticLockingFailureException.class)
-    ProblemDetail handleOptimisticLock() {
-        return ProblemDetail.forStatusAndDetail(CONFLICT, "Registration was changed by another request, try again");
+        if (ex.getCause() instanceof ConstraintViolationException violation) {
+            conflict = CONFLICTS.get(violation.getConstraintName());
+        }
+
+        if (conflict == null) {
+            return handleUnexpected(ex);
+        }
+
+        return ProblemDetail.forStatusAndDetail(CONFLICT, conflict);
     }
 
     /** A row lock wait passed the lock_timeout set in connection-init-sql, so the transaction rolled back. */
