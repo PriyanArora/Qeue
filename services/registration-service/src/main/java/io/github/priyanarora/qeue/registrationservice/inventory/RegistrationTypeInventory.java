@@ -68,7 +68,7 @@ public class RegistrationTypeInventory {
     }
 
     public void takeSeat() {
-        if (confirmedCount >= capacity) {
+        if (seatsLeft() <= 0) {
             throw new ResponseStatusException(CONFLICT, "Registration type is sold out");
         }
 

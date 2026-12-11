@@ -118,7 +118,7 @@ public class EventInventory {
     }
 
     public void takeSeat() {
-        if (confirmedCount >= capacity) {
+        if (seatsLeft() <= 0) {
             throw new ResponseStatusException(CONFLICT, "Event is sold out");
         }
 
