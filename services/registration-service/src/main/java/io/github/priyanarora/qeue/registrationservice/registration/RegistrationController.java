@@ -1,5 +1,6 @@
 package io.github.priyanarora.qeue.registrationservice.registration;
 
+import io.github.priyanarora.qeue.registrationservice.inventory.EventInventory;
 import io.github.priyanarora.qeue.registrationservice.web.CurrentUser;
 
 import jakarta.validation.Valid;
@@ -17,6 +18,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody;
 
 import java.util.UUID;
 
@@ -74,8 +76,11 @@ class RegistrationController {
     }
 
     @GetMapping("/organizer/events/{eventId}/registrations/export.csv")
-    public ResponseEntity<String> exportOrganizerRegistrations(@PathVariable UUID eventId, CurrentUser user) {
-        String csv = organizerService.exportOrganizerRegistrations(user.requireOrganizerId(), eventId);
+    public ResponseEntity<StreamingResponseBody> exportOrganizerRegistrations(@PathVariable UUID eventId,
+                                                                              CurrentUser user) {
+        // Ownership is checked before the response starts, so a missing event is still a 404 Problem
+        EventInventory inventory = organizerService.findOwnedEvent(user.requireOrganizerId(), eventId);
+        StreamingResponseBody csv = output -> organizerService.writeCsv(inventory, output);
         ContentDisposition attachment = ContentDisposition.attachment()
                 .filename("qeue-event-" + eventId + "-registrations.csv")
                 .build();

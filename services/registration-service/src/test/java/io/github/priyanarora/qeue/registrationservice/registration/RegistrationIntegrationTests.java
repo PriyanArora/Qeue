@@ -552,8 +552,8 @@ class RegistrationIntegrationTests extends RegistrationIntegrationTest {
         assertThat(jdbcTemplate.queryForList("select answer_text from registration_answers where question_id = ?",
                 String.class, questionId))
                 .containsExactly((String) null);
-        String csv = assertThat(mvc.perform(get("/api/organizer/events/{eventId}/registrations/export.csv", eventId)
-                        .headers(organizerHeaders(organizerId))))
+        String csv = assertThat(mvc.get().uri("/api/organizer/events/{eventId}/registrations/export.csv", eventId)
+                        .headers(organizerHeaders(organizerId)))
                 .hasStatusOk()
                 .actual().getResponse().getContentAsString();
         assertThat(csv).contains(questionId + "=").doesNotContain(questionId + "=null");

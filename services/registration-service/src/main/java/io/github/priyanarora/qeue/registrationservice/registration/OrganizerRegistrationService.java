@@ -3,6 +3,7 @@ package io.github.priyanarora.qeue.registrationservice.registration;
 import io.github.priyanarora.qeue.registrationservice.inventory.EventInventory;
 import io.github.priyanarora.qeue.registrationservice.inventory.InventoryAccess;
 
+import jakarta.persistence.EntityManager;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -11,11 +12,20 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.io.BufferedWriter;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.io.OutputStreamWriter;
+import java.io.Writer;
+import java.nio.charset.StandardCharsets;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Gatherers;
+import java.util.stream.Stream;
 
 import static org.springframework.http.HttpStatus.NOT_FOUND;
 
@@ -26,17 +36,22 @@ class OrganizerRegistrationService {
             + "registrationType,status,checkInStatus,registeredAt,cancelledAt,checkedInAt,answers\n";
     // A leading = + - @ tab or CR makes spreadsheets run the cell as a formula
     private static final String FORMULA_PREFIXES = "=+-@\t\r";
+    // Rows read and written per round, matching the cursor fetch size
+    private static final int EXPORT_WINDOW = 500;
 
     private final RegistrationRepository registrationRepository;
     private final InventoryAccess inventoryAccess;
     private final RegistrationResponses responses;
+    private final EntityManager entityManager;
 
     public OrganizerRegistrationService(RegistrationRepository registrationRepository,
                                         InventoryAccess inventoryAccess,
-                                        RegistrationResponses responses) {
+                                        RegistrationResponses responses,
+                                        EntityManager entityManager) {
         this.registrationRepository = registrationRepository;
         this.inventoryAccess = inventoryAccess;
         this.responses = responses;
+        this.entityManager = entityManager;
     }
 
     @Transactional(readOnly = true)
@@ -66,31 +81,42 @@ class OrganizerRegistrationService {
     }
 
     @Transactional(readOnly = true)
-    public String exportOrganizerRegistrations(UUID organizerId, UUID eventId) {
-        EventInventory inventory = inventoryAccess.findOwned(organizerId, eventId);
-        List<Registration> rows = registrationRepository.findByEventIdOrderByCreatedAtDesc(eventId);
-        List<RegistrationResponseDTO> registrations = responses.toResponses(rows, id -> inventory);
-        StringBuilder csv = new StringBuilder();
-        csv.append(CSV_HEADER);
+    public EventInventory findOwnedEvent(UUID organizerId, UUID eventId) {
+        return inventoryAccess.findOwned(organizerId, eventId);
+    }
 
-        for (RegistrationResponseDTO registration : registrations) {
-            csv.append(cell(registration.registrationId()));
-            csv.append(',').append(cell(registration.eventId()));
-            csv.append(',').append(cell(registration.attendeeEmail()));
-            csv.append(',').append(cell(registration.attendeeDisplayNameSnapshot()));
-            csv.append(',').append(cell(registration.registrationTypeNameSnapshot()));
-            csv.append(',').append(cell(registration.status()));
-            csv.append(',').append(cell(registration.checkInStatus()));
-            csv.append(',').append(cell(registration.createdAt()));
-            csv.append(',').append(cell(registration.cancelledAt()));
-            csv.append(',').append(cell(registration.checkedInAt()));
-            csv.append(',').append(cell(registration.answers().stream()
-                    .map(answer -> answer.questionId() + "=" + Objects.toString(answer.answerText(), ""))
-                    .collect(Collectors.joining("; "))));
-            csv.append('\n');
+    /** Writes the CSV one window of rows at a time, clearing each window from the persistence context. */
+    @Transactional(readOnly = true)
+    public void writeCsv(EventInventory inventory, OutputStream output) throws IOException {
+        Writer writer = new BufferedWriter(new OutputStreamWriter(output, StandardCharsets.UTF_8));
+        writer.write(CSV_HEADER);
+
+        try (Stream<Registration> rows = registrationRepository.streamByEventId(inventory.getEventId())) {
+            Iterator<List<Registration>> windows = rows.gather(Gatherers.windowFixed(EXPORT_WINDOW)).iterator();
+
+            while (windows.hasNext()) {
+                for (RegistrationResponseDTO registration : responses.toResponses(windows.next(), id -> inventory)) {
+                    writer.write(csvLine(registration));
+                }
+
+                writer.flush();
+                entityManager.clear();
+            }
         }
 
-        return csv.toString();
+        writer.flush();
+    }
+
+    private String csvLine(RegistrationResponseDTO registration) {
+        String answers = registration.answers().stream()
+                .map(answer -> answer.questionId() + "=" + Objects.toString(answer.answerText(), ""))
+                .collect(Collectors.joining("; "));
+        return Stream.of(registration.registrationId(), registration.eventId(), registration.attendeeEmail(),
+                        registration.attendeeDisplayNameSnapshot(), registration.registrationTypeNameSnapshot(),
+                        registration.status(), registration.checkInStatus(), registration.createdAt(),
+                        registration.cancelledAt(), registration.checkedInAt(), answers)
+                .map(this::cell)
+                .collect(Collectors.joining(",", "", "\n"));
     }
 
     private String cell(Object value) {
