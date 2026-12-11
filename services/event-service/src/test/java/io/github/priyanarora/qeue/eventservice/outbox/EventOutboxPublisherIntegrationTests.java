@@ -24,7 +24,6 @@ import java.util.List;
 import java.util.UUID;
 import java.util.stream.IntStream;
 
-import static io.github.priyanarora.qeue.eventservice.config.EventRabbitConfig.EVENT_PUBLISHED_ROUTING_KEY;
 import static io.github.priyanarora.qeue.eventservice.config.EventRabbitConfig.EXCHANGE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -103,7 +102,7 @@ class EventOutboxPublisherIntegrationTests extends EventIntegrationTest {
         outboxPublisher.publishPending();
 
         assertThat(rowStatus(eventId, "EventPublished")).isEqualTo(OutboxStatus.PUBLISHED);
-        verify(rabbitTemplate).convertAndSend(eq(EXCHANGE), eq(EVENT_PUBLISHED_ROUTING_KEY),
+        verify(rabbitTemplate).convertAndSend(eq(EXCHANGE), eq(EventMessage.EVENT_PUBLISHED.routingKey()),
                 eq(outboxMessage(eventId, "EventPublished").orElseThrow().getPayloadJson()),
                 any(MessagePostProcessor.class), any(CorrelationData.class));
     }
@@ -122,7 +121,7 @@ class EventOutboxPublisherIntegrationTests extends EventIntegrationTest {
         EventOutboxMessage row = outboxMessage(unconfirmed, "EventPublished").orElseThrow();
         assertThat(row.getStatus()).isEqualTo(OutboxStatus.PENDING);
         assertThat(row.getPublishedAt()).isNull();
-        assertThat(row.getRoutingKey()).isEqualTo(EVENT_PUBLISHED_ROUTING_KEY);
+        assertThat(row.getRoutingKey()).isEqualTo(EventMessage.EVENT_PUBLISHED.routingKey());
         assertThat(rowStatus(later, "EventPublished"))
                 .as("later row must not overtake")
                 .isEqualTo(OutboxStatus.PENDING);
@@ -176,8 +175,8 @@ class EventOutboxPublisherIntegrationTests extends EventIntegrationTest {
         brokerReplies(BrokerReply.ACK);
         outboxPublisher.publishPending();
         ArgumentCaptor<MessagePostProcessor> sent = ArgumentCaptor.forClass(MessagePostProcessor.class);
-        verify(rabbitTemplate).convertAndSend(eq(EXCHANGE), eq(EVENT_PUBLISHED_ROUTING_KEY), eq(row.getPayloadJson()),
-                sent.capture(), any(CorrelationData.class));
+        verify(rabbitTemplate).convertAndSend(eq(EXCHANGE), eq(EventMessage.EVENT_PUBLISHED.routingKey()),
+                eq(row.getPayloadJson()), sent.capture(), any(CorrelationData.class));
         Message message = sent.getValue().postProcessMessage(new Message(new byte[0], new MessageProperties()));
         assertThat(message.getMessageProperties().getHeaders()).containsEntry(RequestIdFilter.HEADER, "req-123");
     }

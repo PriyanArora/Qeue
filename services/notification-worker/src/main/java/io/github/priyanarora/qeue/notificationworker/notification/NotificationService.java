@@ -64,19 +64,17 @@ class NotificationService {
 
     private NotificationType notificationTypeFor(RegistrationNotificationMessage message) {
         return switch (message.eventType()) {
-            case "RegistrationConfirmed" -> NotificationType.REGISTRATION_CONFIRMED;
-            case "RegistrationCancelled" -> cancellationTypeFor(message.reason());
-            case "CheckInCompleted" -> NotificationType.CHECK_IN_CONFIRMATION;
-            case null, default -> throw new IllegalArgumentException(
-                    "Unsupported notification event type " + message.eventType());
+            case CONFIRMED -> NotificationType.REGISTRATION_CONFIRMED;
+            case CANCELLED -> cancellationTypeFor(message.reason());
+            case CHECK_IN_COMPLETED -> NotificationType.CHECK_IN_CONFIRMATION;
         };
     }
 
-    private NotificationType cancellationTypeFor(String reason) {
+    private NotificationType cancellationTypeFor(CancellationReason reason) {
         return switch (reason) {
-            case "ATTENDEE" -> NotificationType.REGISTRATION_CANCELLED;
-            case "EVENT_CANCELLED" -> NotificationType.EVENT_CANCELLED;
-            case null, default -> throw new IllegalArgumentException("Unsupported cancellation reason " + reason);
+            case ATTENDEE -> NotificationType.REGISTRATION_CANCELLED;
+            case EVENT_CANCELLED -> NotificationType.EVENT_CANCELLED;
+            case null -> throw new IllegalArgumentException("RegistrationCancelled without a reason");
         };
     }
 }

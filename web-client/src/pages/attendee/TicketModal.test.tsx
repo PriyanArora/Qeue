@@ -10,6 +10,7 @@ const registration: Registration = {
   eventId: event.id,
   eventTitle: event.title,
   startsAt: event.startsAt,
+  timezone: event.timezone,
   attendeeId: attendee.userId,
   attendeeEmail: attendee.email,
   attendeeDisplayNameSnapshot: attendee.displayName,

@@ -1949,6 +1949,8 @@ export interface components {
             eventTitle: string;
             /** Format: date-time */
             startsAt: string;
+            /** @description The event's IANA time zone id, for example Europe/London. Show the event's times in it. */
+            timezone: string;
             /** Format: uuid */
             attendeeId: string;
             /** Format: email */

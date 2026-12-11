@@ -158,7 +158,7 @@ function RegSection({
                   </Link>
                 </ItemTitle>
                 <ItemDescription className="font-mono text-xs">
-                  {formatDate(r.startsAt)} · {formatTime(r.startsAt)}
+                  {formatDate(r.startsAt, r.timezone)} · {formatTime(r.startsAt, r.timezone)}
                 </ItemDescription>
               </ItemContent>
               <ItemActions>

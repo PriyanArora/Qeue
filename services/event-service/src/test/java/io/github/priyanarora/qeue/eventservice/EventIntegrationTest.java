@@ -3,6 +3,7 @@ package io.github.priyanarora.qeue.eventservice;
 import io.github.priyanarora.qeue.eventservice.event.Event;
 import io.github.priyanarora.qeue.eventservice.event.EventLifecycleService;
 import io.github.priyanarora.qeue.eventservice.event.EventRepository;
+import io.github.priyanarora.qeue.eventservice.outbox.EventMessage;
 import io.github.priyanarora.qeue.eventservice.outbox.EventOutboxMessage;
 import io.github.priyanarora.qeue.eventservice.outbox.EventOutboxPublisher;
 import io.github.priyanarora.qeue.eventservice.outbox.EventOutboxRepository;
@@ -46,7 +47,6 @@ import static com.atlassian.oai.validator.mockmvc.OpenApiValidationMatchers.open
 import static com.atlassian.oai.validator.whitelist.rule.WhitelistRules.allOf;
 import static com.atlassian.oai.validator.whitelist.rule.WhitelistRules.messageHasKey;
 import static com.atlassian.oai.validator.whitelist.rule.WhitelistRules.responseStatusIs;
-import static io.github.priyanarora.qeue.eventservice.config.EventRabbitConfig.EVENT_PUBLISHED_ROUTING_KEY;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -184,7 +184,7 @@ public abstract class EventIntegrationTest {
         EventOutboxMessage row = new EventOutboxMessage();
         row.setAggregateId(UUID.randomUUID());
         row.setEventType("EventPublished");
-        row.setRoutingKey(EVENT_PUBLISHED_ROUTING_KEY);
+        row.setRoutingKey(EventMessage.EVENT_PUBLISHED.routingKey());
         row.setPayloadJson(payload);
         row.setStatus(OutboxStatus.PENDING);
         return row;

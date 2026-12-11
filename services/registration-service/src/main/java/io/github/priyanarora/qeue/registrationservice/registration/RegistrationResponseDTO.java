@@ -9,6 +9,7 @@ public record RegistrationResponseDTO(
         UUID eventId,
         String eventTitle,
         Instant startsAt,
+        String timezone,
         UUID attendeeId,
         String attendeeEmail,
         String attendeeDisplayNameSnapshot,

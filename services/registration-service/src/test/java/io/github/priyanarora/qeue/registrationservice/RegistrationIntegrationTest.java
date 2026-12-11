@@ -250,6 +250,15 @@ public abstract class RegistrationIntegrationTest {
         return objectMapper.writeValueAsString(message);
     }
 
+    protected static Map<String, Object> textQuestion(UUID questionId, boolean required) {
+        return Map.of("questionId", questionId, "required", required, "questionType", "TEXT");
+    }
+
+    /** An EventCancelled carries only its type and the event id. */
+    protected String cancelledMessage(UUID eventId) throws Exception {
+        return objectMapper.writeValueAsString(Map.of("eventType", "EventCancelled", "eventId", eventId));
+    }
+
     protected String surveyMessage(UUID eventId, UUID surveyId, List<Map<String, Object>> questions) throws Exception {
         return objectMapper.writeValueAsString(Map.of("eventType", "SurveyPublished", "eventId", eventId, "surveyId",
                 surveyId, "questions", questions));

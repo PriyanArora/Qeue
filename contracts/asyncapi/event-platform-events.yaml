@@ -3,6 +3,7 @@ info:
   title: Qeue Platform Events
   version: 1.0.0
   description: Topic exchange messages used between Qeue services.
+defaultContentType: application/json
 x-exchange:
   name: qeue.events
   type: topic
@@ -12,12 +13,14 @@ x-queues:
       - event.published.v1
       - event.cancelled.v1
       - survey.published.v1
+    deadLetterExchange: registration.event-inventory.dlx
     deadLetterQueue: registration.event-inventory.dlq
   notification.registration-events:
     consumes:
       - registration.confirmed.v1
       - registration.cancelled.v1
       - checkin.completed.v1
+    deadLetterExchange: notification.registration-events.dlx
     deadLetterQueue: notification.registration-events.dlq
 channels:
   eventPublished:
@@ -50,41 +53,145 @@ channels:
     messages:
       CheckInCompleted:
         $ref: "#/components/messages/CheckInCompleted"
+operations:
+  sendEventPublished:
+    action: send
+    summary: event-service sends EventPublished through its outbox.
+    channel:
+      $ref: "#/channels/eventPublished"
+    messages:
+      - $ref: "#/channels/eventPublished/messages/EventPublished"
+  receiveEventPublished:
+    action: receive
+    summary: registration-service projects the event, its types and questions into its inventory.
+    channel:
+      $ref: "#/channels/eventPublished"
+    messages:
+      - $ref: "#/channels/eventPublished/messages/EventPublished"
+  sendEventCancelled:
+    action: send
+    summary: event-service sends EventCancelled through its outbox.
+    channel:
+      $ref: "#/channels/eventCancelled"
+    messages:
+      - $ref: "#/channels/eventCancelled/messages/EventCancelled"
+  receiveEventCancelled:
+    action: receive
+    summary: registration-service cancels the inventory and every confirmed registration.
+    channel:
+      $ref: "#/channels/eventCancelled"
+    messages:
+      - $ref: "#/channels/eventCancelled/messages/EventCancelled"
+  sendSurveyPublished:
+    action: send
+    summary: event-service sends SurveyPublished through its outbox.
+    channel:
+      $ref: "#/channels/surveyPublished"
+    messages:
+      - $ref: "#/channels/surveyPublished/messages/SurveyPublished"
+  receiveSurveyPublished:
+    action: receive
+    summary: registration-service records the survey that takes answers.
+    channel:
+      $ref: "#/channels/surveyPublished"
+    messages:
+      - $ref: "#/channels/surveyPublished/messages/SurveyPublished"
+  sendRegistrationConfirmed:
+    action: send
+    summary: registration-service sends RegistrationConfirmed through its outbox.
+    channel:
+      $ref: "#/channels/registrationConfirmed"
+    messages:
+      - $ref: "#/channels/registrationConfirmed/messages/RegistrationConfirmed"
+  receiveRegistrationConfirmed:
+    action: receive
+    summary: notification-worker emails the confirmation.
+    channel:
+      $ref: "#/channels/registrationConfirmed"
+    messages:
+      - $ref: "#/channels/registrationConfirmed/messages/RegistrationConfirmed"
+  sendRegistrationCancelled:
+    action: send
+    summary: registration-service sends RegistrationCancelled through its outbox.
+    channel:
+      $ref: "#/channels/registrationCancelled"
+    messages:
+      - $ref: "#/channels/registrationCancelled/messages/RegistrationCancelled"
+  receiveRegistrationCancelled:
+    action: receive
+    summary: notification-worker emails the cancellation.
+    channel:
+      $ref: "#/channels/registrationCancelled"
+    messages:
+      - $ref: "#/channels/registrationCancelled/messages/RegistrationCancelled"
+  sendCheckInCompleted:
+    action: send
+    summary: registration-service sends CheckInCompleted through its outbox.
+    channel:
+      $ref: "#/channels/checkInCompleted"
+    messages:
+      - $ref: "#/channels/checkInCompleted/messages/CheckInCompleted"
+  receiveCheckInCompleted:
+    action: receive
+    summary: notification-worker emails the check-in confirmation.
+    channel:
+      $ref: "#/channels/checkInCompleted"
+    messages:
+      - $ref: "#/channels/checkInCompleted/messages/CheckInCompleted"
 components:
   messages:
     EventPublished:
       name: EventPublished
+      headers:
+        $ref: "#/components/schemas/MessageHeaders"
       payload:
-        $ref: "#/components/schemas/EventInventoryMessage"
+        $ref: "#/components/schemas/EventPublishedMessage"
     EventCancelled:
       name: EventCancelled
+      headers:
+        $ref: "#/components/schemas/MessageHeaders"
+      summary: Sent only for an event that was published, so its EventPublished is sent first.
       payload:
-        $ref: "#/components/schemas/EventInventoryMessage"
+        $ref: "#/components/schemas/EventCancelledMessage"
     SurveyPublished:
       name: SurveyPublished
+      headers:
+        $ref: "#/components/schemas/MessageHeaders"
       summary: The survey that now takes answers for the event. Sent after EventPublished; a later one replaces it.
       payload:
         $ref: "#/components/schemas/SurveyPublishedMessage"
     RegistrationConfirmed:
       name: RegistrationConfirmed
+      headers:
+        $ref: "#/components/schemas/MessageHeaders"
       payload:
         $ref: "#/components/schemas/RegistrationNotificationMessage"
     RegistrationCancelled:
       name: RegistrationCancelled
+      headers:
+        $ref: "#/components/schemas/MessageHeaders"
       payload:
         $ref: "#/components/schemas/RegistrationNotificationMessage"
     CheckInCompleted:
       name: CheckInCompleted
+      headers:
+        $ref: "#/components/schemas/MessageHeaders"
       payload:
         $ref: "#/components/schemas/RegistrationNotificationMessage"
   schemas:
-    EventInventoryMessage:
+    MessageHeaders:
       type: object
-      required: [eventType, eventId, organizerId, title, startsAt, capacity, venueName, registrationTypes, registrationQuestions]
+      properties:
+        X-Request-ID:
+          type: string
+          description: The id of the request or message that caused this one, present when known.
+    EventPublishedMessage:
+      type: object
+      additionalProperties: false
+      required: [eventType, eventId, organizerId, title, startsAt, capacity, venueName, timezone, registrationTypes, registrationQuestions]
       properties:
         eventType:
-          type: string
-          enum: [EventPublished, EventCancelled]
+          const: EventPublished
         eventId:
           type: string
           format: uuid
@@ -97,16 +204,18 @@ components:
         startsAt:
           type: string
           format: date-time
+        capacity:
+          type: integer
+          minimum: 1
         venueName:
           type: string
           minLength: 1
         timezone:
           type: string
+          minLength: 1
           description: IANA time zone id, for example Europe/London.
-        capacity:
-          type: integer
-          minimum: 1
         registrationTypes:
+          description: Active registration types.
           type: array
           items:
             $ref: "#/components/schemas/RegistrationTypeProjection"
@@ -115,22 +224,38 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/RegistrationQuestionProjection"
+    EventCancelledMessage:
+      type: object
+      additionalProperties: false
+      required: [eventType, eventId]
+      properties:
+        eventType:
+          const: EventCancelled
+        eventId:
+          type: string
+          format: uuid
     RegistrationQuestionProjection:
       type: object
-      required: [questionId, required]
+      additionalProperties: false
+      required: [questionId, required, questionType]
       properties:
         questionId:
           type: string
           format: uuid
         required:
           type: boolean
+        questionType:
+          $ref: "#/components/schemas/QuestionType"
+    QuestionType:
+      type: string
+      enum: [TEXT, LONG_TEXT, YES_NO, RATING_1_TO_5]
     SurveyPublishedMessage:
       type: object
+      additionalProperties: false
       required: [eventType, eventId, surveyId, questions]
       properties:
         eventType:
-          type: string
-          enum: [SurveyPublished]
+          const: SurveyPublished
         eventId:
           type: string
           format: uuid
@@ -144,6 +269,7 @@ components:
             $ref: "#/components/schemas/SurveyQuestionProjection"
     SurveyQuestionProjection:
       type: object
+      additionalProperties: false
       required: [questionId, required, questionType]
       properties:
         questionId:
@@ -152,10 +278,10 @@ components:
         required:
           type: boolean
         questionType:
-          type: string
-          enum: [TEXT, LONG_TEXT, YES_NO, RATING_1_TO_5]
+          $ref: "#/components/schemas/QuestionType"
     RegistrationTypeProjection:
       type: object
+      additionalProperties: false
       required: [registrationTypeId, name, capacity]
       properties:
         registrationTypeId:
@@ -167,7 +293,8 @@ components:
           type: integer
     RegistrationNotificationMessage:
       type: object
-      required: [eventType, registrationId, eventId, eventTitle, attendeeEmail]
+      additionalProperties: false
+      required: [eventType, registrationId, eventId, eventTitle, startsAt, timezone, venueName, registrationTypeName, attendeeEmail, reason]
       properties:
         eventType:
           type: string
@@ -184,23 +311,31 @@ components:
         startsAt:
           type: string
           format: date-time
-        venueName:
+        timezone:
           type: string
+          minLength: 1
+          description: The event's IANA time zone id, for example Europe/London. Emails show times in it.
+        venueName:
+          type: [string, "null"]
         registrationTypeName:
           type: [string, "null"]
         attendeeEmail:
           type: string
           format: email
           minLength: 1
-        cancelledAt:
-          type: string
-          format: date-time
-          description: Present on RegistrationCancelled.
         reason:
-          type: string
-          enum: [ATTENDEE, EVENT_CANCELLED]
-          description: Present on RegistrationCancelled. ATTENDEE when the attendee cancelled, EVENT_CANCELLED when the event-cancel cascade did.
-        checkedInAt:
-          type: string
-          format: date-time
-          description: Present on CheckInCompleted.
+          type: [string, "null"]
+          enum: [ATTENDEE, EVENT_CANCELLED, null]
+          description: ATTENDEE when the attendee cancelled, EVENT_CANCELLED when the event-cancel cascade did. Null on the other kinds.
+      if:
+        properties:
+          eventType:
+            const: RegistrationCancelled
+      then:
+        properties:
+          reason:
+            enum: [ATTENDEE, EVENT_CANCELLED]
+      else:
+        properties:
+          reason:
+            const: null

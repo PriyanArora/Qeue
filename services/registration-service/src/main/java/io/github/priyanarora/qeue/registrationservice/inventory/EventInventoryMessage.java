@@ -22,7 +22,7 @@ record EventInventoryMessage(
         @NotNull(groups = EventSnapshot.class) Instant startsAt,
         @NotNull(groups = EventSnapshot.class) @Min(value = 1, groups = EventSnapshot.class) Integer capacity,
         @NotBlank(groups = EventSnapshot.class) String venueName,
-        String timezone,
+        @NotBlank(groups = EventSnapshot.class) String timezone,
         @NotNull(groups = EventSnapshot.class)
         List<@NotNull(groups = EventSnapshot.class) @Valid RegistrationTypeProjection> registrationTypes,
         @NotNull(groups = EventSnapshot.class)
@@ -40,7 +40,7 @@ record EventInventoryMessage(
         SURVEY_PUBLISHED
     }
 
-    /** Fields an EventPublished or EventCancelled must carry. */
+    /** Fields an EventPublished must carry. */
     public interface EventSnapshot {
     }
 
@@ -57,7 +57,8 @@ record EventInventoryMessage(
 
     public record QuestionProjection(
             @NotNull UUID questionId,
-            @NotNull Boolean required
+            @NotNull Boolean required,
+            @NotNull QuestionType questionType
     ) {
     }
 
@@ -68,7 +69,7 @@ record EventInventoryMessage(
     ) {
     }
 
-    /** Checks the shared fields first, then the group for the message's type. */
+    /** Checks the shared fields first, then the group for the message's type, and EventCancelled has none. */
     public static class TypeGroups implements DefaultGroupSequenceProvider<EventInventoryMessage> {
         @Override
         public List<Class<?>> getValidationGroups(Class<?> klass, EventInventoryMessage message) {
@@ -76,9 +77,11 @@ record EventInventoryMessage(
                 return List.of(EventInventoryMessage.class);
             }
 
-            Class<?> typeGroup = message.eventType() == Type.SURVEY_PUBLISHED ? SurveySnapshot.class
-                    : EventSnapshot.class;
-            return List.of(EventInventoryMessage.class, typeGroup);
+            return switch (message.eventType()) {
+                case EVENT_PUBLISHED -> List.of(EventInventoryMessage.class, EventSnapshot.class);
+                case SURVEY_PUBLISHED -> List.of(EventInventoryMessage.class, SurveySnapshot.class);
+                case EVENT_CANCELLED -> List.of(EventInventoryMessage.class);
+            };
         }
     }
 }

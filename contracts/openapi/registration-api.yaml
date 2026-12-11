@@ -461,7 +461,7 @@ components:
           description: Null when the attendee left the answer blank.
     Registration:
       type: object
-      required: [registrationId, eventId, eventTitle, startsAt, attendeeId, attendeeEmail, attendeeDisplayNameSnapshot, status, checkInStatus, createdAt, answers]
+      required: [registrationId, eventId, eventTitle, startsAt, timezone, attendeeId, attendeeEmail, attendeeDisplayNameSnapshot, status, checkInStatus, createdAt, answers]
       properties:
         registrationId:
           type: string
@@ -474,6 +474,9 @@ components:
         startsAt:
           type: string
           format: date-time
+        timezone:
+          type: string
+          description: The event's IANA time zone id, for example Europe/London. Show the event's times in it.
         attendeeId:
           type: string
           format: uuid

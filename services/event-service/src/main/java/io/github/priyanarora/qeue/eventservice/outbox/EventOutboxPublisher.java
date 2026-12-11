@@ -87,8 +87,6 @@ public class EventOutboxPublisher {
             MessageProperties messageProperties = rabbitMessage.getMessageProperties();
             messageProperties.setMessageId(message.getId().toString());
             messageProperties.setContentType(MessageProperties.CONTENT_TYPE_JSON);
-            messageProperties.setHeader("eventType", message.getEventType());
-            messageProperties.setHeader("aggregateId", message.getAggregateId().toString());
 
             if (message.getRequestId() != null) {
                 messageProperties.setHeader(RequestIdFilter.HEADER, message.getRequestId());

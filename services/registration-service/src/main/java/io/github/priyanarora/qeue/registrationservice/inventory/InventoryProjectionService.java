@@ -1,6 +1,6 @@
 package io.github.priyanarora.qeue.registrationservice.inventory;
 
-import io.github.priyanarora.qeue.registrationservice.config.RegistrationRabbitConfig;
+import io.github.priyanarora.qeue.registrationservice.outbox.CancellationReason;
 import io.github.priyanarora.qeue.registrationservice.outbox.RegistrationOutbox;
 import io.github.priyanarora.qeue.registrationservice.registration.Registration;
 import io.github.priyanarora.qeue.registrationservice.registration.RegistrationRepository;
@@ -55,7 +55,7 @@ class InventoryProjectionService {
             return;
         }
 
-        projectInventory(inventory, message, EventStatus.PUBLISHED);
+        projectInventory(inventory, message);
         upsertRegistrationTypes(message);
         upsertQuestions(message);
         log.info("Projected event inventory action=event_published eventId={}", message.eventId());
@@ -64,8 +64,11 @@ class InventoryProjectionService {
     /** Cancels the inventory, its types and every CONFIRMED registration, in the shared lock order. */
     @Transactional
     public void handleCancelled(EventInventoryMessage message) {
-        EventInventory inventory = lockInventory(message);
-        projectInventory(inventory, message, EventStatus.CANCELLED);
+        // A cancel is sent only after its EventPublished, so a missing row means that message is still on its way
+        EventInventory inventory = inventoryRepository.findByEventIdForUpdate(message.eventId())
+                .orElseThrow(() -> new IllegalStateException("No event inventory for EventCancelled eventId="
+                        + message.eventId()));
+        inventory.setEventStatus(EventStatus.CANCELLED);
         Map<UUID, RegistrationTypeInventory> typeInventories = typeInventoryRepository
                 .findByEventIdForUpdate(message.eventId())
                 .stream()
@@ -108,8 +111,7 @@ class InventoryProjectionService {
                 typeInventories.get(registration.getRegistrationTypeId()).releaseSeat();
             }
 
-            outbox.add(registration, inventory, "RegistrationCancelled",
-                    RegistrationRabbitConfig.REGISTRATION_CANCELLED_ROUTING_KEY, "EVENT_CANCELLED");
+            outbox.cancelled(registration, inventory, CancellationReason.EVENT_CANCELLED);
         }
 
         return confirmed.size();
@@ -121,7 +123,7 @@ class InventoryProjectionService {
                 .orElseGet(EventInventory::new);
     }
 
-    private void projectInventory(EventInventory inventory, EventInventoryMessage message, EventStatus status) {
+    private void projectInventory(EventInventory inventory, EventInventoryMessage message) {
         inventory.setEventId(message.eventId());
         inventory.setOrganizerId(message.organizerId());
         inventory.setTitle(message.title());
@@ -129,7 +131,7 @@ class InventoryProjectionService {
         inventory.setVenueName(message.venueName());
         inventory.setTimezone(message.timezone());
         inventory.setCapacity(message.capacity());
-        inventory.setEventStatus(status);
+        inventory.setEventStatus(EventStatus.PUBLISHED);
 
         inventoryRepository.save(inventory);
     }
@@ -151,7 +153,8 @@ class InventoryProjectionService {
     // Setup is frozen at publish, so a replay carries the same questions and an upsert is enough
     private void upsertQuestions(EventInventoryMessage message) {
         for (EventInventoryMessage.QuestionProjection question : message.registrationQuestions()) {
-            questionInventoryRepository.insertIfAbsent(question.questionId(), message.eventId(), question.required());
+            questionInventoryRepository.insertIfAbsent(question.questionId(), message.eventId(), question.required(),
+                    question.questionType().name());
         }
     }
 

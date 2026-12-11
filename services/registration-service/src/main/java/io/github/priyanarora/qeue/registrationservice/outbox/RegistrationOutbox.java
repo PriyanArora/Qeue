@@ -8,9 +8,6 @@ import org.slf4j.MDC;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
-import java.util.LinkedHashMap;
-import java.util.Map;
-
 /** The one writer of registration outbox rows, run inside the caller's transaction. */
 @Component
 public class RegistrationOutbox {
@@ -22,42 +19,32 @@ public class RegistrationOutbox {
         this.objectMapper = objectMapper;
     }
 
-    /** {@code reason} is ATTENDEE or EVENT_CANCELLED on RegistrationCancelled, null otherwise. */
-    public void add(Registration registration, EventInventory inventory, String eventType, String routingKey,
-            String reason) {
+    public void confirmed(Registration registration, EventInventory inventory) {
+        save(registration, inventory, RegistrationMessage.CONFIRMED, null);
+    }
+
+    public void cancelled(Registration registration, EventInventory inventory, CancellationReason reason) {
+        save(registration, inventory, RegistrationMessage.CANCELLED, reason);
+    }
+
+    public void checkedIn(Registration registration, EventInventory inventory) {
+        save(registration, inventory, RegistrationMessage.CHECK_IN_COMPLETED, null);
+    }
+
+    // The reason is set only on RegistrationCancelled, so only cancelled can pass one
+    private void save(Registration registration, EventInventory inventory, RegistrationMessage kind,
+            CancellationReason reason) {
+        RegistrationNotificationMessage payload = new RegistrationNotificationMessage(kind, registration.getId(),
+                registration.getEventId(), inventory.getTitle(), inventory.getStartsAt(), inventory.getTimezone(),
+                inventory.getVenueName(), registration.getRegistrationTypeNameSnapshot(),
+                registration.getAttendeeEmail(), reason);
         RegistrationOutboxMessage message = new RegistrationOutboxMessage();
         message.setAggregateId(registration.getId());
-        message.setEventType(eventType);
-        message.setRoutingKey(routingKey);
-        message.setPayloadJson(toPayloadJson(registration, inventory, eventType, reason));
+        message.setEventType(kind.eventType());
+        message.setRoutingKey(kind.routingKey());
+        message.setPayloadJson(objectMapper.writeValueAsString(payload));
         message.setStatus(OutboxStatus.PENDING);
         message.setRequestId(MDC.get(RequestIdFilter.MDC_KEY));
         outboxRepository.save(message);
-    }
-
-    private String toPayloadJson(Registration registration, EventInventory inventory, String eventType, String reason) {
-        Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("eventType", eventType);
-        payload.put("registrationId", registration.getId());
-        payload.put("eventId", registration.getEventId());
-        payload.put("eventTitle", inventory.getTitle());
-        payload.put("startsAt", inventory.getStartsAt());
-        payload.put("venueName", inventory.getVenueName());
-        payload.put("attendeeEmail", registration.getAttendeeEmail());
-        payload.put("registrationTypeName", registration.getRegistrationTypeNameSnapshot());
-
-        if (registration.getCancelledAt() != null) {
-            payload.put("cancelledAt", registration.getCancelledAt());
-        }
-
-        if (reason != null) {
-            payload.put("reason", reason);
-        }
-
-        if (registration.getCheckedInAt() != null) {
-            payload.put("checkedInAt", registration.getCheckedInAt());
-        }
-
-        return objectMapper.writeValueAsString(payload);
     }
 }

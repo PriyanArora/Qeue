@@ -1,6 +1,5 @@
 package io.github.priyanarora.qeue.registrationservice.ticket;
 
-import io.github.priyanarora.qeue.registrationservice.config.RegistrationRabbitConfig;
 import io.github.priyanarora.qeue.registrationservice.inventory.EventInventory;
 import io.github.priyanarora.qeue.registrationservice.inventory.InventoryAccess;
 import io.github.priyanarora.qeue.registrationservice.outbox.RegistrationOutbox;
@@ -62,8 +61,7 @@ public class TicketService {
         boolean firstCheckIn = registration.checkIn(Instant.now());
 
         if (firstCheckIn) {
-            outbox.add(registration, inventory, "CheckInCompleted",
-                    RegistrationRabbitConfig.CHECK_IN_COMPLETED_ROUTING_KEY, null);
+            outbox.checkedIn(registration, inventory);
         }
 
         return TicketMapper.toCheckIn(registration, firstCheckIn);

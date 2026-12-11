@@ -14,10 +14,10 @@ public interface RegistrationQuestionInventoryRepository extends JpaRepository<R
     /** A replay carries the same question, so the conflict is ignored without the SELECT save() would run. */
     @Modifying
     @Query(value = """
-            INSERT INTO registration_question_inventory (question_id, event_id, required)
-            VALUES (:questionId, :eventId, :required)
+            INSERT INTO registration_question_inventory (question_id, event_id, required, question_type)
+            VALUES (:questionId, :eventId, :required, :questionType)
             ON CONFLICT (question_id) DO NOTHING
             """, nativeQuery = true)
     void insertIfAbsent(@Param("questionId") UUID questionId, @Param("eventId") UUID eventId,
-            @Param("required") boolean required);
+            @Param("required") boolean required, @Param("questionType") String questionType);
 }

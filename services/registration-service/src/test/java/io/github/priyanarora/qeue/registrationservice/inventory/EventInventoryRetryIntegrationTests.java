@@ -27,7 +27,9 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeast;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -41,8 +43,46 @@ class EventInventoryRetryIntegrationTests {
     @Autowired
     private RabbitTemplate rabbitTemplate;
 
+    @MockitoSpyBean
+    private InventoryProjectionService projection;
+
+    @Autowired
+    private EventInventoryConsumer consumer;
+
     @Autowired
     private EventInventoryRepository inventoryRepository;
+
+    @Test
+    void eventCancelledForUnknownEventIsRetried_CXL12() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        String cancelled = objectMapper.writeValueAsString(Map.of("eventType", "EventCancelled", "eventId", eventId));
+
+        rabbitTemplate.convertAndSend(RegistrationRabbitConfig.EXCHANGE,
+                RegistrationRabbitConfig.EVENT_CANCELLED_ROUTING_KEY, cancelled);
+
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
+                verify(projection, atLeast(2)).handleCancelled(any()));
+        assertThat(inventoryRepository.findById(eventId)).as("a cancel never creates a row").isEmpty();
+
+        // The late EventPublished lands while the cancel is still being retried
+        consumer.consumeEventMessage(objectMapper.writeValueAsString(Map.ofEntries(
+                Map.entry("eventType", "EventPublished"),
+                Map.entry("eventId", eventId),
+                Map.entry("organizerId", UUID.randomUUID()),
+                Map.entry("title", "Overtaken Lab"),
+                Map.entry("startsAt", Instant.now().plusSeconds(86400)),
+                Map.entry("venueName", "Test Hall"),
+                Map.entry("timezone", "UTC"),
+                Map.entry("capacity", 10),
+                Map.entry("registrationTypes", List.of()),
+                Map.entry("registrationQuestions", List.of())
+        )), null);
+
+        await().atMost(Duration.ofSeconds(15)).untilAsserted(() ->
+                assertThat(inventoryRepository.findById(eventId)).get()
+                        .extracting(EventInventory::getEventStatus).isEqualTo(EventStatus.CANCELLED));
+        assertThat(rabbitTemplate.receive(RegistrationRabbitConfig.DEAD_LETTER_QUEUE)).isNull();
+    }
 
     @Test
     void listenerRetriesFailedProjectionInsteadOfDeadLettering() throws Exception {

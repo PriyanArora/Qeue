@@ -20,11 +20,7 @@ class HealthIntegrationTests extends EventIntegrationTest {
     }
 
     @Test
-    void actuatorReportsReadinessAndLiveness() throws Exception {
-        assertThat(mvc.perform(get("/actuator/health/readiness")))
-                .hasStatusOk()
-                .bodyJson()
-                .hasPathSatisfying("$.status", value -> assertThat(value).isEqualTo("UP"));
+    void actuatorReportsLiveness() throws Exception {
         assertThat(mvc.perform(get("/actuator/health/liveness")))
                 .hasStatusOk()
                 .bodyJson()

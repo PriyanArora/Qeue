@@ -23,6 +23,7 @@ const registration: Registration = {
   eventId: event.id,
   eventTitle: event.title,
   startsAt: event.startsAt,
+  timezone: event.timezone,
   attendeeId: 'u1',
   attendeeEmail: 'ada@qeue.local',
   attendeeDisplayNameSnapshot: 'Ada Attendee',

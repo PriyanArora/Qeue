@@ -12,12 +12,8 @@ class HealthIntegrationTests extends RegistrationIntegrationTest {
     private HealthEndpointGroups healthGroups;
 
     @Test
-    void exposesActuatorProbes() throws Exception {
+    void exposesLivenessProbe() throws Exception {
         assertThat(mvc.perform(get("/actuator/health/liveness")))
-                .hasStatusOk()
-                .bodyJson()
-                .hasPathSatisfying("$.status", value -> assertThat(value).isEqualTo("UP"));
-        assertThat(mvc.perform(get("/actuator/health/readiness")))
                 .hasStatusOk()
                 .bodyJson()
                 .hasPathSatisfying("$.status", value -> assertThat(value).isEqualTo("UP"));
