@@ -7,13 +7,20 @@ import io.github.priyanarora.qeue.notificationworker.notification.NotificationLo
 import io.github.priyanarora.qeue.notificationworker.notification.NotificationStatus;
 import io.github.priyanarora.qeue.notificationworker.notification.NotificationType;
 import io.github.priyanarora.qeue.notificationworker.notification.RegistrationNotificationConsumer;
-import io.github.priyanarora.qeue.notificationworker.notification.RegistrationNotificationMessage;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.amqp.core.AmqpAdmin;
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.amqp.rabbit.listener.RabbitListenerEndpointRegistry;
+import org.springframework.amqp.rabbit.listener.SimpleMessageListenerContainer;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.rabbitmq.autoconfigure.RabbitProperties;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -22,33 +29,36 @@ import org.springframework.mail.MailSendException;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.node.ObjectNode;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
-@SpringBootTest(properties = {
-        "spring.rabbitmq.listener.simple.auto-startup=true",
-        "qeue.notification.smtp-enabled=true",
-        // Same 5 attempts as production, without waiting 15 s for the backoff.
-        "spring.rabbitmq.listener.simple.retry.initial-interval=100ms"
-})
+@SpringBootTest(properties = "spring.rabbitmq.listener.simple.auto-startup=true")
 @Import({TestcontainersConfiguration.class, RabbitTestcontainersConfiguration.class})
 @ExtendWith(OutputCaptureExtension.class)
 class NotificationRetryIntegrationTests {
+    // The test config sets the delays to 100ms, 200ms and 400ms
+    private static final int ATTEMPTS = 1 + 3;
+    private static final long PARK_TIMEOUT_MILLIS = 10_000;
+    private static final String DEFAULT_EXCHANGE = "";
+
     @MockitoBean
     private JavaMailSender mailSender;
 
@@ -61,39 +71,91 @@ class NotificationRetryIntegrationTests {
     @Autowired
     private RabbitTemplate rabbitTemplate;
 
-    @MockitoSpyBean
+    @Autowired
+    private AmqpAdmin amqpAdmin;
+
+    @Autowired
+    private RabbitListenerEndpointRegistry listenerRegistry;
+
+    @Autowired
+    private RabbitProperties rabbitProperties;
+
+    @Autowired
     private ObjectMapper objectMapper;
 
-    @Test
-    void failedEmailIsResentOnReplayAndEndsSent() throws Exception {
-        UUID registrationId = UUID.randomUUID();
-        String payload = confirmedMessage(registrationId);
-        doThrow(new MailSendException("SMTP down")).doNothing().when(mailSender).send(any(SimpleMailMessage.class));
-
-        assertThatThrownBy(() -> consumer.consumeRegistrationMessage(payload, null))
-                .isInstanceOf(NotificationDeliveryFailedException.class);
-        assertThat(confirmedLog(registrationId).getStatus()).isEqualTo(NotificationStatus.FAILED);
-
-        consumer.consumeRegistrationMessage(payload, null);
-
-        assertThat(confirmedLog(registrationId).getStatus()).isEqualTo(NotificationStatus.SENT);
-        assertThat(notificationLogRepository.findAll())
-                .filteredOn(notification -> notification.getRegistrationId().equals(registrationId))
-                .hasSize(1);
-        verify(mailSender, times(2)).send(any(SimpleMailMessage.class));
+    @BeforeEach
+    void emptyDeadLetterQueue() {
+        amqpAdmin.purgeQueue(NotificationRabbitConfig.DEAD_LETTER_QUEUE, false);
     }
 
     @Test
-    void listenerRetriesFailedSendInsteadOfDeadLettering() throws Exception {
+    void transientFailureRetriesThenParks_OUT10() {
+        UUID registrationId = UUID.randomUUID();
+        doThrow(new MailSendException("SMTP down")).when(mailSender).send(any(SimpleMailMessage.class));
+
+        publish(NotificationRabbitConfig.REGISTRATION_CONFIRMED_ROUTING_KEY, confirmedMessage(registrationId));
+
+        Message parked = rabbitTemplate.receive(NotificationRabbitConfig.DEAD_LETTER_QUEUE, PARK_TIMEOUT_MILLIS);
+        assertThat(parked).isNotNull();
+        verify(mailSender, times(ATTEMPTS)).send(any(SimpleMailMessage.class));
+        assertThat(confirmedLog(registrationId).getStatus()).isEqualTo(NotificationStatus.FAILED);
+    }
+
+    @Test
+    void failedEmailIsResentOnReplayAndEndsSent_NTF8() {
+        UUID registrationId = UUID.randomUUID();
+        doThrow(new MailSendException("SMTP down")).when(mailSender).send(any(SimpleMailMessage.class));
+        publish(NotificationRabbitConfig.REGISTRATION_CONFIRMED_ROUTING_KEY, confirmedMessage(registrationId));
+        Message parked = rabbitTemplate.receive(NotificationRabbitConfig.DEAD_LETTER_QUEUE, PARK_TIMEOUT_MILLIS);
+        assertThat(parked).isNotNull();
+        assertThat(confirmedLog(registrationId).getStatus()).isEqualTo(NotificationStatus.FAILED);
+
+        // SMTP is back, and the operator moves the parked message to its queue as the shovel does
+        doNothing().when(mailSender).send(any(SimpleMailMessage.class));
+        rabbitTemplate.send(DEFAULT_EXCHANGE, NotificationRabbitConfig.NOTIFICATION_QUEUE, parked);
+
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
+                assertThat(confirmedLog(registrationId).getStatus()).isEqualTo(NotificationStatus.SENT));
+        assertThat(notificationLogRepository.findAll())
+                .filteredOn(notification -> notification.getRegistrationId().equals(registrationId))
+                .hasSize(1);
+        assertThat(rabbitTemplate.receive(NotificationRabbitConfig.DEAD_LETTER_QUEUE)).isNull();
+    }
+
+    @ParameterizedTest
+    @MethodSource("brokerRoutes")
+    void cancelledAndCheckInMessagesReachTheWorkerThroughTheBroker_NTF1(String routingKey, String eventType,
+                                                                        String reason, NotificationType expected) {
+        UUID registrationId = UUID.randomUUID();
+        Map<String, Object> payload = new HashMap<>(confirmedFields(registrationId));
+        payload.put("eventType", eventType);
+        Optional.ofNullable(reason).ifPresent(value -> payload.put("reason", value));
+
+        publish(routingKey, objectMapper.writeValueAsString(payload));
+
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
+                assertThat(notificationLogRepository.findByRegistrationIdAndNotificationType(registrationId, expected))
+                        .get().extracting(NotificationLog::getStatus).isEqualTo(NotificationStatus.SENT));
+    }
+
+    static Stream<Arguments> brokerRoutes() {
+        return Stream.of(
+                Arguments.of(NotificationRabbitConfig.REGISTRATION_CONFIRMED_ROUTING_KEY, "RegistrationConfirmed",
+                        null, NotificationType.REGISTRATION_CONFIRMED),
+                Arguments.of(NotificationRabbitConfig.REGISTRATION_CANCELLED_ROUTING_KEY, "RegistrationCancelled",
+                        "EVENT_CANCELLED", NotificationType.EVENT_CANCELLED),
+                Arguments.of(NotificationRabbitConfig.CHECK_IN_COMPLETED_ROUTING_KEY, "CheckInCompleted",
+                        null, NotificationType.CHECK_IN_CONFIRMATION));
+    }
+
+    @Test
+    void listenerRetriesFailedSendInsteadOfDeadLettering() {
         UUID registrationId = UUID.randomUUID();
         doThrow(new MailSendException("SMTP down")).doNothing().when(mailSender).send(any(SimpleMailMessage.class));
 
-        rabbitTemplate.convertAndSend(
-                NotificationRabbitConfig.EXCHANGE,
-                NotificationRabbitConfig.REGISTRATION_CONFIRMED_ROUTING_KEY,
-                confirmedMessage(registrationId));
+        publish(NotificationRabbitConfig.REGISTRATION_CONFIRMED_ROUTING_KEY, confirmedMessage(registrationId));
 
-        await().atMost(Duration.ofSeconds(15)).untilAsserted(() ->
+        await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
                 assertThat(notificationLogRepository
                         .findByRegistrationIdAndNotificationType(
                                 registrationId, NotificationType.REGISTRATION_CONFIRMED))
@@ -104,7 +166,7 @@ class NotificationRetryIntegrationTests {
     }
 
     @Test
-    void duplicateOfSentMessageSendsOneEmail() throws Exception {
+    void duplicateOfSentMessageSendsOneEmail() {
         UUID registrationId = UUID.randomUUID();
         String payload = confirmedMessage(registrationId);
 
@@ -116,7 +178,7 @@ class NotificationRetryIntegrationTests {
     }
 
     @Test
-    void failedSendLogNeverContainsTheRecipientEmail(CapturedOutput output) throws Exception {
+    void failedSendLogNeverContainsTheRecipientEmail(CapturedOutput output) {
         // SMTP servers echo the rejected address back in the error text, sometimes in another case.
         doThrow(new MailSendException("550 5.1.1 <ATTENDEE@Example.COM>: Recipient address rejected"))
                 .when(mailSender).send(any(SimpleMailMessage.class));
@@ -128,61 +190,78 @@ class NotificationRetryIntegrationTests {
     }
 
     @Test
-    void messageMissingRequiredFieldEndsInDeadLetterQueueWithoutRetries() throws Exception {
+    void messageMissingRequiredFieldEndsInDeadLetterQueueWithoutRetries() {
         UUID registrationId = UUID.randomUUID();
-        ObjectNode payload = (ObjectNode) objectMapper.readTree(confirmedMessage(registrationId));
+        Map<String, Object> payload = new HashMap<>(confirmedFields(registrationId));
         payload.remove("attendeeEmail");
         String json = objectMapper.writeValueAsString(payload);
 
-        rabbitTemplate.convertAndSend(
-                NotificationRabbitConfig.EXCHANGE,
-                NotificationRabbitConfig.REGISTRATION_CONFIRMED_ROUTING_KEY,
-                json);
+        publish(NotificationRabbitConfig.REGISTRATION_CONFIRMED_ROUTING_KEY, json);
 
-        Message deadLettered = rabbitTemplate.receive(NotificationRabbitConfig.DEAD_LETTER_QUEUE, 15_000);
-        assertThat(deadLettered).isNotNull();
-        assertThat(new String(deadLettered.getBody(), StandardCharsets.UTF_8)).contains(registrationId.toString());
-        // The message is read once: a bad message is not retried.
-        verify(objectMapper, times(1)).readValue(eq(json), eq(RegistrationNotificationMessage.class));
+        assertParkedOnFirstFailure(json);
         assertThat(notificationLogRepository.findByRegistrationIdAndNotificationType(
                 registrationId, NotificationType.REGISTRATION_CONFIRMED)).isEmpty();
     }
 
     @Test
-    void unknownEventTypeIsParkedWithoutRetry_OUT17() throws Exception {
+    void unknownEventTypeIsParkedWithoutRetry_OUT17() {
         UUID registrationId = UUID.randomUUID();
-        ObjectNode payload = (ObjectNode) objectMapper.readTree(confirmedMessage(registrationId));
+        Map<String, Object> payload = new HashMap<>(confirmedFields(registrationId));
         payload.put("eventType", "EventReminder");
         String json = objectMapper.writeValueAsString(payload);
 
-        rabbitTemplate.convertAndSend(
-                NotificationRabbitConfig.EXCHANGE,
-                NotificationRabbitConfig.REGISTRATION_CONFIRMED_ROUTING_KEY,
-                json);
+        publish(NotificationRabbitConfig.REGISTRATION_CONFIRMED_ROUTING_KEY, json);
 
-        Message deadLettered = rabbitTemplate.receive(NotificationRabbitConfig.DEAD_LETTER_QUEUE, 10_000);
-        assertThat(deadLettered).isNotNull();
-        assertThat(new String(deadLettered.getBody(), StandardCharsets.UTF_8)).isEqualTo(json);
-        // The message is read once: an unknown kind is permanent, so it is not retried.
-        verify(objectMapper, times(1)).readValue(eq(json), eq(RegistrationNotificationMessage.class));
+        assertParkedOnFirstFailure(json);
         assertThat(notificationLogRepository.findAll())
                 .noneMatch(notification -> notification.getRegistrationId().equals(registrationId));
     }
 
     @Test
-    void nullBodyIsParkedWithoutRetry_NTF4() throws Exception {
+    void nullBodyIsParkedWithoutRetry_NTF4() {
         String json = "null";
 
-        rabbitTemplate.convertAndSend(
-                NotificationRabbitConfig.EXCHANGE,
-                NotificationRabbitConfig.REGISTRATION_CONFIRMED_ROUTING_KEY,
-                json);
+        publish(NotificationRabbitConfig.REGISTRATION_CONFIRMED_ROUTING_KEY, json);
 
-        Message deadLettered = rabbitTemplate.receive(NotificationRabbitConfig.DEAD_LETTER_QUEUE, 15_000);
-        assertThat(deadLettered).isNotNull();
-        assertThat(new String(deadLettered.getBody(), StandardCharsets.UTF_8)).isEqualTo(json);
-        // The message is read once: a bad message is not retried.
-        verify(objectMapper, times(1)).readValue(eq(json), eq(RegistrationNotificationMessage.class));
+        assertParkedOnFirstFailure(json);
+    }
+
+    @Test
+    void unknownTimezoneIsParkedWithoutRetry_NTF4() {
+        UUID registrationId = UUID.randomUUID();
+        Map<String, Object> payload = new HashMap<>(confirmedFields(registrationId));
+        payload.put("timezone", "Mars/Olympus");
+        String json = objectMapper.writeValueAsString(payload);
+
+        publish(NotificationRabbitConfig.REGISTRATION_CONFIRMED_ROUTING_KEY, json);
+
+        assertParkedOnFirstFailure(json);
+        assertThat(notificationLogRepository.findAll())
+                .noneMatch(notification -> notification.getRegistrationId().equals(registrationId));
+    }
+
+    @Test
+    void listenerRunsOneConsumer_OUT18() {
+        assertThat(listenerRegistry.getListenerContainers()).singleElement()
+                .isInstanceOfSatisfying(SimpleMessageListenerContainer.class, container ->
+                        assertThat(container.getActiveConsumerCount()).isEqualTo(1));
+        assertThat(rabbitProperties.getListener().getSimple().getConcurrency()).isEqualTo(1);
+        assertThat(rabbitProperties.getListener().getSimple().getMaxConcurrency()).isEqualTo(1);
+    }
+
+    // One rejected death on the consumer queue and none on a delay queue means the first failure parked it
+    private void assertParkedOnFirstFailure(String json) {
+        Message parked = rabbitTemplate.receive(NotificationRabbitConfig.DEAD_LETTER_QUEUE, PARK_TIMEOUT_MILLIS);
+        assertThat(parked).isNotNull();
+        assertThat(new String(parked.getBody(), StandardCharsets.UTF_8)).isEqualTo(json);
+        assertThat(parked.getMessageProperties().getXDeathHeader()).singleElement()
+                .satisfies(death -> assertThat(List.of(death.get("queue"), death.get("reason")))
+                        .containsExactly(NotificationRabbitConfig.NOTIFICATION_QUEUE, "rejected"));
+        verifyNoInteractions(mailSender);
+    }
+
+    private void publish(String routingKey, String json) {
+        rabbitTemplate.convertAndSend(NotificationRabbitConfig.EXCHANGE, routingKey, json);
     }
 
     private NotificationLog confirmedLog(UUID registrationId) {
@@ -191,8 +270,12 @@ class NotificationRetryIntegrationTests {
                 .orElseThrow();
     }
 
-    private String confirmedMessage(UUID registrationId) throws Exception {
-        return objectMapper.writeValueAsString(Map.of(
+    private String confirmedMessage(UUID registrationId) {
+        return objectMapper.writeValueAsString(confirmedFields(registrationId));
+    }
+
+    private static Map<String, Object> confirmedFields(UUID registrationId) {
+        return Map.of(
                 "eventType", "RegistrationConfirmed",
                 "registrationId", registrationId,
                 "eventId", UUID.randomUUID(),
@@ -200,6 +283,6 @@ class NotificationRetryIntegrationTests {
                 "startsAt", "2026-11-20T18:00:00Z",
                 "timezone", "UTC",
                 "attendeeEmail", "attendee@example.com"
-        ));
+        );
     }
 }

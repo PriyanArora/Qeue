@@ -30,7 +30,7 @@ public class RegistrationNotificationConsumer {
         this.validator = validator;
     }
 
-    @RabbitListener(queues = NotificationRabbitConfig.NOTIFICATION_QUEUE)
+    @RabbitListener(queues = NotificationRabbitConfig.NOTIFICATION_QUEUE, errorHandler = "notificationRetry")
     public void consumeRegistrationMessage(String payloadJson,
                                            @Header(name = REQUEST_ID_HEADER, required = false) String requestId) {
         // The request that caused the message tags every log line of its handling

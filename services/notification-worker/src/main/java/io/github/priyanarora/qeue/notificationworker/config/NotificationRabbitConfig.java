@@ -1,18 +1,19 @@
 package io.github.priyanarora.qeue.notificationworker.config;
 
-import jakarta.validation.ValidationException;
 import org.springframework.amqp.core.Binding;
 import org.springframework.amqp.core.BindingBuilder;
+import org.springframework.amqp.core.Declarables;
 import org.springframework.amqp.core.DirectExchange;
 import org.springframework.amqp.core.ExchangeBuilder;
 import org.springframework.amqp.core.Queue;
 import org.springframework.amqp.core.QueueBuilder;
 import org.springframework.amqp.core.TopicExchange;
-import org.springframework.boot.rabbitmq.autoconfigure.RabbitListenerRetrySettingsCustomizer;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import tools.jackson.core.JacksonException;
 
+import java.time.Duration;
 import java.util.List;
 
 /** RabbitMQ names are fixed by the AsyncAPI contract, so they are constants, not settings. */
@@ -74,10 +75,14 @@ public class NotificationRabbitConfig {
                 .with(DEAD_LETTER_ROUTING_KEY);
     }
 
-    // A bad message fails the same way every time, so it skips the backoff and goes straight to the dead-letter queue
     @Bean
-    RabbitListenerRetrySettingsCustomizer badMessagesAreNotRetried() {
-        return settings -> settings.setExceptionExcludes(
-                List.of(IllegalArgumentException.class, JacksonException.class, ValidationException.class));
+    ConsumerRetry notificationRetry(@Value("${" + ConsumerRetry.DELAYS_PROPERTY + "}") List<Duration> retryDelays,
+                                    RabbitTemplate rabbitTemplate) {
+        return new ConsumerRetry(NOTIFICATION_QUEUE, retryDelays, rabbitTemplate);
+    }
+
+    @Bean
+    Declarables notificationRetryTopology(ConsumerRetry notificationRetry) {
+        return notificationRetry.topology();
     }
 }

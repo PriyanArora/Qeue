@@ -26,15 +26,14 @@ class NotificationService {
                 .findByRegistrationIdAndNotificationType(message.registrationId(), notificationType)
                 .orElseGet(NotificationLog::new);
 
-        if (notificationLog.getStatus() == NotificationStatus.SENT
-                || notificationLog.getStatus() == NotificationStatus.SKIPPED) {
+        if (notificationLog.getStatus() == NotificationStatus.SENT) {
             return;
         }
 
         deliver(notificationLog, message, notificationType);
     }
 
-    // A missing or FAILED row is sent again and saved with the new status
+    // A missing, FAILED or REJECTED row is sent again and saved with the new status
     private void deliver(NotificationLog notificationLog,
                          RegistrationNotificationMessage message,
                          NotificationType notificationType) {

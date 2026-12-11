@@ -11,5 +11,5 @@ CREATE TABLE notification_log (
     CONSTRAINT uk_notification_registration_type UNIQUE (registration_id, notification_type),
     CONSTRAINT ck_notification_log_type CHECK (notification_type IN
         ('REGISTRATION_CONFIRMED', 'REGISTRATION_CANCELLED', 'EVENT_CANCELLED', 'CHECK_IN_CONFIRMATION')),
-    CONSTRAINT ck_notification_log_status CHECK (status IN ('SENT', 'SKIPPED', 'FAILED'))
+    CONSTRAINT ck_notification_log_status CHECK (status IN ('SENT', 'FAILED', 'REJECTED'))
 );

@@ -129,7 +129,7 @@ qeue/
 - React 19, TypeScript, Vite, Tailwind CSS v4, shadcn/ui, and React Router 8 for the UI.
 - Docker Compose for the full local developer stack.
 - Kubernetes manifests with Kustomize for local deployment shape validation.
-- Mailpit for local email inspection when notification delivery is enabled.
+- Mailpit for local email inspection.
 
 Why these tools:
 
@@ -286,7 +286,7 @@ To run the stack on kind, follow [deploy/k8s/README.md](deploy/k8s/README.md).
 
 - `REGISTRATION_TICKET_SECRET` is required and must be at least 32 bytes. Registration derives ticket codes from it, so changing it changes every ticket code.
 - Listeners and outbox publishers always run; tests turn them off. `RABBITMQ_USERNAME` and `RABBITMQ_PASSWORD` are required, with no default. Each broker service has its own user (`qeue_event`, `qeue_registration`, `qeue_notification`), with its password in `RABBITMQ_EVENT_PASSWORD`, `RABBITMQ_REGISTRATION_PASSWORD` or `RABBITMQ_NOTIFICATION_PASSWORD`.
-- Compose sets `SMTP_ENABLED=true`, so rendered notification emails go to Mailpit. With it off, the default, notification logs are still recorded with status `SKIPPED`.
+- The notification worker always sends email, from the required `SMTP_FROM`. Compose sends it to Mailpit from `noreply@qeue.local`.
 
 ## CI
 

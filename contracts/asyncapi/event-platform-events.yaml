@@ -15,6 +15,14 @@ x-queues:
       - survey.published.v1
     deadLetterExchange: registration.event-inventory.dlx
     deadLetterQueue: registration.event-inventory.dlq
+    # Each delay queue dead-letters through deadLetterExchange, routing key registration.event-inventory, back to this queue only
+    retryQueues:
+      - registration.event-inventory.retry.15000
+      - registration.event-inventory.retry.30000
+      - registration.event-inventory.retry.60000
+      - registration.event-inventory.retry.120000
+      - registration.event-inventory.retry.240000
+      - registration.event-inventory.retry.480000
   notification.registration-events:
     consumes:
       - registration.confirmed.v1
@@ -22,6 +30,14 @@ x-queues:
       - checkin.completed.v1
     deadLetterExchange: notification.registration-events.dlx
     deadLetterQueue: notification.registration-events.dlq
+    # Each delay queue dead-letters through deadLetterExchange, routing key notification.registration-events, back to this queue only
+    retryQueues:
+      - notification.registration-events.retry.15000
+      - notification.registration-events.retry.30000
+      - notification.registration-events.retry.60000
+      - notification.registration-events.retry.120000
+      - notification.registration-events.retry.240000
+      - notification.registration-events.retry.480000
 channels:
   eventPublished:
     address: event.published.v1

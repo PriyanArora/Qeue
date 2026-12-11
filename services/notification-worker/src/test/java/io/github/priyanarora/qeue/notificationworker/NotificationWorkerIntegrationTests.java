@@ -30,6 +30,12 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
 import java.net.ServerSocket;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
@@ -43,10 +49,13 @@ import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 // A restarted cached context starts the disabled listener, and port 1 keeps it off any real local broker
 @SpringBootTest(properties = "spring.rabbitmq.port=1")
-@Import(TestcontainersConfiguration.class)
+@Import({TestcontainersConfiguration.class, MailpitTestcontainersConfiguration.class})
 @AutoConfigureMockMvc
 @ExtendWith(OutputCaptureExtension.class)
 class NotificationWorkerIntegrationTests {
+    // Set in the test config
+    private static final String CONFIGURED_FROM = "noreply@qeue.test";
+
     @Autowired
     private RegistrationNotificationConsumer consumer;
 
@@ -66,7 +75,7 @@ class NotificationWorkerIntegrationTests {
     private JdbcTemplate jdbcTemplate;
 
     @ParameterizedTest
-    @CsvSource({"PROMOTION, SENT", "REGISTRATION_CONFIRMED, QUEUED"})
+    @CsvSource({"PROMOTION, SENT", "REGISTRATION_CONFIRMED, QUEUED", "REGISTRATION_CONFIRMED, SKIPPED"})
     void databaseRejectsInvalidNotificationRow_NTF3(String type, String status) {
         assertThatThrownBy(() -> jdbcTemplate.update("insert into notification_log "
                         + "(id, registration_id, event_id, recipient_email, notification_type, status, created_at) "
@@ -110,7 +119,7 @@ class NotificationWorkerIntegrationTests {
         NotificationLog notification = notificationLogRepository
                 .findByRegistrationIdAndNotificationType(registrationId, NotificationType.REGISTRATION_CONFIRMED)
                 .orElseThrow();
-        assertThat(notification.getStatus()).isEqualTo(NotificationStatus.SKIPPED);
+        assertThat(notification.getStatus()).isEqualTo(NotificationStatus.SENT);
         assertThat(notification.getRecipientEmail()).isEqualTo("attendee@example.com");
         assertThat(notification.getRenderedSubject()).isEqualTo("Registration confirmed: Springfield Java Meetup");
         assertThat(notification.getRenderedBody()).isEqualTo(
@@ -146,7 +155,7 @@ class NotificationWorkerIntegrationTests {
         NotificationLog notification = notificationLogRepository
                 .findByRegistrationIdAndNotificationType(registrationId, NotificationType.REGISTRATION_CANCELLED)
                 .orElseThrow();
-        assertThat(notification.getStatus()).isEqualTo(NotificationStatus.SKIPPED);
+        assertThat(notification.getStatus()).isEqualTo(NotificationStatus.SENT);
         assertThat(notification.getRenderedSubject()).isEqualTo("Registration cancelled: Springfield Java Meetup");
     }
 
@@ -159,7 +168,7 @@ class NotificationWorkerIntegrationTests {
         NotificationLog notification = notificationLogRepository
                 .findByRegistrationIdAndNotificationType(registrationId, NotificationType.EVENT_CANCELLED)
                 .orElseThrow();
-        assertThat(notification.getStatus()).isEqualTo(NotificationStatus.SKIPPED);
+        assertThat(notification.getStatus()).isEqualTo(NotificationStatus.SENT);
         assertThat(notification.getRenderedSubject()).isEqualTo("Event cancelled: Springfield Java Meetup");
         assertThat(notificationLogRepository.findByRegistrationIdAndNotificationType(
                 registrationId, NotificationType.REGISTRATION_CANCELLED)).isEmpty();
@@ -210,7 +219,7 @@ class NotificationWorkerIntegrationTests {
         NotificationLog notification = notificationLogRepository
                 .findByRegistrationIdAndNotificationType(registrationId, NotificationType.CHECK_IN_CONFIRMATION)
                 .orElseThrow();
-        assertThat(notification.getStatus()).isEqualTo(NotificationStatus.SKIPPED);
+        assertThat(notification.getStatus()).isEqualTo(NotificationStatus.SENT);
         assertThat(notification.getRenderedSubject()).isEqualTo("Checked in: Springfield Java Meetup");
     }
 
@@ -268,7 +277,25 @@ class NotificationWorkerIntegrationTests {
     void logsNeverContainTheRecipientEmail(CapturedOutput output) throws Exception {
         consumer.consumeRegistrationMessage(registrationMessage("RegistrationConfirmed", UUID.randomUUID()), null);
 
-        assertThat(output.getAll()).contains("action=notification_log_only").doesNotContain("attendee@example.com");
+        assertThat(output.getAll()).contains("action=create_notification_log").contains("status=SENT")
+                .doesNotContain("attendee@example.com");
+    }
+
+    @Test
+    void emailIsSentFromTheConfiguredAddress_NTF16() throws Exception {
+        String attendee = "from-check-" + UUID.randomUUID() + "@example.com";
+        Map<String, Object> payload = payload("RegistrationConfirmed", UUID.randomUUID());
+        payload.put("attendeeEmail", attendee);
+
+        consumer.consumeRegistrationMessage(objectMapper.writeValueAsString(payload), null);
+
+        URI search = MailpitTestcontainersConfiguration.api("/api/v1/search?query="
+                + URLEncoder.encode("to:\"" + attendee + "\"", StandardCharsets.UTF_8));
+        String found = HttpClient.newHttpClient()
+                .send(HttpRequest.newBuilder(search).build(), HttpResponse.BodyHandlers.ofString()).body();
+        assertThat(objectMapper.readTree(found).path("messages")).singleElement()
+                .satisfies(message -> assertThat(message.path("From").path("Address").asString())
+                        .isEqualTo(CONFIGURED_FROM));
     }
 
     @Test

@@ -2,9 +2,11 @@ package io.github.priyanarora.qeue.notificationworker.notification;
 
 import io.github.priyanarora.qeue.notificationworker.config.NotificationProperties;
 
+import org.eclipse.angus.mail.smtp.SMTPAddressFailedException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.mail.MailException;
+import org.springframework.mail.MailSendException;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Service;
@@ -12,7 +14,9 @@ import org.springframework.stereotype.Service;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 @Service
 class NotificationDeliveryService {
@@ -20,6 +24,7 @@ class NotificationDeliveryService {
     // For example Sun 8 Mar 2026, 11:00 ADT
     private static final DateTimeFormatter START = DateTimeFormatter.ofPattern("EEE d MMM yyyy, HH:mm zzz",
             Locale.ENGLISH);
+    private static final int PERMANENT_REPLY = 500;
 
     private final NotificationProperties properties;
     private final JavaMailSender mailSender;
@@ -33,38 +38,38 @@ class NotificationDeliveryService {
         String subject = subjectFor(type, message);
         String body = bodyFor(type, message);
 
-        if (!properties.smtpEnabled()) {
-            log.info(
-                    "Notification recorded without SMTP action=notification_log_only type={} registrationId={} "
-                            + "eventId={}",
-                    type,
-                    message.registrationId(),
-                    message.eventId()
-            );
-            return new NotificationDeliveryResult(NotificationStatus.SKIPPED, subject, body);
-        }
-
         try {
             SimpleMailMessage email = new SimpleMailMessage();
             email.setTo(message.attendeeEmail());
-            email.setFrom("noreply@qeue.local");
+            email.setFrom(properties.from());
             email.setSubject(subject);
             email.setText(body);
             mailSender.send(email);
             return new NotificationDeliveryResult(NotificationStatus.SENT, subject, body);
         } catch (MailException ex) {
+            NotificationStatus status = recipientRejected(ex) ? NotificationStatus.REJECTED : NotificationStatus.FAILED;
             // SMTP rejections echo the address back, so it is masked
             String reason = String.valueOf(ex.getMessage())
                     .replaceAll("(?i)" + Pattern.quote(message.attendeeEmail()), "<recipient>");
             log.warn(
-                    "Notification delivery failed action=send_smtp type={} registrationId={} eventId={} reason={}",
+                    "Notification delivery failed action=send_smtp type={} registrationId={} eventId={} status={} "
+                            + "reason={}",
                     type,
                     message.registrationId(),
                     message.eventId(),
+                    status,
                     reason
             );
-            return new NotificationDeliveryResult(NotificationStatus.FAILED, subject, body);
+            return new NotificationDeliveryResult(status, subject, body);
         }
+    }
+
+    // A 5xx reply to the recipient address will never change, anything else may pass on a later attempt
+    private static boolean recipientRejected(MailException ex) {
+        return ex instanceof MailSendException sendFailure && sendFailure.getFailedMessages().values().stream()
+                .flatMap(failure -> Stream.<Throwable>iterate(failure, Objects::nonNull, Throwable::getCause))
+                .anyMatch(cause -> cause instanceof SMTPAddressFailedException rejected
+                        && rejected.getReturnCode() >= PERMANENT_REPLY);
     }
 
     private String subjectFor(NotificationType type, RegistrationNotificationMessage message) {
@@ -91,6 +96,6 @@ class NotificationDeliveryService {
     }
 
     private String blank(String value) {
-        return value == null ? "" : value;
+        return Objects.requireNonNullElse(value, "");
     }
 }

@@ -47,6 +47,10 @@ spec:
             - name: rabbitmq-config
               mountPath: /etc/rabbitmq/conf.d/20-qeue.conf
               subPath: rabbitmq.conf
+            # Adds the shovel plugins that move parked messages back to their queue
+            - name: rabbitmq-config
+              mountPath: /etc/rabbitmq/enabled_plugins
+              subPath: enabled_plugins
           readinessProbe:
             tcpSocket:
               port: 5672
