@@ -32,6 +32,38 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 class EventSetupIntegrationTests extends EventIntegrationTest {
     @Test
+    void listOrganizerRegistrationQuestionsShowsDraftQuestions_ERR8() throws Exception {
+        UUID eventId = createDraftEvent("Organizer Questions " + UUID.randomUUID(), 20).id();
+        createQuestion(eventId, true);
+
+        assertThat(mvc.perform(get("/api/organizer/events/{eventId}/registration-questions", eventId)
+                        .headers(organizerHeaders())))
+                .hasStatusOk()
+                .bodyJson()
+                .hasPathSatisfying("$.length()", value -> assertThat(value).isEqualTo(1))
+                .hasPathSatisfying("$[0].questionText", value -> assertThat(value).isEqualTo("Dietary restrictions?"))
+                .hasPathSatisfying("$[0].required", value -> assertThat(value).isEqualTo(true));
+    }
+
+    @Test
+    void listOrganizerRegistrationTypesShowsDraftTypes_ERR8() throws Exception {
+        DraftEvent event = createDraftEvent("Organizer Types " + UUID.randomUUID(), 20);
+        assertThat(mvc.perform(post("/api/organizer/events/{eventId}/registration-types", event.id())
+                        .headers(organizerHeaders())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(setupBody("registration-types", event.startsAt()))))
+                .hasStatus(HttpStatus.CREATED);
+
+        assertThat(mvc.perform(get("/api/organizer/events/{eventId}/registration-types", event.id())
+                        .headers(organizerHeaders())))
+                .hasStatusOk()
+                .bodyJson()
+                .hasPathSatisfying("$.length()", value -> assertThat(value).isEqualTo(1))
+                .hasPathSatisfying("$[0].name", value -> assertThat(value).isEqualTo("Student"))
+                .hasPathSatisfying("$[0].capacity", value -> assertThat(value).isEqualTo(10));
+    }
+
+    @Test
     void organizerCanConfigureQuestionsTypesSpeakersSessionsAndSurveys() throws Exception {
         DraftEvent eventResponse = createDraftEvent("Setup Flow " + UUID.randomUUID(), 40);
         UUID eventId = eventResponse.id();

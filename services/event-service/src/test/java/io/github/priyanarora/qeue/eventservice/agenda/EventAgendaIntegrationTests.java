@@ -115,6 +115,34 @@ class EventAgendaIntegrationTests extends EventIntegrationTest {
     }
 
     @Test
+    void updateSpeakerChangesTheSpeaker_ERR8() throws Exception {
+        DraftEvent event = createDraftEvent("Speaker Update " + UUID.randomUUID(), 20);
+        String speakerId = createSpeaker(event.id(), "Ada Lovelace");
+
+        assertThat(mvc.perform(put("/api/organizer/events/{eventId}/speakers/{speakerId}", event.id(), speakerId)
+                        .headers(organizerHeaders())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(setupBody("speakers", event.startsAt()))))
+                .hasStatusOk()
+                .bodyJson()
+                .hasPathSatisfying("$.id", value -> assertThat(value).isEqualTo(speakerId))
+                .hasPathSatisfying("$.name", value -> assertThat(value).isEqualTo("Changed"));
+    }
+
+    @Test
+    void listPublicSpeakersShowsPublishedEventSpeakers_ERR8() throws Exception {
+        UUID eventId = createDraftEvent("Public Speakers " + UUID.randomUUID(), 20).id();
+        createSpeaker(eventId, "Katherine Johnson");
+        publish(eventId);
+
+        assertThat(mvc.perform(get("/api/events/{eventId}/speakers", eventId)))
+                .hasStatusOk()
+                .bodyJson()
+                .hasPathSatisfying("$.length()", value -> assertThat(value).isEqualTo(1))
+                .hasPathSatisfying("$[0].name", value -> assertThat(value).isEqualTo("Katherine Johnson"));
+    }
+
+    @Test
     void deletingSpeakerAssignedToSessionRemovesItFromTheSession() throws Exception {
         DraftEvent eventResponse = createDraftEvent("Speaker Delete " + UUID.randomUUID(), 20);
         UUID eventId = eventResponse.id();

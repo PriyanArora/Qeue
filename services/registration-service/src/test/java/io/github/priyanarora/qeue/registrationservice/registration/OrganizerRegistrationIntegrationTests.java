@@ -20,6 +20,23 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 class OrganizerRegistrationIntegrationTests extends RegistrationIntegrationTest {
     @Test
+    void getOrganizerRegistrationReturnsTheRegistration_ERR8() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        UUID organizerId = UUID.randomUUID();
+        inventoryRepository.saveAndFlush(inventory(eventId, organizerId, 5, 0, EventStatus.PUBLISHED));
+        UUID registrationId = registerAndReadId(eventId, UUID.randomUUID(), "detail@example.com", "detail-key");
+
+        assertThat(mvc.perform(get("/api/organizer/events/{eventId}/registrations/{registrationId}", eventId,
+                        registrationId)
+                        .headers(organizerHeaders(organizerId))))
+                .hasStatusOk()
+                .bodyJson()
+                .hasPathSatisfying("$.registrationId", value -> assertThat(value).isEqualTo(registrationId.toString()))
+                .hasPathSatisfying("$.attendeeEmail", value -> assertThat(value).isEqualTo("detail@example.com"))
+                .hasPathSatisfying("$.status", value -> assertThat(value).isEqualTo("CONFIRMED"));
+    }
+
+    @Test
     void organizerCanFilterSortAndExportRegistrationAnswers() throws Exception {
         UUID eventId = UUID.randomUUID();
         UUID organizerId = UUID.randomUUID();

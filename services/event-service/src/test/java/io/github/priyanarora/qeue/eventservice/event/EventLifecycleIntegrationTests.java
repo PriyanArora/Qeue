@@ -39,6 +39,25 @@ class EventLifecycleIntegrationTests extends EventIntegrationTest {
     }
 
     @Test
+    void listOrganizerEventsShowsOnlyOwnEvents_ERR8() throws Exception {
+        UUID organizerId = UUID.randomUUID();
+        createDraftEvent("Someone Else's Event " + UUID.randomUUID(), 20);
+        assertThat(mvc.perform(post("/api/organizer/events")
+                        .headers(organizerHeaders(organizerId))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(eventRequest("Own Event", 30))))
+                .hasStatus(HttpStatus.CREATED);
+
+        assertThat(mvc.perform(get("/api/organizer/events")
+                        .headers(organizerHeaders(organizerId))))
+                .hasStatusOk()
+                .bodyJson()
+                .hasPathSatisfying("$.length()", value -> assertThat(value).isEqualTo(1))
+                .hasPathSatisfying("$[0].title", value -> assertThat(value).isEqualTo("Own Event"))
+                .hasPathSatisfying("$[0].status", value -> assertThat(value).isEqualTo("DRAFT"));
+    }
+
+    @Test
     void publicEventResponsesHaveNoOrganizerId_AUTH20() throws Exception {
         UUID eventId = createDraftEvent("No Organizer Id " + UUID.randomUUID(), 20).id();
         publish(eventId);
