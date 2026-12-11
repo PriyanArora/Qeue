@@ -2,6 +2,7 @@ package io.github.priyanarora.qeue.eventservice.outbox;
 
 import io.github.priyanarora.qeue.eventservice.RabbitTestcontainersConfiguration;
 import io.github.priyanarora.qeue.eventservice.TestcontainersConfiguration;
+import io.github.priyanarora.qeue.eventservice.web.RequestIdFilter;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -28,6 +29,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Import({TestcontainersConfiguration.class, RabbitTestcontainersConfiguration.class})
 class EventOutboxBrokerIntegrationTests {
     private static final long RECEIVE_TIMEOUT_MS = 5000;
+    private static final String REQUEST_ID = "req-broker";
 
     @Autowired
     private EventOutboxRepository outboxRepository;
@@ -67,6 +69,22 @@ class EventOutboxBrokerIntegrationTests {
         assertThat(new String(received.getBody(), StandardCharsets.UTF_8)).isEqualTo(row.getPayloadJson());
         assertThat(received.getMessageProperties().getMessageId()).isEqualTo(row.getId().toString());
         assertThat(received.getMessageProperties().getContentType()).isEqualTo(MessageProperties.CONTENT_TYPE_JSON);
+    }
+
+    @Test
+    void publishedMessageCarriesNoEventTypeOrAggregateIdHeader_OUT7() {
+        EventOutboxMessage traced = pendingRow();
+        traced.setRequestId(REQUEST_ID);
+        EventOutboxMessage row = outboxRepository.save(traced);
+        String queue = bindQueueTo(row.getRoutingKey());
+
+        outboxPublisher.publishPending();
+
+        Message received = rabbitTemplate.receive(queue, RECEIVE_TIMEOUT_MS);
+        assertThat(received).isNotNull();
+        assertThat(received.getMessageProperties().getHeaders())
+                .containsEntry(RequestIdFilter.HEADER, REQUEST_ID)
+                .doesNotContainKeys("eventType", "aggregateId");
     }
 
     // A routing key of its own, so no other queue on the shared broker can receive the row.
