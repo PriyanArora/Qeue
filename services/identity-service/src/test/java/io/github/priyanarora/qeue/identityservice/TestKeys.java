@@ -34,7 +34,8 @@ public final class TestKeys {
 
     // The PEM label is a constant so secret scanners do not read this line as a key
     public static String privatePem(PrivateKey key) {
-        return "-----BEGIN " + PEM_LABEL + "-----\n" + PEM_BODY.encodeToString(key.getEncoded()) + "\n-----END " + PEM_LABEL + "-----\n";
+        String body = PEM_BODY.encodeToString(key.getEncoded());
+        return "-----BEGIN " + PEM_LABEL + "-----\n" + body + "\n-----END " + PEM_LABEL + "-----\n";
     }
 
     /** The private key as IDENTITY_JWT_PRIVATE_KEY carries it: base64 of the PEM. */

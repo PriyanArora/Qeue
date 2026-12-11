@@ -3,12 +3,17 @@ package io.github.priyanarora.qeue.identityservice.auth;
 import io.github.priyanarora.qeue.identityservice.web.CurrentUser;
 
 import jakarta.validation.Valid;
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+import static org.springframework.http.HttpStatus.CREATED;
 
 @RestController
-@RequestMapping("/api")
+@RequestMapping("/api/auth")
 class AuthController {
     private final IdentityService identityService;
 
@@ -16,18 +21,19 @@ class AuthController {
         this.identityService = identityService;
     }
 
-    @PostMapping("/auth/register")
-    public ResponseEntity<AuthResponseDTO> register(@Valid @RequestBody RegisterRequestDTO request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(identityService.register(request));
+    @PostMapping("/register")
+    @ResponseStatus(CREATED)
+    public AuthResponseDTO register(@Valid @RequestBody RegisterRequestDTO request) {
+        return identityService.register(request);
     }
 
-    @PostMapping("/auth/login")
+    @PostMapping("/login")
     public AuthResponseDTO login(@Valid @RequestBody LoginRequestDTO request) {
         return identityService.login(request);
     }
 
-    // The gateway verifies the token and sets the X-User-* headers (AUTH-11).
-    @GetMapping("/auth/me")
+    // The gateway verifies the token and sets the X-User-* headers
+    @GetMapping("/me")
     public UserResponseDTO me(CurrentUser user) {
         return identityService.getCurrentUser(user.id());
     }

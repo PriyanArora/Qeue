@@ -101,7 +101,8 @@ class AuthIntegrationTests extends IdentityIntegrationTest {
                 .hasContentType(MediaType.APPLICATION_PROBLEM_JSON)
                 .bodyJson()
                 .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo("Validation failed"))
-                .hasPathSatisfying("$.fields.password", value -> assertThat(value).isEqualTo("Password must be between 8 and 72 characters"));
+                .hasPathSatisfying("$.fields.password",
+                        value -> assertThat(value).isEqualTo("Password must be between 8 and 72 characters"));
     }
 
     @Test
@@ -121,7 +122,8 @@ class AuthIntegrationTests extends IdentityIntegrationTest {
         String storedEmail = localPart + "@example.com";
         assertThat(mvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(registerRequest(" " + localPart.toUpperCase() + "@Example.COM ", "Mixed Case User", "ATTENDEE"))))
+                        .content(registerRequest(
+                                " " + localPart.toUpperCase() + "@Example.COM ", "Mixed Case User", "ATTENDEE"))))
                 .hasStatus(HttpStatus.CREATED)
                 .bodyJson()
                 .hasPathSatisfying("$.email", value -> assertThat(value).isEqualTo(storedEmail));
@@ -195,7 +197,8 @@ class AuthIntegrationTests extends IdentityIntegrationTest {
                 .matches(MATCHES_CONTRACT)
                 .hasContentType(MediaType.APPLICATION_PROBLEM_JSON)
                 .bodyJson()
-                .hasPathSatisfying("$.fields.passwordWithinBcryptLimit", value -> assertThat(value).isEqualTo("Password must be 72 bytes or fewer"));
+                .hasPathSatisfying("$.fields.passwordWithinBcryptLimit",
+                        value -> assertThat(value).isEqualTo("Password must be 72 bytes or fewer"));
     }
 
     @Test

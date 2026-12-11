@@ -26,7 +26,10 @@ class RequestIdFilterTests {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"has space", "evil\"quote", "too-long-too-long-too-long-too-long-too-long-too-long-too-long-too-long"})
+    @ValueSource(strings = {
+            "has space",
+            "evil\"quote",
+            "too-long-too-long-too-long-too-long-too-long-too-long-too-long-too-long"})
     void replacesAnUnsafeIdWithAGeneratedOne(String unsafe) throws Exception {
         AtomicReference<String> seen = new AtomicReference<>();
 

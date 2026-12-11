@@ -10,7 +10,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -32,35 +31,35 @@ class IdentityService {
 
     @Transactional
     public AuthResponseDTO register(RegisterRequestDTO request) {
-        Instant now = Instant.now();
         User user = new User();
         user.setEmail(request.email());
         user.setPasswordHash(passwordEncoder.encode(request.password()));
         user.setDisplayName(request.displayName().trim());
         user.setRole(request.role());
-        user.setCreatedAt(now);
-        user.setUpdatedAt(now);
 
-        // saveAndFlush so a duplicate email fails here, as a 409 from the handler, not at commit.
+        // saveAndFlush so a duplicate email fails here as a 409 from the handler, not at commit
         return toAuthResponse(userRepository.saveAndFlush(user));
     }
 
     @Transactional(readOnly = true)
     public AuthResponseDTO login(LoginRequestDTO request) {
         Optional<User> user = userRepository.findByEmail(request.email());
-        // Unknown emails still run BCrypt so response time does not reveal which emails exist.
+        // Unknown emails still run BCrypt so response time does not reveal which emails exist
         String passwordHash = user.map(User::getPasswordHash).orElse(dummyPasswordHash);
         boolean passwordMatches = passwordEncoder.matches(request.password(), passwordHash);
+
         if (user.isEmpty() || !passwordMatches) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid email or password");
         }
+
         return toAuthResponse(user.get());
     }
 
     @Transactional(readOnly = true)
     public UserResponseDTO getCurrentUser(UUID userId) {
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Current user no longer exists"));
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.UNAUTHORIZED, "Current user no longer exists"));
         return AuthMapper.toUser(user);
     }
 
