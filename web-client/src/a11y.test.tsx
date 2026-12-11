@@ -120,6 +120,8 @@ const PAGES: PageCase[] = [
   { path: '/', ready: 'Browse events' },
   { path: '/login', ready: 'Sign in' },
   { path: '/signup', ready: 'Create account' },
+  { path: '/check-email', ready: 'Resend the link' },
+  { path: '/verify#token=link-token', ready: 'Confirm my email' },
   { path: '/events', ready: '1 event' },
   { path: `/events/${event.id}`, user: attendee, ready: 'Opening talk' },
   { path: `/events/${event.id}/register`, user: attendee, ready: 'Bringing a guest?' },

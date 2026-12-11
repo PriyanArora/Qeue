@@ -5,8 +5,10 @@ import { RequireAuth } from '@/components/layout/RequireAuth';
 import { RootLayout } from '@/components/layout/RootLayout';
 import { LandingPage } from '@/pages/LandingPage';
 import { ForbiddenPage, NotFoundPage, RouteErrorPage } from '@/pages/StatusPages';
+import { CheckEmailPage } from '@/pages/auth/CheckEmailPage';
 import { LoginPage } from '@/pages/auth/LoginPage';
 import { SignupPage } from '@/pages/auth/SignupPage';
+import { VerifyEmailPage } from '@/pages/auth/VerifyEmailPage';
 import { BrowseEventsPage } from '@/pages/events/BrowseEventsPage';
 import { EVENT_TABS, GUARDED_PATHS, PATHS, ROLES, type EventTabPath, type GuardedPath } from '@/paths';
 
@@ -63,6 +65,8 @@ export const routes: RouteObject[] = [
     children: [
       { path: PATHS.login, Component: LoginPage },
       { path: PATHS.signup, Component: SignupPage },
+      { path: PATHS.checkEmail, Component: CheckEmailPage },
+      { path: PATHS.verify, Component: VerifyEmailPage },
       {
         Component: AppLayout,
         children: [

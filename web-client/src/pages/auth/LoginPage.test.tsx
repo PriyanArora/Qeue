@@ -100,4 +100,22 @@ describe('login', () => {
     await waitFor(() => expect(document.title).toBe('Organizer dashboard | qeue'));
     expect(screen.queryByText("You don't have access")).not.toBeInTheDocument();
   });
+
+  it('unverifiedLoginOffersResend (AUTH28)', async () => {
+    mockApi({
+      'POST /api/auth/login': () => ({
+        status: 403,
+        body: { title: 'Forbidden', status: 403, detail: 'Confirm your email before signing in.' },
+      }),
+    });
+    const user = userEvent.setup();
+
+    await signIn('correct-horse');
+
+    expect(await screen.findByText('Confirm your email before signing in.')).toBeInTheDocument();
+    await user.click(screen.getByRole('link', { name: 'Resend the link' }));
+    expect(await screen.findByRole('heading', { name: 'Check your email' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Email')).toHaveValue(attendee.email);
+    expect(localStorage.getItem(TOKEN_KEY)).toBeNull();
+  });
 });

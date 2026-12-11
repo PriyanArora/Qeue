@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { useLocation, useNavigate } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { AuthShell } from '@/pages/auth/AuthShell';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -7,9 +7,12 @@ import { Field, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { useAuth } from '@/lib/auth';
-import { errorMessage } from '@/lib/api';
+import { ApiError, errorMessage } from '@/lib/api';
 import type { Role } from '@/lib/types';
 import { canOpen, PATHS, ROLE_HOME, sameOriginPath } from '@/paths';
+
+// A right password on an account whose email is not confirmed yet.
+const UNVERIFIED_STATUS = 403;
 
 /** Return to the same-origin page the user came from, unless their role cannot open it. */
 function destinationAfterLogin(role: Role, state: unknown): string {
@@ -25,11 +28,13 @@ export function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [unverified, setUnverified] = useState(false);
   const [loading, setLoading] = useState(false);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
+    setUnverified(false);
     setLoading(true);
 
     try {
@@ -37,6 +42,7 @@ export function LoginPage() {
       void navigate(destinationAfterLogin(user.role, location.state), { replace: true });
     } catch (err) {
       setError(errorMessage(err, 'Could not sign in.'));
+      setUnverified(err instanceof ApiError && err.status === UNVERIFIED_STATUS);
     } finally {
       setLoading(false);
     }
@@ -76,6 +82,11 @@ export function LoginPage() {
           required
         />
       </Field>
+      {unverified ? (
+        <Link to={PATHS.checkEmail} state={{ email }} className="text-sm underline underline-offset-4">
+          Resend the link
+        </Link>
+      ) : null}
       <Button type="submit" size="lg" className="w-full" disabled={loading}>
         {loading ? <Spinner data-icon="inline-start" aria-hidden /> : null}
         Sign in

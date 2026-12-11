@@ -17,6 +17,8 @@ export const PATHS = {
   home: '/',
   login: '/login',
   signup: '/signup',
+  checkEmail: '/check-email',
+  verify: '/verify',
   events: '/events',
   event: '/events/:eventId',
   eventRegister: '/events/:eventId/register',
