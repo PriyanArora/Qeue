@@ -30,7 +30,7 @@ describe('site header', () => {
   });
 
   it('attendeeSeesNoOrganizerLinks (WEB9)', async () => {
-    mockApi({ 'GET /api/events': () => ({ body: [] }) });
+    mockApi({ 'GET /api/events?page=0': () => ({ body: pageOf([]) }) });
     const user = userEvent.setup();
     renderApp('/events', attendee);
 
@@ -43,7 +43,7 @@ describe('site header', () => {
   });
 
   it('signedInFooterOffersNoSignIn (WEB9)', async () => {
-    mockApi({ 'GET /api/events': () => ({ body: [] }) });
+    mockApi({ 'GET /api/events?page=0': () => ({ body: pageOf([]) }) });
     renderApp('/events', attendee);
 
     const footer = await screen.findByRole('contentinfo');

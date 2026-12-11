@@ -84,7 +84,7 @@ describe('attendees tab', () => {
       [`GET ${base}`]: () => ({ body: event }),
       [`GET ${base}/registration-types`]: () => ({ body: [] }),
       [`GET ${base}/registration-questions`]: () => ({ body: [] }),
-      [`GET ${base}/registrations?sort=createdAtDesc`]: () => ({ body: [registration] }),
+      [`GET ${base}/registrations?page=0`]: () => ({ body: pageOf([registration]) }),
       [`GET ${base}/registrations/export.csv`]: () => ({ body: 'email' }),
     });
     const revoke = vi.fn();

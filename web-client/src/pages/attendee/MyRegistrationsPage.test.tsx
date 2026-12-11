@@ -86,7 +86,7 @@ describe('my registrations', () => {
   it('surveyLinkOnlyOnPastConfirmedRegistrations (WEB7)', async () => {
     const pastConfirmed = { ...registration, registrationId: 'r2', eventId: 'e2', eventTitle: 'Past Meetup', startsAt: '2020-03-01T18:00:00Z' };
     const pastCancelled = { ...pastConfirmed, registrationId: 'r3', eventId: 'e3', eventTitle: 'Dropped Meetup', status: 'CANCELLED' as const };
-    mockApi({ 'GET /api/me/registrations': () => ({ body: [registration, pastConfirmed, pastCancelled] }) });
+    mockApi({ 'GET /api/me/registrations?page=0': () => ({ body: pageOf([registration, pastConfirmed, pastCancelled]) }) });
     renderApp('/my/registrations', attendee);
 
     const surveyLinks = await screen.findAllByRole('link', { name: 'Survey' });
