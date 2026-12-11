@@ -24,7 +24,6 @@ import java.util.stream.Collectors;
 
 import static org.springframework.http.HttpStatus.BAD_REQUEST;
 import static org.springframework.http.HttpStatus.CONFLICT;
-import static org.springframework.http.HttpStatus.FORBIDDEN;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
 
 /** An attendee registers, lists their registrations and cancels. */
@@ -106,11 +105,10 @@ public class RegistrationService {
         UUID eventId = registrationRepository.findEventIdById(registrationId)
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Registration not found"));
         EventInventory inventory = inventoryAccess.lock(eventId);
-        Registration registration = registrationRepository.findById(registrationId).orElseThrow();
-
-        if (!registration.getAttendeeId().equals(attendeeId)) {
-            throw new ResponseStatusException(FORBIDDEN, "Cannot cancel another attendee's registration");
-        }
+        // Another attendee's registration looks missing, so its id reveals nothing
+        Registration registration = registrationRepository.findById(registrationId)
+                .filter(found -> found.getAttendeeId().equals(attendeeId))
+                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Registration not found"));
 
         if (registration.cancel(Instant.now())) {
             releaseSeats(registration, inventory);

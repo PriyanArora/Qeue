@@ -16,6 +16,7 @@ import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
@@ -34,6 +35,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 
 class RegistrationIntegrationTests extends RegistrationIntegrationTest {
     // Each row breaks one constraint, on every row of the table, inside a transaction that never commits
@@ -322,26 +324,28 @@ class RegistrationIntegrationTests extends RegistrationIntegrationTest {
         assertThat(inventoryRepository.findById(eventId).orElseThrow().getConfirmedCount()).isEqualTo(0);
     }
 
-    @Test
-    void rejectsCancellingAnotherAttendeesRegistration() throws Exception {
+    @ParameterizedTest(name = "{0} {1}")
+    @CsvSource({
+            "GET,  /api/me/registrations/{id}/ticket",
+            "POST, /api/registrations/{id}/cancel"
+    })
+    void otherAttendeesRegistrationIsNotFound_CAP25(HttpMethod method, String path) throws Exception {
         UUID eventId = UUID.randomUUID();
-        UUID ownerId = UUID.randomUUID();
         inventoryRepository.saveAndFlush(inventory(eventId, UUID.randomUUID(), 3, 0, EventStatus.PUBLISHED));
+        UUID registrationId = registerAndReadId(eventId, UUID.randomUUID(), "owner@example.com", "owner-key");
+        String missingDetail = objectMapper.readTree(mvc.perform(request(method, path, UUID.randomUUID())
+                        .headers(attendeeHeaders(UUID.randomUUID(), "other@example.com")))
+                .getResponse().getContentAsString()).get("detail").asText();
 
-        String registerResponse = assertThat(mvc.perform(post("/api/events/{eventId}/registrations", eventId)
-                        .headers(attendeeHeaders(ownerId, "owner@example.com"))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(registrationRequest("owner-key"))))
-                .hasStatus(HttpStatus.CREATED)
-                .actual().getResponse().getContentAsString();
-        UUID registrationId = UUID.fromString(objectMapper.readTree(registerResponse).get("registrationId").asText());
-
-        assertThat(mvc.perform(post("/api/registrations/{registrationId}/cancel", registrationId)
+        assertThat(mvc.perform(request(method, path, registrationId)
                         .headers(attendeeHeaders(UUID.randomUUID(), "other@example.com"))))
-                .hasStatus(HttpStatus.FORBIDDEN)
+                .hasStatus(HttpStatus.NOT_FOUND)
                 .bodyJson()
-                .hasPathSatisfying("$.detail",
-                        value -> assertThat(value).isEqualTo("Cannot cancel another attendee's registration"));
+                .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo(missingDetail));
+
+        assertThat(registrationRepository.findById(registrationId).orElseThrow().getStatus())
+                .isEqualTo(RegistrationStatus.CONFIRMED);
+        assertThat(inventoryRepository.findById(eventId).orElseThrow().getConfirmedCount()).isEqualTo(1);
     }
 
     /** The registration types a type check can pick from. */

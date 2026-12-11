@@ -17,7 +17,6 @@ import java.time.Instant;
 import java.util.UUID;
 
 import static org.springframework.http.HttpStatus.CONFLICT;
-import static org.springframework.http.HttpStatus.FORBIDDEN;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
 
 /** An attendee reads their ticket and an organizer scans it at the door. */
@@ -40,12 +39,10 @@ public class TicketService {
 
     @Transactional(readOnly = true)
     public TicketResponseDTO getTicket(UUID registrationId, UUID attendeeId) {
+        // Another attendee's registration looks missing, so its id reveals nothing
         Registration registration = registrationRepository.findById(registrationId)
+                .filter(found -> found.getAttendeeId().equals(attendeeId))
                 .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Registration not found"));
-
-        if (!registration.getAttendeeId().equals(attendeeId)) {
-            throw new ResponseStatusException(FORBIDDEN, "Cannot view another attendee's ticket");
-        }
 
         if (registration.getStatus() != RegistrationStatus.CONFIRMED) {
             throw new ResponseStatusException(CONFLICT, "Only confirmed registrations have tickets");

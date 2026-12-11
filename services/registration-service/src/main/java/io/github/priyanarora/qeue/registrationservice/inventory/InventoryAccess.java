@@ -5,7 +5,6 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.util.UUID;
 
-import static org.springframework.http.HttpStatus.FORBIDDEN;
 import static org.springframework.http.HttpStatus.NOT_FOUND;
 
 /** Loads or locks an event's inventory and checks the organizer owns it, for every service that needs one. */
@@ -39,8 +38,9 @@ public class InventoryAccess {
     }
 
     private void requireOwner(EventInventory inventory, UUID organizerId) {
+        // Another organizer's event looks missing, so its id reveals nothing
         if (!inventory.getOrganizerId().equals(organizerId)) {
-            throw new ResponseStatusException(FORBIDDEN, "Organizer does not own this event");
+            throw eventNotFound();
         }
     }
 

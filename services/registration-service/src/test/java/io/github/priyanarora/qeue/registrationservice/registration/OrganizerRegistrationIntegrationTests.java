@@ -98,7 +98,7 @@ class OrganizerRegistrationIntegrationTests extends RegistrationIntegrationTest 
             "GET,  /analytics",
             "GET,  /surveys/{id}/responses"
     })
-    void anotherOrganizerCannotReachTheEvent(HttpMethod method, String subPath) throws Exception {
+    void otherOrganizersEventIsNotFound_CAP25(HttpMethod method, String subPath) throws Exception {
         UUID eventId = UUID.randomUUID();
         inventoryRepository.saveAndFlush(inventory(eventId, UUID.randomUUID(), 5, 0, EventStatus.PUBLISHED));
 
@@ -106,10 +106,9 @@ class OrganizerRegistrationIntegrationTests extends RegistrationIntegrationTest 
                         .headers(organizerHeaders(UUID.randomUUID()))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"ticketCode\":\"ANY-CODE\"}")))
-                .hasStatus(HttpStatus.FORBIDDEN)
+                .hasStatus(HttpStatus.NOT_FOUND)
                 .bodyJson()
-                .hasPathSatisfying("$.detail",
-                        value -> assertThat(value).isEqualTo("Organizer does not own this event"));
+                .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo("Event not found"));
     }
 
     @Test
