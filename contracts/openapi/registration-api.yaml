@@ -48,6 +48,26 @@ paths:
           $ref: "common.yaml#/components/responses/ServiceUnavailable"
         default:
           $ref: "common.yaml#/components/responses/Problem"
+  /api/events/{eventId}/availability:
+    get:
+      operationId: getEventAvailability
+      security: []
+      parameters:
+        - $ref: "common.yaml#/components/parameters/EventId"
+      responses:
+        "200":
+          description: Seats a registration can still take, for the event and each active registration type.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EventAvailability"
+        "404":
+          $ref: "common.yaml#/components/responses/NotFound"
+          description: The event is unknown, a draft or cancelled.
+        "502":
+          $ref: "common.yaml#/components/responses/BadGateway"
+        default:
+          $ref: "common.yaml#/components/responses/Problem"
   /api/registrations/{registrationId}/cancel:
     post:
       operationId: cancelRegistration
@@ -84,6 +104,26 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/Registration"
+        "401":
+          $ref: "common.yaml#/components/responses/Unauthorized"
+        "403":
+          $ref: "common.yaml#/components/responses/Forbidden"
+        "502":
+          $ref: "common.yaml#/components/responses/BadGateway"
+        default:
+          $ref: "common.yaml#/components/responses/Problem"
+  /api/me/events/{eventId}/registration:
+    get:
+      operationId: getMyEventRegistration
+      parameters:
+        - $ref: "common.yaml#/components/parameters/EventId"
+      responses:
+        "200":
+          description: The caller's confirmed registration for the event, or null when they have none.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CallerRegistration"
         "401":
           $ref: "common.yaml#/components/responses/Unauthorized"
         "403":
@@ -515,6 +555,36 @@ components:
           type: string
         confirmedCount:
           type: integer
+    EventAvailability:
+      type: object
+      required: [availableSeats, registrationTypes]
+      properties:
+        availableSeats:
+          type: integer
+          minimum: 0
+          description: How many more registrations the event can confirm now.
+        registrationTypes:
+          type: array
+          items:
+            $ref: "#/components/schemas/TypeAvailability"
+    TypeAvailability:
+      type: object
+      required: [registrationTypeId, availableSeats]
+      properties:
+        registrationTypeId:
+          type: string
+          format: uuid
+        availableSeats:
+          type: integer
+          minimum: 0
+          description: How many more registrations of this type the event can confirm now.
+    CallerRegistration:
+      type: object
+      required: [registrationId]
+      properties:
+        registrationId:
+          type: [string, "null"]
+          format: uuid
     SurveySubmissionRequest:
       type: object
       required: [answers]

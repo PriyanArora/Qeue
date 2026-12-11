@@ -1688,6 +1688,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/events/{eventId}/availability": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getEventAvailability"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/registrations/{registrationId}/cancel": {
         parameters: {
             query?: never;
@@ -1712,6 +1728,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["listMyRegistrations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/me/events/{eventId}/registration": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getMyEventRegistration"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1932,6 +1964,21 @@ export interface components {
             registrationTypeName: string;
             confirmedCount: number;
         };
+        EventAvailability: {
+            /** @description How many more registrations the event can confirm now. */
+            availableSeats: number;
+            registrationTypes: components["schemas"]["TypeAvailability"][];
+        };
+        TypeAvailability: {
+            /** Format: uuid */
+            registrationTypeId: string;
+            /** @description How many more registrations of this type the event can confirm now. */
+            availableSeats: number;
+        };
+        CallerRegistration: {
+            /** Format: uuid */
+            registrationId: string | null;
+        };
         SurveySubmissionRequest: {
             answers: components["schemas"]["SurveyAnswerRequest"][];
         };
@@ -2122,6 +2169,32 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    getEventAvailability: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: components["parameters"]["EventId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Seats a registration can still take, for the event and each active registration type. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventAvailability"];
+                };
+            };
+            /** @description The event is unknown, a draft or cancelled. */
+            404: components["responses"]["NotFound"];
+            502: components["responses"]["BadGateway"];
+            default: components["responses"]["Problem"];
+        };
+    };
     cancelRegistration: {
         parameters: {
             query?: never;
@@ -2160,6 +2233,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Registration"][];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            502: components["responses"]["BadGateway"];
+            default: components["responses"]["Problem"];
+        };
+    };
+    getMyEventRegistration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: components["parameters"]["EventId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The caller's confirmed registration for the event, or null when they have none. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CallerRegistration"];
                 };
             };
             401: components["responses"]["Unauthorized"];

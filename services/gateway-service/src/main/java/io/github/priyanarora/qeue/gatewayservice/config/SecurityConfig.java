@@ -69,7 +69,8 @@ class SecurityConfig {
                                 "/api/events/{eventId}/registration-types",
                                 "/api/events/{eventId}/speakers",
                                 "/api/events/{eventId}/sessions",
-                                "/api/events/{eventId}/surveys/active").permitAll()
+                                "/api/events/{eventId}/surveys/active",
+                                "/api/events/{eventId}/availability").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/auth/me").authenticated()
                         .requestMatchers(HttpMethod.POST,
                                 "/api/events/{eventId}/registrations",
@@ -77,7 +78,8 @@ class SecurityConfig {
                                 "/api/registrations/{registrationId}/cancel").hasRole(ATTENDEE)
                         .requestMatchers(HttpMethod.GET,
                                 "/api/me/registrations",
-                                "/api/me/registrations/{registrationId}/ticket").hasRole(ATTENDEE)
+                                "/api/me/registrations/{registrationId}/ticket",
+                                "/api/me/events/{eventId}/registration").hasRole(ATTENDEE)
                         .requestMatchers(HttpMethod.GET,
                                 "/api/organizer/events",
                                 "/api/organizer/events/{eventId}",

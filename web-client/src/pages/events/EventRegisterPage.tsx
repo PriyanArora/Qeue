@@ -5,6 +5,7 @@ import { AlertCircle, CheckCircle2, Ticket } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, ApiError, errorMessage, publicApi } from '@/lib/api';
 import { formatDate, formatTime, hasStarted } from '@/lib/datetime';
+import { invalidateEventSeats } from '@/lib/query';
 import type { RegistrationAnswerRequest } from '@/lib/types';
 import { Container, PageHeader, PageLoading } from '@/components/layout/Page';
 import { QuestionField } from '@/pages/events/QuestionField';
@@ -46,7 +47,11 @@ export function EventRegisterPage() {
   const initialLoading = loads.some((l) => l.isPending);
   const error = loads.find((l) => l.error)?.error ?? null;
   const register = api.useMutation('post', '/api/events/{eventId}/registrations', {
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: api.queryOptions('get', '/api/me/registrations').queryKey }),
+    onSuccess: () =>
+      Promise.all([
+        queryClient.invalidateQueries({ queryKey: api.queryOptions('get', '/api/me/registrations').queryKey }),
+        invalidateEventSeats(queryClient, eventId),
+      ]),
   });
 
   const reload = () => {

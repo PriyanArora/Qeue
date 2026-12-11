@@ -75,4 +75,8 @@ public class RegistrationTypeInventory {
     public void setActive(boolean active) {
         this.active = active;
     }
+
+    public int seatsLeft() {
+        return capacity - confirmedCount;
+    }
 }

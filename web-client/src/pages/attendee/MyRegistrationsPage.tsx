@@ -13,6 +13,7 @@ import { api, errorMessage } from '@/lib/api';
 import type { Registration } from '@/lib/types';
 import { checkInMeta, registrationStatusMeta } from '@/lib/labels';
 import { formatDate, formatTime, hasStarted } from '@/lib/datetime';
+import { invalidateEventSeats } from '@/lib/query';
 import { Container, PageHeader, PageLoading } from '@/components/layout/Page';
 import { Alert, AlertAction, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -43,10 +44,12 @@ export function MyRegistrationsPage() {
   const { data, isPending, error, refetch } = useQuery(mine);
   // The cancel reply is the updated registration, so it replaces its row without a refetch.
   const cancel = api.useMutation('post', '/api/registrations/{registrationId}/cancel', {
-    onSuccess: (updated) =>
+    onSuccess: (updated) => {
       queryClient.setQueryData<Registration[]>(mine.queryKey, (prev) =>
         prev?.map((r) => (r.registrationId === updated.registrationId ? updated : r)),
-      ),
+      );
+      return invalidateEventSeats(queryClient, updated.eventId);
+    },
   });
   const [ticketFor, setTicketFor] = useState<Registration | null>(null);
   const [cancelFor, setCancelFor] = useState<Registration | null>(null);
