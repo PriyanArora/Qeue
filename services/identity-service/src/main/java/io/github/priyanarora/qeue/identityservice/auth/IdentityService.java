@@ -28,6 +28,7 @@ class IdentityService {
     private static final String UNKNOWN_USER = "none";
     private static final String UNVERIFIED = "Confirm your email before signing in.";
     private static final String INVALID_LINK = "This link is invalid or has expired.";
+    private static final String WRONG_PASSWORD = "Wrong password.";
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
@@ -63,11 +64,18 @@ class IdentityService {
         String passwordHash = passwordEncoder.encode(request.password());
         transactionTemplate.executeWithoutResult(status -> userRepository
                 .saveUnlessVerified(request.email(), passwordHash, request.displayName().trim(), request.role().name())
-                .ifPresent(userId -> requestVerification(userId, request.email())));
+                .ifPresent(userId -> {
+                    accountTokens.voidAll(userId);
+                    requestVerification(userId, request.email());
+                }));
     }
 
-    // Used, expired, unknown and malformed tokens all get the same answer
+    // Used, expired, unknown and malformed tokens all get the same answer, and BCrypt runs before the transaction
     public void verify(VerifyRequestDTO request) {
+        User user = accountTokens.find(request.token(), TokenPurpose.VERIFY_EMAIL)
+                .flatMap(userRepository::findById)
+                .orElseThrow(IdentityService::invalidLink);
+        requirePassword(user, request.password());
         boolean verified = Boolean.TRUE.equals(transactionTemplate.execute(status -> accountTokens
                 .consume(request.token(), TokenPurpose.VERIFY_EMAIL)
                 .map(userId -> {
@@ -77,7 +85,7 @@ class IdentityService {
                 .orElse(false)));
 
         if (!verified) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, INVALID_LINK);
+            throw invalidLink();
         }
     }
 
@@ -89,28 +97,11 @@ class IdentityService {
     }
 
     public AuthResponseDTO login(LoginRequestDTO request) {
-        String email = request.email();
-        Optional<User> user = userRepository.findByEmail(email);
-        // Read on every guess so a locked right password takes as long as a wrong one
-        boolean locked = loginLockout.isLocked(email);
-        // Unknown emails still run BCrypt so response time does not reveal which emails exist
-        String passwordHash = user.map(User::getPasswordHash).orElse(dummyPasswordHash);
-        boolean passwordMatches = passwordEncoder.matches(request.password(), passwordHash);
-        // A right password reads the lock again, so a lock set while BCrypt ran still refuses it
-        boolean lockedNow = locked || passwordMatches && loginLockout.isLocked(email);
+        Optional<User> user = userRepository.findByEmail(request.email());
 
-        if (user.isEmpty() || !passwordMatches || lockedNow) {
-            String userId = user.map(User::getId).map(UUID::toString).orElse(UNKNOWN_USER);
-            log.warn("Login failed action=login_failed userId={}", userId);
-
-            if (loginLockout.recordFailure(email)) {
-                log.warn("Login locked action=login_locked userId={}", userId);
-            }
-
+        if (!passwordAccepted(request.email(), user, request.password())) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid email or password");
         }
-
-        loginLockout.clear(email);
 
         if (!user.get().isEmailVerified()) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, UNVERIFIED);
@@ -131,6 +122,42 @@ class IdentityService {
     private void requestVerification(UUID userId, String email) {
         accountTokens.issue(userId, TokenPurpose.VERIFY_EMAIL)
                 .ifPresent(issued -> outbox.verificationRequested(userId, issued.id(), email, issued.token()));
+    }
+
+    // One password guess counted like a login, answered 400 so a signed-in web client keeps its session
+    private void requirePassword(User user, String password) {
+        if (!passwordAccepted(user.getEmail(), Optional.of(user), password)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, WRONG_PASSWORD);
+        }
+    }
+
+    // Every password guess runs here: lock read, BCrypt, lock re-read on a match, then a failure or a cleared count
+    private boolean passwordAccepted(String email, Optional<User> user, String password) {
+        // Read on every guess so a locked right password takes as long as a wrong one
+        boolean locked = loginLockout.isLocked(email);
+        // Unknown emails still run BCrypt so response time does not reveal which emails exist
+        String passwordHash = user.map(User::getPasswordHash).orElse(dummyPasswordHash);
+        boolean passwordMatches = passwordEncoder.matches(password, passwordHash);
+        // A right password reads the lock again, so a lock set while BCrypt ran still refuses it
+        boolean lockedNow = locked || passwordMatches && loginLockout.isLocked(email);
+
+        if (user.isEmpty() || !passwordMatches || lockedNow) {
+            String userId = user.map(User::getId).map(UUID::toString).orElse(UNKNOWN_USER);
+            log.warn("Login failed action=login_failed userId={}", userId);
+
+            if (loginLockout.recordFailure(email)) {
+                log.warn("Login locked action=login_locked userId={}", userId);
+            }
+
+            return false;
+        }
+
+        loginLockout.clear(email);
+        return true;
+    }
+
+    private static ResponseStatusException invalidLink() {
+        return new ResponseStatusException(HttpStatus.BAD_REQUEST, INVALID_LINK);
     }
 
     private AuthResponseDTO toAuthResponse(User user) {

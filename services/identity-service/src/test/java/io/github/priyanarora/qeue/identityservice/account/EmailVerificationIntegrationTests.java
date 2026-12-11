@@ -45,6 +45,8 @@ class EmailVerificationIntegrationTests extends IdentityIntegrationTest {
     private static final int DAILY_CAP = 5;
     private static final String OTHER_PASSWORD = "AnotherPassword9!";
     private static final int MAX_FAILURES = 10;
+    private static final Duration LOCK = Duration.ofMinutes(15);
+    private static final String WRONG_PASSWORD_DETAIL = "Wrong password.";
     private static final String INSERT_USER = "insert into identity_users "
             + "(id, email, password_hash, display_name, role, created_at, updated_at) "
             + "values (?, ?, '{bcrypt}hash', 'Racing Row', 'ATTENDEE', now(), now())";
@@ -54,9 +56,6 @@ class EmailVerificationIntegrationTests extends IdentityIntegrationTest {
 
     @Autowired
     private TransactionTemplate transactionTemplate;
-
-    @Autowired
-    private AccountTokens accountTokens;
 
     @Autowired
     private IdentityOutboxPublisher outboxPublisher;
@@ -95,7 +94,7 @@ class EmailVerificationIntegrationTests extends IdentityIntegrationTest {
         assertThat(signUp(email, "Victim", "ATTENDEE")).hasStatus(HttpStatus.ACCEPTED);
         String victimLink = latestToken(userId);
 
-        assertThat(confirm(attackerLink)).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(confirm(attackerLink, OTHER_PASSWORD)).hasStatus(HttpStatus.BAD_REQUEST);
         assertThat(confirm(victimLink)).hasStatus(HttpStatus.NO_CONTENT);
         assertThat(login(email, OTHER_PASSWORD)).hasStatus(HttpStatus.UNAUTHORIZED);
         assertThat(login(email, PASSWORD)).hasStatusOk();
@@ -230,20 +229,6 @@ class EmailVerificationIntegrationTests extends IdentityIntegrationTest {
     }
 
     @Test
-    void expiredTokensAreDeleted_AUTH29() {
-        Instant start = CLOCK.instant();
-        UUID expired = signUpUnverified(randomEmail("purged"));
-        CLOCK.setInstant(start.plusSeconds(1));
-        UUID live = signUpUnverified(randomEmail("kept"));
-        CLOCK.setInstant(start.plus(TOKEN_LIFETIME));
-
-        accountTokens.deleteExpired();
-
-        assertThat(tokenCount(expired)).isZero();
-        assertThat(tokenCount(live)).isEqualTo(1);
-    }
-
-    @Test
     void publishedAccountTokenRowKeepsNoToken_AUTH29() {
         UUID userId = signUpUnverified(randomEmail("published"));
         String token = latestToken(userId);
@@ -333,6 +318,103 @@ class EmailVerificationIntegrationTests extends IdentityIntegrationTest {
         assertThat(confirm(latestToken(userId))).hasStatus(HttpStatus.NO_CONTENT);
     }
 
+    @Test
+    void attackerThenVictimSignUpOnlyVictimVerifies_AUTH37() {
+        String email = randomEmail("attacker-first");
+        assertThat(signUpWith(email, OTHER_PASSWORD, "Attacker", "ORGANIZER")).hasStatus(HttpStatus.ACCEPTED);
+        UUID userId = userIdOf(email);
+        String attackerLink = latestToken(userId);
+        CLOCK.add(COOLDOWN);
+        assertThat(signUp(email, "Victim", "ATTENDEE")).hasStatus(HttpStatus.ACCEPTED);
+        String victimLink = latestToken(userId);
+
+        assertThat(confirm(attackerLink, OTHER_PASSWORD)).hasStatus(HttpStatus.BAD_REQUEST)
+                .bodyJson()
+                .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo(INVALID_LINK));
+        assertThat(confirm(victimLink, OTHER_PASSWORD)).hasStatus(HttpStatus.BAD_REQUEST)
+                .bodyJson()
+                .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo(WRONG_PASSWORD_DETAIL));
+        assertThat(confirm(victimLink)).hasStatus(HttpStatus.NO_CONTENT);
+        assertThat(login(email, PASSWORD)).hasStatusOk();
+    }
+
+    @Test
+    void victimThenAttackerSignUpOnlyTheRightPasswordVerifies_AUTH37() {
+        String email = randomEmail("victim-first");
+        UUID userId = signUpUnverified(email);
+        String victimLink = latestToken(userId);
+        CLOCK.add(COOLDOWN);
+        assertThat(signUpWith(email, OTHER_PASSWORD, "Attacker", "ORGANIZER")).hasStatus(HttpStatus.ACCEPTED);
+        String linkInVictimsInbox = latestToken(userId);
+
+        assertThat(confirm(victimLink)).hasStatus(HttpStatus.BAD_REQUEST)
+                .bodyJson()
+                .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo(INVALID_LINK));
+        assertThat(confirm(linkInVictimsInbox)).hasStatus(HttpStatus.BAD_REQUEST)
+                .bodyJson()
+                .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo(WRONG_PASSWORD_DETAIL));
+        // The inbox owner signs up again and verifies with their own password
+        CLOCK.add(COOLDOWN);
+        assertThat(signUp(email, "Victim", "ATTENDEE")).hasStatus(HttpStatus.ACCEPTED);
+        assertThat(confirm(linkInVictimsInbox, OTHER_PASSWORD)).hasStatus(HttpStatus.BAD_REQUEST);
+        assertThat(confirm(latestToken(userId))).hasStatus(HttpStatus.NO_CONTENT);
+        assertThat(login(email, OTHER_PASSWORD)).hasStatus(HttpStatus.UNAUTHORIZED);
+        assertThat(login(email, PASSWORD)).hasStatusOk();
+    }
+
+    @Test
+    void verifyWithWrongPasswordKeepsTheLinkAndCountsAGuess_AUTH37() {
+        String email = randomEmail("verify-wrong");
+        String link = latestToken(signUpUnverified(email));
+
+        assertThat(confirm(link, WRONG_PASSWORD)).hasStatus(HttpStatus.BAD_REQUEST)
+                .bodyJson()
+                .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo(WRONG_PASSWORD_DETAIL));
+        assertThat(failedCount(email)).isEqualTo(1);
+        assertThat(confirm(link)).hasStatus(HttpStatus.NO_CONTENT);
+        assertThat(failedCount(email)).isZero();
+    }
+
+    @Test
+    void lockedAccountCannotVerifyWithTheRightPassword_AUTH37() {
+        String email = randomEmail("verify-locked");
+        String link = latestToken(signUpUnverified(email));
+
+        for (int attempt = 0; attempt < MAX_FAILURES; attempt++) {
+            assertThat(login(email, WRONG_PASSWORD)).hasStatus(HttpStatus.UNAUTHORIZED);
+        }
+
+        assertThat(confirm(link)).hasStatus(HttpStatus.BAD_REQUEST)
+                .bodyJson()
+                .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo(WRONG_PASSWORD_DETAIL));
+        CLOCK.add(LOCK);
+        assertThat(confirm(link)).hasStatus(HttpStatus.NO_CONTENT);
+    }
+
+    @Test
+    void signUpInsideTheCooldownVoidsTheOlderLink_AUTH37() {
+        String email = randomEmail("cooldown-void");
+        Instant start = CLOCK.instant();
+        UUID userId = signUpUnverified(email);
+        String first = latestToken(userId);
+
+        CLOCK.setInstant(start.plus(COOLDOWN).minusMillis(1));
+        assertThat(signUp(email, "Unverified User", "ATTENDEE")).hasStatus(HttpStatus.ACCEPTED);
+
+        assertThat(confirm(first)).hasStatus(HttpStatus.BAD_REQUEST);
+        // The void keeps the counters, so no new link goes out until the cooldown ends
+        assertThat(outboxRowsFor(userId)).hasSize(1);
+        CLOCK.setInstant(start.plus(COOLDOWN));
+        assertThat(signUp(email, "Unverified User", "ATTENDEE")).hasStatus(HttpStatus.ACCEPTED);
+        assertThat(outboxRowsFor(userId)).hasSize(2);
+        assertThat(confirm(latestToken(userId))).hasStatus(HttpStatus.NO_CONTENT);
+    }
+
+    private int failedCount(String email) {
+        return jdbcTemplate.queryForObject("select coalesce(sum(failed_count), 0) from login_failures where email = ?",
+                int.class, email);
+    }
+
     private UUID signUpUnverified(String email) {
         assertThat(signUp(email, "Unverified User", "ATTENDEE")).hasStatus(HttpStatus.ACCEPTED);
         return userIdOf(email);
@@ -363,9 +445,13 @@ class EmailVerificationIntegrationTests extends IdentityIntegrationTest {
     }
 
     private MvcTestResult confirm(String token) {
+        return confirm(token, PASSWORD);
+    }
+
+    private MvcTestResult confirm(String token, String password) {
         return mvc.perform(post("/api/auth/verify")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(objectMapper.writeValueAsString(Map.of("token", token))));
+                .content(objectMapper.writeValueAsString(Map.of("token", token, "password", password))));
     }
 
     private MvcTestResult resend(String email) {

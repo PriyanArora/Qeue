@@ -181,13 +181,18 @@ components:
           maxLength: 128
     VerifyEmailRequest:
       type: object
-      required: [token]
+      required: [token, password]
       properties:
         token:
           type: string
           minLength: 1
           maxLength: 128
           description: The token from the verification link. A used, expired or unknown one gets 400.
+        password:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: The account's current password. A wrong one gets 400 and counts as a failed login.
     ResendVerificationRequest:
       type: object
       required: [email]

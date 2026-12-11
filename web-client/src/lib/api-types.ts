@@ -108,6 +108,8 @@ export interface components {
         VerifyEmailRequest: {
             /** @description The token from the verification link. A used, expired or unknown one gets 400. */
             token: string;
+            /** @description The account's current password. A wrong one gets 400 and counts as a failed login. */
+            password: string;
         };
         ResendVerificationRequest: {
             /**

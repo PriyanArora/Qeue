@@ -51,6 +51,8 @@ class AuthIntegrationTests extends IdentityIntegrationTest {
     private static final String INSERT_USER = "insert into identity_users "
             + "(id, email, password_hash, display_name, role, created_at, updated_at) "
             + "values (?, ?, '{bcrypt}hash', 'Direct Row', ?, now(), now())";
+    private static final String OUTBOX_PAYLOAD = "select m.payload_json from identity_outbox_messages m "
+            + "join identity_users u on u.id = m.aggregate_id where u.email = ?";
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -298,7 +300,12 @@ class AuthIntegrationTests extends IdentityIntegrationTest {
         }).when(passwordEncoder).matches(any(), any());
         String email = randomEmail("bcrypt");
         assertThat(signUp(email, "Bcrypt User", "ATTENDEE")).hasStatus(HttpStatus.ACCEPTED);
-        jdbc.update("update identity_users set email_verified_at = now() where email = ?", email);
+        String verifyToken = objectMapper.readTree(jdbc.queryForObject(OUTBOX_PAYLOAD, String.class, email))
+                .get("token").asText();
+        assertThat(mvc.perform(post("/api/auth/verify")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("token", verifyToken, "password", PASSWORD)))))
+                .hasStatus(HttpStatus.NO_CONTENT);
 
         assertThat(mvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -309,8 +316,8 @@ class AuthIntegrationTests extends IdentityIntegrationTest {
                         .content(loginRequest(email, "WrongPassword1!"))))
                 .hasStatus(HttpStatus.UNAUTHORIZED);
 
-        // Sign-up encodes once, each login matches once
-        assertThat(transactionOpen).containsExactly(false, false, false);
+        // Sign-up encodes once, verify and each login match once
+        assertThat(transactionOpen).containsExactly(false, false, false, false);
     }
 
     @Test

@@ -15,7 +15,8 @@ POST {{baseUrl}}/api/auth/verify
 Content-Type: application/json
 
 {
-  "token": "not-a-real-token"
+  "token": "not-a-real-token",
+  "password": "LocalDevPassword1!"
 }
 
 > {%

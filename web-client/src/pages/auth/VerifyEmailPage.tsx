@@ -2,6 +2,8 @@ import { useState, type FormEvent } from 'react';
 import { Link, useLocation } from 'react-router';
 import { AuthShell } from '@/pages/auth/AuthShell';
 import { Button } from '@/components/ui/button';
+import { Field, FieldLabel } from '@/components/ui/field';
+import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { errorMessage, publicClient } from '@/lib/api';
 import { PATHS } from '@/paths';
@@ -21,6 +23,7 @@ export function VerifyEmailPage() {
 
   const [step, setStep] = useState<Step>(token ? 'ready' : 'failed');
   const [error, setError] = useState<string | null>(token ? null : INVALID_LINK);
+  const [password, setPassword] = useState('');
 
   // Only this click spends the token, so a mail scanner opening the link changes nothing.
   const submit = async (e: FormEvent) => {
@@ -33,11 +36,14 @@ export function VerifyEmailPage() {
     setStep('sending');
 
     try {
-      await publicClient.POST('/api/auth/verify', { body: { token }, parseAs: 'text' });
+      await publicClient.POST('/api/auth/verify', { body: { token, password }, parseAs: 'text' });
+      setError(null);
       setStep('confirmed');
     } catch (err) {
-      setError(errorMessage(err, INVALID_LINK));
-      setStep('failed');
+      const message = errorMessage(err, INVALID_LINK);
+      setError(message);
+      // A wrong password leaves the link unused, so only a dead link ends the page
+      setStep(message === INVALID_LINK ? 'failed' : 'ready');
     }
   };
 
@@ -59,10 +65,23 @@ export function VerifyEmailPage() {
         </Link>
       ) : null}
       {step === 'ready' || step === 'sending' ? (
-        <Button type="submit" size="lg" className="w-full" disabled={step === 'sending'}>
-          {step === 'sending' ? <Spinner data-icon="inline-start" aria-hidden /> : null}
-          Confirm my email
-        </Button>
+        <>
+          <Field>
+            <FieldLabel htmlFor="password">Password</FieldLabel>
+            <Input
+              id="password"
+              type="password"
+              autoComplete="current-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              required
+            />
+          </Field>
+          <Button type="submit" size="lg" className="w-full" disabled={step === 'sending'}>
+            {step === 'sending' ? <Spinner data-icon="inline-start" aria-hidden /> : null}
+            Confirm my email
+          </Button>
+        </>
       ) : null}
     </AuthShell>
   );

@@ -53,6 +53,13 @@ public class AccountTokens {
             WHERE token_hash = :tokenHash AND purpose = :purpose AND used_at IS NULL AND expires_at > :now
             RETURNING user_id
             """;
+    private static final String FIND = """
+            SELECT user_id FROM account_tokens
+            WHERE token_hash = :tokenHash AND purpose = :purpose AND used_at IS NULL AND expires_at > :now
+            """;
+    // Keeps every row, so the cooldown and daily cap counters survive
+    private static final String VOID_ALL =
+            "UPDATE account_tokens SET used_at = :now WHERE user_id = :userId AND used_at IS NULL";
     private static final String DELETE_EXPIRED = "DELETE FROM account_tokens WHERE expires_at <= :now";
 
     private final JdbcClient jdbc;
@@ -97,6 +104,21 @@ public class AccountTokens {
                 .param("purpose", purpose.name())
                 .query(UUID.class)
                 .optional();
+    }
+
+    /** Returns the user of an unused, unexpired token without using it. */
+    public Optional<UUID> find(String token, TokenPurpose purpose) {
+        return jdbc.sql(FIND)
+                .param("now", utc(clock.instant()))
+                .param("tokenHash", hash(token))
+                .param("purpose", purpose.name())
+                .query(UUID.class)
+                .optional();
+    }
+
+    /** Stops every outstanding token of the user from working. */
+    public void voidAll(UUID userId) {
+        jdbc.sql(VOID_ALL).param("now", utc(clock.instant())).param("userId", userId).update();
     }
 
     @Scheduled(fixedDelay = 1, timeUnit = TimeUnit.HOURS)
