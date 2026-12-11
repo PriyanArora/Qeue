@@ -3,11 +3,10 @@ import { toast } from 'sonner';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { FormDialog } from '@/pages/organizer/tabs/FormDialog';
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from '@/components/ui/item';
-import { Spinner } from '@/components/ui/spinner';
 import { Textarea } from '@/components/ui/textarea';
 import { useQuery } from '@tanstack/react-query';
 import { client } from '@/lib/api';
@@ -27,8 +26,7 @@ function speakerChanges(eventId: string) {
 export function SpeakersSection({ eventId, editable }: { eventId: string; editable: boolean }) {
   const listQuery = useQuery(eventQueries(eventId).speakers);
   const { data } = listQuery;
-  const [editing, setEditing] = useState<Speaker | null>(null);
-  const [creating, setCreating] = useState(false);
+  const [editing, setEditing] = useState<Speaker | 'new' | null>(null);
   const [removing, setRemoving] = useState<Speaker | null>(null);
 
   return (
@@ -37,7 +35,7 @@ export function SpeakersSection({ eventId, editable }: { eventId: string; editab
       description="Add the people presenting at your event, then assign them to sessions."
       action={
         editable ? (
-          <Button size="sm" onClick={() => setCreating(true)}>
+          <Button size="sm" onClick={() => setEditing('new')}>
             <Plus data-icon="inline-start" />
             Add speaker
           </Button>
@@ -49,7 +47,7 @@ export function SpeakersSection({ eventId, editable }: { eventId: string; editab
       emptyDescription="Add speakers to feature them on the public event page."
       emptyAction={
         editable ? (
-          <Button size="sm" onClick={() => setCreating(true)}>
+          <Button size="sm" onClick={() => setEditing('new')}>
             Add your first speaker
           </Button>
         ) : null
@@ -83,14 +81,11 @@ export function SpeakersSection({ eventId, editable }: { eventId: string; editab
         ))}
       </ItemGroup>
 
-      {creating || editing ? (
+      {editing ? (
         <SpeakerDialog
           eventId={eventId}
-          existing={editing}
-          onClose={() => {
-            setCreating(false);
-            setEditing(null);
-          }}
+          existing={editing === 'new' ? null : editing}
+          onClose={() => setEditing(null)}
         />
       ) : null}
       <ConfirmDialog
@@ -154,77 +149,65 @@ function SpeakerDialog({
   };
 
   return (
-    <Dialog open onOpenChange={(open) => {
-      if (!open) {
-        onClose();
-      }
-    }}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{existing ? 'Edit speaker' : 'New speaker'}</DialogTitle>
-        </DialogHeader>
-        <FieldGroup>
+    <FormDialog
+      title={existing ? 'Edit speaker' : 'New speaker'}
+      submitLabel={existing ? 'Save' : 'Add speaker'}
+      busy={busy}
+      onSave={() => void save()}
+      onClose={onClose}
+    >
+      <FieldGroup>
+        <Field>
+          <FieldLabel htmlFor="speaker-name">Name</FieldLabel>
+          <Input
+            id="speaker-name"
+            value={form.name}
+            onChange={(e) => setForm({ ...form, name: e.target.value })}
+            placeholder="Ada Lovelace"
+            required
+          />
+        </Field>
+        <div className="grid grid-cols-2 gap-4">
           <Field>
-            <FieldLabel htmlFor="speaker-name">Name</FieldLabel>
+            <FieldLabel htmlFor="speaker-title">Title</FieldLabel>
             <Input
-              id="speaker-name"
-              value={form.name}
-              onChange={(e) => setForm({ ...form, name: e.target.value })}
-              placeholder="Ada Lovelace"
-              required
+              id="speaker-title"
+              value={form.title}
+              onChange={(e) => setForm({ ...form, title: e.target.value })}
+              placeholder="Principal Engineer"
             />
           </Field>
-          <div className="grid grid-cols-2 gap-4">
-            <Field>
-              <FieldLabel htmlFor="speaker-title">Title</FieldLabel>
-              <Input
-                id="speaker-title"
-                value={form.title}
-                onChange={(e) => setForm({ ...form, title: e.target.value })}
-                placeholder="Principal Engineer"
-              />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="speaker-org">Organization</FieldLabel>
-              <Input
-                id="speaker-org"
-                value={form.organization}
-                onChange={(e) => setForm({ ...form, organization: e.target.value })}
-                placeholder="qeue"
-              />
-            </Field>
-          </div>
           <Field>
-            <FieldLabel htmlFor="speaker-photo">Photo URL</FieldLabel>
+            <FieldLabel htmlFor="speaker-org">Organization</FieldLabel>
             <Input
-              id="speaker-photo"
-              value={form.photoUrl ?? ''}
-              onChange={(e) => setForm({ ...form, photoUrl: e.target.value })}
-              placeholder="https://…"
-            />
-            <FieldDescription>Optional. Initials are shown if blank.</FieldDescription>
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="speaker-bio">Bio</FieldLabel>
-            <Textarea
-              id="speaker-bio"
-              rows={3}
-              value={form.bio}
-              onChange={(e) => setForm({ ...form, bio: e.target.value })}
-              placeholder="A short bio…"
+              id="speaker-org"
+              value={form.organization}
+              onChange={(e) => setForm({ ...form, organization: e.target.value })}
+              placeholder="qeue"
             />
           </Field>
-        </FieldGroup>
-        <DialogFooter>
-          <Button variant="ghost" onClick={onClose} disabled={busy}>
-            Cancel
-          </Button>
-          <Button onClick={() => void save()} disabled={busy}>
-            {busy ? <Spinner data-icon="inline-start" aria-hidden /> : null}
-            {existing ? 'Save' : 'Add speaker'}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </div>
+        <Field>
+          <FieldLabel htmlFor="speaker-photo">Photo URL</FieldLabel>
+          <Input
+            id="speaker-photo"
+            value={form.photoUrl ?? ''}
+            onChange={(e) => setForm({ ...form, photoUrl: e.target.value })}
+            placeholder="https://…"
+          />
+          <FieldDescription>Optional. Initials are shown if blank.</FieldDescription>
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="speaker-bio">Bio</FieldLabel>
+          <Textarea
+            id="speaker-bio"
+            rows={3}
+            value={form.bio}
+            onChange={(e) => setForm({ ...form, bio: e.target.value })}
+            placeholder="A short bio…"
+          />
+        </Field>
+      </FieldGroup>
+    </FormDialog>
   );
 }

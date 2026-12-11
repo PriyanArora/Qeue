@@ -3,11 +3,10 @@ import { toast } from 'sonner';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { FormDialog } from '@/pages/organizer/tabs/FormDialog';
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@/components/ui/item';
-import { Spinner } from '@/components/ui/spinner';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { useQuery } from '@tanstack/react-query';
@@ -26,8 +25,7 @@ export function TypesSection() {
   const listQuery = useQuery(eventQueries(event.id).types);
   const { data } = listQuery;
   const editable = eventPermissions(event).canEditDetailsAndSetup;
-  const [editing, setEditing] = useState<RegistrationType | null>(null);
-  const [creating, setCreating] = useState(false);
+  const [editing, setEditing] = useState<RegistrationType | 'new' | null>(null);
   const [removing, setRemoving] = useState<RegistrationType | null>(null);
 
   const list = (data ?? []).slice().sort((a, b) => a.sortOrder - b.sortOrder);
@@ -38,7 +36,7 @@ export function TypesSection() {
       description="Offer types like General, VIP, or Student, each with its own capacity."
       action={
         editable ? (
-          <Button size="sm" onClick={() => setCreating(true)}>
+          <Button size="sm" onClick={() => setEditing('new')}>
             <Plus data-icon="inline-start" />
             Add type
           </Button>
@@ -50,7 +48,7 @@ export function TypesSection() {
       emptyDescription="Add at least one type if you want attendees to choose one. Otherwise attendees register without choosing a type."
       emptyAction={
         editable ? (
-          <Button size="sm" onClick={() => setCreating(true)}>
+          <Button size="sm" onClick={() => setEditing('new')}>
             Add your first type
           </Button>
         ) : null
@@ -83,15 +81,12 @@ export function TypesSection() {
         ))}
       </ItemGroup>
 
-      {creating || editing ? (
+      {editing ? (
         <TypeDialog
           eventId={event.id}
-          existing={editing}
+          existing={editing === 'new' ? null : editing}
           nextSort={list.length}
-          onClose={() => {
-            setCreating(false);
-            setEditing(null);
-          }}
+          onClose={() => setEditing(null)}
         />
       ) : null}
       <ConfirmDialog
@@ -172,74 +167,62 @@ function TypeDialog({
   };
 
   return (
-    <Dialog open onOpenChange={(open) => {
-      if (!open) {
-        onClose();
-      }
-    }}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{existing ? 'Edit registration type' : 'New registration type'}</DialogTitle>
-        </DialogHeader>
-        <FieldGroup>
+    <FormDialog
+      title={existing ? 'Edit registration type' : 'New registration type'}
+      submitLabel={existing ? 'Save' : 'Add type'}
+      busy={busy}
+      onSave={() => void save()}
+      onClose={onClose}
+    >
+      <FieldGroup>
+        <Field>
+          <FieldLabel htmlFor="type-name">Name</FieldLabel>
+          <Input
+            id="type-name"
+            value={form.name}
+            onChange={(e) => setForm({ ...form, name: e.target.value })}
+            placeholder="General Admission"
+            required
+          />
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="type-description">Description</FieldLabel>
+          <Textarea
+            id="type-description"
+            rows={2}
+            value={form.description}
+            onChange={(e) => setForm({ ...form, description: e.target.value })}
+            placeholder="What this type includes"
+          />
+        </Field>
+        <div className="grid grid-cols-2 gap-4">
           <Field>
-            <FieldLabel htmlFor="type-name">Name</FieldLabel>
+            <FieldLabel htmlFor="type-capacity">Capacity</FieldLabel>
             <Input
-              id="type-name"
-              value={form.name}
-              onChange={(e) => setForm({ ...form, name: e.target.value })}
-              placeholder="General Admission"
+              id="type-capacity"
+              type="number"
+              min={1}
+              value={form.capacity}
+              onChange={(e) => setForm({ ...form, capacity: e.target.value })}
               required
             />
           </Field>
           <Field>
-            <FieldLabel htmlFor="type-description">Description</FieldLabel>
-            <Textarea
-              id="type-description"
-              rows={2}
-              value={form.description}
-              onChange={(e) => setForm({ ...form, description: e.target.value })}
-              placeholder="What this type includes"
+            <FieldLabel htmlFor="type-sort">Sort order</FieldLabel>
+            <Input
+              id="type-sort"
+              type="number"
+              min={0}
+              value={form.sortOrder}
+              onChange={(e) => setForm({ ...form, sortOrder: e.target.value })}
             />
           </Field>
-          <div className="grid grid-cols-2 gap-4">
-            <Field>
-              <FieldLabel htmlFor="type-capacity">Capacity</FieldLabel>
-              <Input
-                id="type-capacity"
-                type="number"
-                min={1}
-                value={form.capacity}
-                onChange={(e) => setForm({ ...form, capacity: e.target.value })}
-                required
-              />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="type-sort">Sort order</FieldLabel>
-              <Input
-                id="type-sort"
-                type="number"
-                min={0}
-                value={form.sortOrder}
-                onChange={(e) => setForm({ ...form, sortOrder: e.target.value })}
-              />
-            </Field>
-          </div>
-          <Field orientation="horizontal">
-            <Switch id="type-active" checked={form.active} onCheckedChange={(active) => setForm({ ...form, active })} />
-            <FieldLabel htmlFor="type-active">Active (available to attendees)</FieldLabel>
-          </Field>
-        </FieldGroup>
-        <DialogFooter>
-          <Button variant="ghost" onClick={onClose} disabled={busy}>
-            Cancel
-          </Button>
-          <Button onClick={() => void save()} disabled={busy}>
-            {busy ? <Spinner data-icon="inline-start" aria-hidden /> : null}
-            {existing ? 'Save' : 'Add type'}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </div>
+        <Field orientation="horizontal">
+          <Switch id="type-active" checked={form.active} onCheckedChange={(active) => setForm({ ...form, active })} />
+          <FieldLabel htmlFor="type-active">Active (available to attendees)</FieldLabel>
+        </Field>
+      </FieldGroup>
+    </FormDialog>
   );
 }

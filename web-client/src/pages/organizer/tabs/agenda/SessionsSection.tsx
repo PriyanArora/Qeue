@@ -3,12 +3,11 @@ import { toast } from 'sonner';
 import { Clock, MapPin, Pencil, Plus, Trash2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { FormDialog } from '@/pages/organizer/tabs/FormDialog';
 import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@/components/ui/item';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
-import { Spinner } from '@/components/ui/spinner';
 import { Textarea } from '@/components/ui/textarea';
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
 import { useQuery } from '@tanstack/react-query';
@@ -29,8 +28,7 @@ export function SessionsSection({ eventId, timezone, editable }: { eventId: stri
   const listQuery = useQuery(queries.sessions);
   const { data } = listQuery;
   const { data: speakers = [] } = useQuery(queries.speakers);
-  const [editing, setEditing] = useState<Session | null>(null);
-  const [creating, setCreating] = useState(false);
+  const [editing, setEditing] = useState<Session | 'new' | null>(null);
   const [removing, setRemoving] = useState<Session | null>(null);
 
   const list = (data ?? []).slice().sort((a, b) => +new Date(a.startsAt) - +new Date(b.startsAt));
@@ -41,7 +39,7 @@ export function SessionsSection({ eventId, timezone, editable }: { eventId: stri
       description="Build your agenda. Only published sessions show on the public page."
       action={
         editable ? (
-          <Button size="sm" onClick={() => setCreating(true)}>
+          <Button size="sm" onClick={() => setEditing('new')}>
             <Plus data-icon="inline-start" />
             Add session
           </Button>
@@ -53,7 +51,7 @@ export function SessionsSection({ eventId, timezone, editable }: { eventId: stri
       emptyDescription="Add talks, workshops, and breaks to build your agenda."
       emptyAction={
         editable ? (
-          <Button size="sm" onClick={() => setCreating(true)}>
+          <Button size="sm" onClick={() => setEditing('new')}>
             Add your first session
           </Button>
         ) : null
@@ -101,16 +99,13 @@ export function SessionsSection({ eventId, timezone, editable }: { eventId: stri
         })}
       </ItemGroup>
 
-      {creating || editing ? (
+      {editing ? (
         <SessionDialog
           eventId={eventId}
           timezone={timezone}
-          existing={editing}
+          existing={editing === 'new' ? null : editing}
           speakers={speakers}
-          onClose={() => {
-            setCreating(false);
-            setEditing(null);
-          }}
+          onClose={() => setEditing(null)}
         />
       ) : null}
       <ConfirmDialog
@@ -202,123 +197,112 @@ function SessionDialog({
   };
 
   return (
-    <Dialog open onOpenChange={(open) => {
-      if (!open) {
-        onClose();
-      }
-    }}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>{existing ? 'Edit session' : 'New session'}</DialogTitle>
-        </DialogHeader>
-        <FieldGroup>
+    <FormDialog
+      title={existing ? 'Edit session' : 'New session'}
+      submitLabel={existing ? 'Save' : 'Add session'}
+      busy={busy}
+      onSave={() => void save()}
+      onClose={onClose}
+      className="sm:max-w-lg"
+    >
+      <FieldGroup>
+        <Field>
+          <FieldLabel htmlFor="session-title">Title</FieldLabel>
+          <Input
+            id="session-title"
+            value={form.title}
+            onChange={(e) => setForm({ ...form, title: e.target.value })}
+            placeholder="Opening keynote"
+            required
+          />
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="session-description">Description</FieldLabel>
+          <Textarea
+            id="session-description"
+            rows={2}
+            value={form.description}
+            onChange={(e) => setForm({ ...form, description: e.target.value })}
+          />
+        </Field>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field>
-            <FieldLabel htmlFor="session-title">Title</FieldLabel>
+            <FieldLabel htmlFor="session-starts">Starts at</FieldLabel>
             <Input
-              id="session-title"
-              value={form.title}
-              onChange={(e) => setForm({ ...form, title: e.target.value })}
-              placeholder="Opening keynote"
+              id="session-starts"
+              type="datetime-local"
+              value={form.startsAt}
+              onChange={(e) => setForm({ ...form, startsAt: e.target.value })}
               required
             />
           </Field>
           <Field>
-            <FieldLabel htmlFor="session-description">Description</FieldLabel>
-            <Textarea
-              id="session-description"
-              rows={2}
-              value={form.description}
-              onChange={(e) => setForm({ ...form, description: e.target.value })}
+            <FieldLabel htmlFor="session-ends">Ends at</FieldLabel>
+            <Input
+              id="session-ends"
+              type="datetime-local"
+              value={form.endsAt}
+              onChange={(e) => setForm({ ...form, endsAt: e.target.value })}
+              required
             />
           </Field>
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <Field>
-              <FieldLabel htmlFor="session-starts">Starts at</FieldLabel>
-              <Input
-                id="session-starts"
-                type="datetime-local"
-                value={form.startsAt}
-                onChange={(e) => setForm({ ...form, startsAt: e.target.value })}
-                required
-              />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="session-ends">Ends at</FieldLabel>
-              <Input
-                id="session-ends"
-                type="datetime-local"
-                value={form.endsAt}
-                onChange={(e) => setForm({ ...form, endsAt: e.target.value })}
-                required
-              />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="session-room">Room</FieldLabel>
-              <Input
-                id="session-room"
-                value={form.roomName}
-                onChange={(e) => setForm({ ...form, roomName: e.target.value })}
-                placeholder="Main Hall"
-              />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="session-capacity">Capacity</FieldLabel>
-              <Input
-                id="session-capacity"
-                type="number"
-                min={1}
-                value={form.capacity}
-                onChange={(e) => setForm({ ...form, capacity: e.target.value })}
-              />
-            </Field>
-          </div>
           <Field>
-            <FieldLabel htmlFor="session-status">Status</FieldLabel>
-            <NativeSelect
-              id="session-status"
-              value={form.status}
-              onChange={(e) => isKeyOf(eventStatusMeta, e.target.value) && setForm({ ...form, status: e.target.value })}
+            <FieldLabel htmlFor="session-room">Room</FieldLabel>
+            <Input
+              id="session-room"
+              value={form.roomName}
+              onChange={(e) => setForm({ ...form, roomName: e.target.value })}
+              placeholder="Main Hall"
+            />
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="session-capacity">Capacity</FieldLabel>
+            <Input
+              id="session-capacity"
+              type="number"
+              min={1}
+              value={form.capacity}
+              onChange={(e) => setForm({ ...form, capacity: e.target.value })}
+            />
+          </Field>
+        </div>
+        <Field>
+          <FieldLabel htmlFor="session-status">Status</FieldLabel>
+          <NativeSelect
+            id="session-status"
+            value={form.status}
+            onChange={(e) => isKeyOf(eventStatusMeta, e.target.value) && setForm({ ...form, status: e.target.value })}
+          >
+            {SESSION_STATUSES.map((s) => (
+              <NativeSelectOption key={s} value={s}>
+                {eventStatusMeta[s].label}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        </Field>
+        <Field>
+          <FieldLabel id="session-speakers-label">Speakers</FieldLabel>
+          {speakers.length > 0 ? (
+            <ToggleGroup
+              aria-labelledby="session-speakers-label"
+              multiple
+              variant="outline"
+              size="sm"
+              className="flex-wrap"
+              value={form.speakerIds}
+              onValueChange={(speakerIds: string[]) => setForm({ ...form, speakerIds })}
             >
-              {SESSION_STATUSES.map((s) => (
-                <NativeSelectOption key={s} value={s}>
-                  {eventStatusMeta[s].label}
-                </NativeSelectOption>
+              {speakers.map((sp) => (
+                <ToggleGroupItem key={sp.id} value={sp.id}>
+                  {sp.name}
+                </ToggleGroupItem>
               ))}
-            </NativeSelect>
-          </Field>
-          <Field>
-            <FieldLabel id="session-speakers-label">Speakers</FieldLabel>
-            {speakers.length > 0 ? (
-              <ToggleGroup
-                aria-labelledby="session-speakers-label"
-                multiple
-                variant="outline"
-                size="sm"
-                className="flex-wrap"
-                value={form.speakerIds}
-                onValueChange={(speakerIds: string[]) => setForm({ ...form, speakerIds })}
-              >
-                {speakers.map((sp) => (
-                  <ToggleGroupItem key={sp.id} value={sp.id}>
-                    {sp.name}
-                  </ToggleGroupItem>
-                ))}
-              </ToggleGroup>
-            ) : (
-              <FieldDescription>Add speakers first to assign them here.</FieldDescription>
-            )}
-          </Field>
-        </FieldGroup>
-        <DialogFooter>
-          <Button variant="ghost" onClick={onClose} disabled={busy}>
-            Cancel
-          </Button>
-          <Button onClick={() => void save()} disabled={busy}>
-            {busy ? <Spinner data-icon="inline-start" aria-hidden /> : null}
-            {existing ? 'Save' : 'Add session'}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+            </ToggleGroup>
+          ) : (
+            <FieldDescription>Add speakers first to assign them here.</FieldDescription>
+          )}
+        </Field>
+      </FieldGroup>
+    </FormDialog>
   );
 }

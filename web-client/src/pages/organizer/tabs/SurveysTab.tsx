@@ -14,21 +14,13 @@ import { useEventContext } from '@/pages/organizer/eventContext';
 import { LoadMoreButton } from '@/components/LoadMoreButton';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { FormDialog } from '@/pages/organizer/tabs/FormDialog';
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
 import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@/components/ui/item';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
-import { Spinner } from '@/components/ui/spinner';
 
 const RATING_MAX = 5;
 
@@ -153,88 +145,78 @@ function CreateSurveyDialog({
   };
 
   return (
-    <Dialog open onOpenChange={(open) => {
-      if (!open) {
-        onClose();
-      }
-    }}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
-        <DialogHeader>
-          <DialogTitle>Create survey</DialogTitle>
-          <DialogDescription>Ask attendees questions after the event.</DialogDescription>
-        </DialogHeader>
+    <FormDialog
+      title="Create survey"
+      description="Ask attendees questions after the event."
+      submitLabel="Create survey"
+      busy={busy}
+      onSave={() => void save()}
+      onClose={onClose}
+      className="max-h-[90vh] overflow-y-auto sm:max-w-xl"
+    >
+      <FieldGroup>
+        <Field>
+          <FieldLabel htmlFor="survey-title">Survey title</FieldLabel>
+          <Input
+            id="survey-title"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="Post-event feedback"
+            required
+          />
+        </Field>
 
-        <FieldGroup>
-          <Field>
-            <FieldLabel htmlFor="survey-title">Survey title</FieldLabel>
-            <Input
-              id="survey-title"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Post-event feedback"
-              required
-            />
-          </Field>
-
-          <div className="flex flex-col gap-3">
-            <div className="flex items-center justify-between">
-              <p className="text-sm font-medium">Questions</p>
-              <Button size="sm" variant="ghost" onClick={addQuestion}>
-                <Plus data-icon="inline-start" />
-                Add question
-              </Button>
-            </div>
-            {questions.map((q, i) => (
-              <Item key={i} variant="outline" className="items-start">
-                <span className="pt-1.5 text-sm font-semibold text-muted-foreground">{i + 1}</span>
-                <ItemContent className="gap-3">
-                  <Input
-                    value={q.questionText}
-                    onChange={(e) => update(i, { questionText: e.target.value })}
-                    placeholder="How would you rate the event?"
-                    aria-label={`Question ${i + 1}`}
-                  />
-                  <div className="flex flex-wrap items-center gap-4">
-                    <NativeSelect
-                      aria-label={`Question ${i + 1} type`}
-                      value={q.questionType}
-                      onChange={(e) => isKeyOf(questionTypeLabel, e.target.value) && update(i, { questionType: e.target.value })}
-                    >
-                      {QUESTION_TYPES.map((t) => (
-                        <NativeSelectOption key={t} value={t}>{questionTypeLabel[t]}</NativeSelectOption>
-                      ))}
-                    </NativeSelect>
-                    <Field orientation="horizontal" className="w-auto">
-                      <Checkbox
-                        id={`question-${i}-required`}
-                        checked={q.required}
-                        onCheckedChange={(checked) => update(i, { required: checked })}
-                      />
-                      <FieldLabel htmlFor={`question-${i}-required`}>Required</FieldLabel>
-                    </Field>
-                  </div>
-                </ItemContent>
-                {questions.length > 1 ? (
-                  <ItemActions>
-                    <Button size="icon-sm" variant="ghost" onClick={() => removeQuestion(i)} aria-label={`Remove question ${i + 1}`}>
-                      <Trash2 />
-                    </Button>
-                  </ItemActions>
-                ) : null}
-              </Item>
-            ))}
+        <div className="flex flex-col gap-3">
+          <div className="flex items-center justify-between">
+            <p className="text-sm font-medium">Questions</p>
+            <Button size="sm" variant="ghost" onClick={addQuestion}>
+              <Plus data-icon="inline-start" />
+              Add question
+            </Button>
           </div>
-        </FieldGroup>
+          {questions.map((q, i) => (
+            <Item key={i} variant="outline" className="items-start">
+              <span className="pt-1.5 text-sm font-semibold text-muted-foreground">{i + 1}</span>
+              <ItemContent className="gap-3">
+                <Input
+                  value={q.questionText}
+                  onChange={(e) => update(i, { questionText: e.target.value })}
+                  placeholder="How would you rate the event?"
+                  aria-label={`Question ${i + 1}`}
+                />
+                <div className="flex flex-wrap items-center gap-4">
+                  <NativeSelect
+                    aria-label={`Question ${i + 1} type`}
+                    value={q.questionType}
+                    onChange={(e) => isKeyOf(questionTypeLabel, e.target.value) && update(i, { questionType: e.target.value })}
+                  >
+                    {QUESTION_TYPES.map((t) => (
+                      <NativeSelectOption key={t} value={t}>{questionTypeLabel[t]}</NativeSelectOption>
+                    ))}
+                  </NativeSelect>
+                  <Field orientation="horizontal" className="w-auto">
+                    <Checkbox
+                      id={`question-${i}-required`}
+                      checked={q.required}
+                      onCheckedChange={(checked) => update(i, { required: checked })}
+                    />
+                    <FieldLabel htmlFor={`question-${i}-required`}>Required</FieldLabel>
+                  </Field>
+                </div>
+              </ItemContent>
+              {questions.length > 1 ? (
+                <ItemActions>
+                  <Button size="icon-sm" variant="ghost" onClick={() => removeQuestion(i)} aria-label={`Remove question ${i + 1}`}>
+                    <Trash2 />
+                  </Button>
+                </ItemActions>
+              ) : null}
+            </Item>
+          ))}
+        </div>
+      </FieldGroup>
 
-        <DialogFooter>
-          <DialogClose render={<Button variant="ghost" disabled={busy} />}>Cancel</DialogClose>
-          <Button onClick={() => void save()} disabled={busy}>
-            {busy ? <Spinner data-icon="inline-start" aria-hidden /> : null}
-            Create survey
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    </FormDialog>
   );
 }
 
