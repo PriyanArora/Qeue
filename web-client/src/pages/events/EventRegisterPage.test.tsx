@@ -106,12 +106,14 @@ describe('event registration', () => {
   });
 
   it('shows an error with Retry instead of the form when the types fail to load, then recovers', async () => {
+    const FAILED_ATTEMPTS = 4;
     let typeCalls = 0;
     mockApi({
       [`GET /api/events/${event.id}`]: () => ({ body: event }),
       [`GET /api/events/${event.id}/registration-types`]: () => {
         typeCalls += 1;
-        return typeCalls === 1
+        // The first call and its three retries fail, so the error shows.
+        return typeCalls <= FAILED_ATTEMPTS
           ? { status: 503, body: { status: 503, detail: 'Types are down.' } }
           : { body: [generalType] };
       },

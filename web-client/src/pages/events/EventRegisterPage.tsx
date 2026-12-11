@@ -1,9 +1,9 @@
 import { useMemo, useState, type FormEvent } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { generatePath, Link, useParams } from 'react-router';
 import { AlertCircle, CheckCircle2, Ticket } from 'lucide-react';
 import { toast } from 'sonner';
-import { eventsApi, registrationsApi, ApiError, errorMessage } from '@/lib/api';
-import { useApi } from '@/hooks/useApi';
+import { api, ApiError, errorMessage, publicApi } from '@/lib/api';
 import { formatDate, formatTime, hasStarted } from '@/lib/datetime';
 import type { RegistrationAnswerRequest } from '@/lib/types';
 import { Container, PageHeader, PageLoading } from '@/components/layout/Page';
@@ -33,21 +33,26 @@ function idempotencyKey(): string {
 export function EventRegisterPage() {
   const { eventId = '' } = useParams();
 
-  const eventLoad = useApi((s) => eventsApi.get(eventId, s), [eventId]);
-  const typesLoad = useApi((s) => eventsApi.types(eventId, s), [eventId]);
-  const questionsLoad = useApi((s) => eventsApi.questions(eventId, s), [eventId]);
+  const queryClient = useQueryClient();
+  const byEvent = { params: { path: { eventId } } };
+  const eventLoad = publicApi.useQuery('get', '/api/events/{eventId}', byEvent);
+  const typesLoad = publicApi.useQuery('get', '/api/events/{eventId}/registration-types', byEvent);
+  const questionsLoad = publicApi.useQuery('get', '/api/events/{eventId}/registration-questions', byEvent);
   const { data: event } = eventLoad;
   const { data: types } = typesLoad;
   const { data: questions } = questionsLoad;
   // Submitting before the types load would send a null type, so wait for all three.
   const loads = [eventLoad, typesLoad, questionsLoad];
-  const initialLoading = loads.some((l) => l.initialLoading);
+  const initialLoading = loads.some((l) => l.isPending);
   const error = loads.find((l) => l.error)?.error ?? null;
+  const register = api.useMutation('post', '/api/events/{eventId}/registrations', {
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: api.queryOptions('get', '/api/me/registrations').queryKey }),
+  });
 
   const reload = () => {
     for (const l of loads) {
       if (l.error) {
-        l.reload();
+        void l.refetch();
       }
     }
   };
@@ -78,7 +83,7 @@ export function EventRegisterPage() {
       <Container>
         <Alert variant="destructive">
           <AlertCircle />
-          <AlertTitle>{error ?? 'Event not found.'}</AlertTitle>
+          <AlertTitle>{errorMessage(error, 'Event not found.')}</AlertTitle>
           <AlertAction>
             <Button variant="outline" size="xs" onClick={reload}>
               Retry
@@ -177,10 +182,9 @@ export function EventRegisterPage() {
           const answerText = (answers[q.id] ?? '').trim();
           return answerText ? [{ questionId: q.id, answerText }] : [];
         });
-      await registrationsApi.register(eventId, {
-        idempotencyKey: registrationKey,
-        registrationTypeId: typeId || null,
-        answers: answerList,
+      await register.mutateAsync({
+        params: { path: { eventId } },
+        body: { idempotencyKey: registrationKey, registrationTypeId: typeId || null, answers: answerList },
       });
       setDone(true);
     } catch (err) {

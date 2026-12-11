@@ -11,8 +11,7 @@ import {
   ScanLine,
   Ticket,
 } from 'lucide-react';
-import { eventsApi } from '@/lib/api';
-import { useApi } from '@/hooks/useApi';
+import { errorMessage, publicApi } from '@/lib/api';
 import { Container } from '@/components/layout/Page';
 import { EventCard, EventCardSkeleton } from '@/components/events/EventCard';
 import { Alert, AlertAction, AlertTitle } from '@/components/ui/alert';
@@ -34,7 +33,7 @@ const FEATURES = [
 ];
 
 export function LandingPage() {
-  const { data: events, initialLoading, error, reload } = useApi((signal) => eventsApi.listPublished(signal), []);
+  const { data: events, isPending, error, refetch } = publicApi.useQuery('get', '/api/events');
   const upcoming = (events ?? [])
     .slice()
     .sort((a, b) => +new Date(a.startsAt) - +new Date(b.startsAt))
@@ -72,7 +71,7 @@ export function LandingPage() {
               <ArrowRight />
             </Link>
           </div>
-          {initialLoading ? (
+          {isPending ? (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {Array.from({ length: 3 }, (_, i) => (
                 <EventCardSkeleton key={i} />
@@ -81,9 +80,9 @@ export function LandingPage() {
           ) : error ? (
             <Alert variant="destructive">
               <AlertCircle />
-              <AlertTitle>{error}</AlertTitle>
+              <AlertTitle>{errorMessage(error, 'Something went wrong.')}</AlertTitle>
               <AlertAction>
-                <Button variant="outline" size="xs" onClick={reload}>
+                <Button variant="outline" size="xs" onClick={() => void refetch()}>
                   Retry
                 </Button>
               </AlertAction>

@@ -12,7 +12,6 @@ import type {
   RegistrationListParams,
   RegistrationQuestion,
   RegistrationQuestionRequest,
-  RegistrationRequest,
   RegistrationType,
   RegistrationTypeRequest,
   Role,
@@ -23,8 +22,6 @@ import type {
   Survey,
   SurveyRequest,
   SurveySubmission,
-  SurveySubmissionRequest,
-  Ticket,
   User,
 } from '@/lib/types';
 
@@ -201,6 +198,7 @@ publicClient.use(problemMiddleware);
 client.use(problemMiddleware, authMiddleware);
 
 export const publicApi = createQueryHooks(publicClient);
+export const api = createQueryHooks(client);
 
 /** Message to show for a failed call: the server's own text for ApiError, else `fallback`. */
 export function errorMessage(err: unknown, fallback: string): string {
@@ -269,57 +267,6 @@ export const authApi = {
     request<AuthResponse>('/api/auth/login', { method: 'POST', body, auth: false }),
 
   me: (signal?: AbortSignal) => request<User>('/api/auth/me', { signal }),
-};
-
-// ---------------------------------------------------------- public events
-export const eventsApi = {
-  listPublished: (signal?: AbortSignal) =>
-    request<EventSummary[]>('/api/events', { auth: false, signal }),
-
-  get: (eventId: string, signal?: AbortSignal) =>
-    request<EventDetail>(path`/api/events/${eventId}`, { auth: false, signal }),
-
-  questions: (eventId: string, signal?: AbortSignal) =>
-    request<RegistrationQuestion[]>(path`/api/events/${eventId}/registration-questions`, {
-      auth: false,
-      signal,
-    }),
-
-  types: (eventId: string, signal?: AbortSignal) =>
-    request<RegistrationType[]>(path`/api/events/${eventId}/registration-types`, {
-      auth: false,
-      signal,
-    }),
-
-  speakers: (eventId: string, signal?: AbortSignal) =>
-    request<Speaker[]>(path`/api/events/${eventId}/speakers`, { auth: false, signal }),
-
-  sessions: (eventId: string, signal?: AbortSignal) =>
-    request<Session[]>(path`/api/events/${eventId}/sessions`, { auth: false, signal }),
-
-  activeSurvey: (eventId: string, signal?: AbortSignal) =>
-    request<Survey>(path`/api/events/${eventId}/surveys/active`, { auth: false, signal }),
-};
-
-// -------------------------------------------------- attendee registrations
-export const registrationsApi = {
-  register: (eventId: string, body: RegistrationRequest) =>
-    request<Registration>(path`/api/events/${eventId}/registrations`, { method: 'POST', body }),
-
-  cancel: (registrationId: string) =>
-    request<Registration>(path`/api/registrations/${registrationId}/cancel`, { method: 'POST' }),
-
-  mine: (signal?: AbortSignal) =>
-    request<Registration[]>('/api/me/registrations', { signal }),
-
-  ticket: (registrationId: string, signal?: AbortSignal) =>
-    request<Ticket>(path`/api/me/registrations/${registrationId}/ticket`, { signal }),
-
-  submitSurvey: (eventId: string, surveyId: string, body: SurveySubmissionRequest) =>
-    request<SurveySubmission>(path`/api/events/${eventId}/surveys/${surveyId}/responses`, {
-      method: 'POST',
-      body,
-    }),
 };
 
 // -------------------------------------------------------------- organizer

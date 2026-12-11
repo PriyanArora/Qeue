@@ -2,8 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { generatePath, Link, useNavigate, useParams } from 'react-router';
 import { AlertCircle, CheckCircle2, MessageSquareText } from 'lucide-react';
 import { toast } from 'sonner';
-import { eventsApi, registrationsApi, errorMessage } from '@/lib/api';
-import { useApi } from '@/hooks/useApi';
+import { api, ApiError, errorMessage, publicApi } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import type { SurveyAnswerRequest } from '@/lib/types';
 import { Container, PageHeader, PageLoading } from '@/components/layout/Page';
@@ -20,19 +19,21 @@ export function EventSurveyPage() {
   const navigate = useNavigate();
   const { isAuthenticated, isAttendee } = useAuth();
 
-  const surveyLoad = useApi((s) => eventsApi.activeSurvey(eventId, s), [eventId]);
-  const eventLoad = useApi((s) => eventsApi.get(eventId, s), [eventId]);
+  const byEvent = { params: { path: { eventId } } };
+  const surveyLoad = publicApi.useQuery('get', '/api/events/{eventId}/surveys/active', byEvent);
+  const eventLoad = publicApi.useQuery('get', '/api/events/{eventId}', byEvent);
+  const submitSurvey = api.useMutation('post', '/api/events/{eventId}/surveys/{surveyId}/responses');
   const { data: survey } = surveyLoad;
   const { data: event } = eventLoad;
   const loads = [surveyLoad, eventLoad];
-  const initialLoading = loads.some((l) => l.initialLoading);
+  const initialLoading = loads.some((l) => l.isPending);
   // A 404 from either load means no open survey, so it shows the empty state.
-  const failed = loads.find((l) => l.error && l.errorStatus !== 404);
+  const failed = loads.find((l) => l.error && !(l.error instanceof ApiError && l.error.status === 404));
 
   const reload = () => {
     for (const l of loads) {
       if (l.error) {
-        l.reload();
+        void l.refetch();
       }
     }
   };
@@ -54,7 +55,7 @@ export function EventSurveyPage() {
         <Alert variant="destructive">
           <AlertCircle />
           <AlertTitle>Could not load the survey</AlertTitle>
-          <AlertDescription>{failed.error}</AlertDescription>
+          <AlertDescription>{errorMessage(failed.error, 'Something went wrong.')}</AlertDescription>
           <AlertAction>
             <Button variant="outline" size="xs" onClick={reload}>
               Retry
@@ -147,7 +148,7 @@ export function EventSurveyPage() {
           ? [{ questionId: q.id, ratingValue: Number(raw) }]
           : [{ questionId: q.id, answerText: raw }];
       });
-      await registrationsApi.submitSurvey(eventId, survey.id, { answers: answerList });
+      await submitSurvey.mutateAsync({ params: { path: { eventId, surveyId: survey.id } }, body: { answers: answerList } });
       setDone(true);
     } catch (err) {
       toast.error(errorMessage(err, 'Could not submit your response.'));
