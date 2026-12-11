@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { AlertCircleIcon, CheckIcon, CopyIcon, TicketIcon } from 'lucide-react';
+import { toast } from 'sonner';
 import { registrationsApi } from '@/lib/api';
 import { useApi } from '@/hooks/useApi';
 import type { Registration } from '@/lib/types';
@@ -61,9 +62,12 @@ function TicketBody({ registration }: { registration: Registration }) {
       return;
     }
 
-    void navigator.clipboard?.writeText(ticket.ticketCode);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1800);
+    const showCopied = () => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    };
+
+    navigator.clipboard.writeText(ticket.ticketCode).then(showCopied, () => toast.error('Could not copy. Select the code instead.'));
   };
 
   return (
