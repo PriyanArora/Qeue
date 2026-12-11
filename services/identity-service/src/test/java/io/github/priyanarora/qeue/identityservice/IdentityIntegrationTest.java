@@ -35,6 +35,7 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Map;
 import java.util.UUID;
 
@@ -108,9 +109,10 @@ public abstract class IdentityIntegrationTest {
         return CLOCK;
     }
 
+    // Whole milliseconds, so Postgres stores the instant exactly
     @BeforeEach
     void resetClock() {
-        CLOCK.setInstant(Instant.now());
+        CLOCK.setInstant(Instant.now().truncatedTo(ChronoUnit.MILLIS));
     }
 
     // Goes through the base64: mapping in application.properties, as Compose and k8s set it

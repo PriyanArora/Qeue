@@ -1,5 +1,6 @@
 package io.github.priyanarora.qeue.identityservice.auth;
 
+import io.github.priyanarora.qeue.identityservice.account.LoginLockout;
 import io.github.priyanarora.qeue.identityservice.token.TokenIssuer;
 import io.github.priyanarora.qeue.identityservice.user.User;
 import io.github.priyanarora.qeue.identityservice.user.UserRepository;
@@ -24,14 +25,17 @@ class IdentityService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final TokenIssuer tokenIssuer;
+    private final LoginLockout loginLockout;
     private final String dummyPasswordHash;
 
     public IdentityService(UserRepository userRepository,
                            PasswordEncoder passwordEncoder,
-                           TokenIssuer tokenIssuer) {
+                           TokenIssuer tokenIssuer,
+                           LoginLockout loginLockout) {
         this.userRepository = userRepository;
         this.passwordEncoder = passwordEncoder;
         this.tokenIssuer = tokenIssuer;
+        this.loginLockout = loginLockout;
         this.dummyPasswordHash = passwordEncoder.encode("dummy-password-for-unknown-emails");
     }
 
@@ -45,17 +49,24 @@ class IdentityService {
     }
 
     public AuthResponseDTO login(LoginRequestDTO request) {
-        Optional<User> user = userRepository.findByEmail(request.email());
+        String email = request.email();
+        Optional<User> user = userRepository.findByEmail(email);
         // Unknown emails still run BCrypt so response time does not reveal which emails exist
         String passwordHash = user.map(User::getPasswordHash).orElse(dummyPasswordHash);
         boolean passwordMatches = passwordEncoder.matches(request.password(), passwordHash);
 
-        if (user.isEmpty() || !passwordMatches) {
-            log.warn("Login failed action=login_failed userId={}", user.map(User::getId).map(UUID::toString)
-                    .orElse(UNKNOWN_USER));
+        if (user.isEmpty() || !passwordMatches || loginLockout.isLocked(email)) {
+            String userId = user.map(User::getId).map(UUID::toString).orElse(UNKNOWN_USER);
+            log.warn("Login failed action=login_failed userId={}", userId);
+
+            if (loginLockout.recordFailure(email)) {
+                log.warn("Login locked action=login_locked userId={}", userId);
+            }
+
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid email or password");
         }
 
+        loginLockout.clear(email);
         return toAuthResponse(user.get());
     }
 
