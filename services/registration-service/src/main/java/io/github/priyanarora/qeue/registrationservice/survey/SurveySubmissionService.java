@@ -8,6 +8,8 @@ import io.github.priyanarora.qeue.registrationservice.registration.AnswerRules;
 import io.github.priyanarora.qeue.registrationservice.registration.RegistrationRepository;
 import io.github.priyanarora.qeue.registrationservice.registration.RegistrationStatus;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -34,6 +36,7 @@ import static org.springframework.http.HttpStatus.NOT_FOUND;
 /** Confirmed attendees answer the event's active survey, and the organizer reads the answers. */
 @Service
 class SurveySubmissionService {
+    private static final Logger log = LoggerFactory.getLogger(SurveySubmissionService.class);
     private static final Set<String> YES_NO_ANSWERS = Set.of("YES", "NO");
     // The id breaks ties so no row repeats or drops between pages
     private static final Sort NEWEST_FIRST = Sort.by(Sort.Direction.DESC, "submittedAt", "id");
@@ -63,6 +66,8 @@ class SurveySubmissionService {
                                                     SurveySubmissionRequestDTO request) {
         if (!registrationRepository.existsByEventIdAndAttendeeIdAndStatus(eventId, attendeeId,
                 RegistrationStatus.CONFIRMED)) {
+            log.warn("Survey from an attendee without a confirmed registration action=forbidden userId={} eventId={}",
+                    attendeeId, eventId);
             throw new ResponseStatusException(FORBIDDEN, "Only confirmed attendees can submit this survey");
         }
 

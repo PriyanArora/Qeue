@@ -1,0 +1,18 @@
+# Alert rules for whichever Prometheus scrapes Qeue
+groups:
+  - name: qeue
+    rules:
+      - alert: QeueDeadLetterQueueNotEmpty
+        expr: max by (queue) (rabbitmq_detailed_queue_messages{queue=~".+\\.dlq"}) > 0
+        labels:
+          severity: page
+        annotations:
+          summary: "{{ $labels.queue }} holds {{ $value }} parked messages"
+          description: "Fix the cause, then move the messages back to their queue in the RabbitMQ UI, oldest first."
+      - alert: QeueOutboxStuck
+        expr: max by (job, instance) (outbox_oldest_pending_age_seconds) > 60
+        labels:
+          severity: page
+        annotations:
+          summary: "{{ $labels.job }} has an outbox row pending for {{ $value }} seconds"
+          description: "The head pending row holds back every later row. Check the broker and the publisher's warnings."

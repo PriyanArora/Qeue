@@ -34,7 +34,7 @@ class RegistrationOutboxIntegrationTests extends RegistrationIntegrationTest {
                             .headers(attendeeHeaders(registered.attendeeId(), EMAIL))))
                     .hasStatusOk(),
             "EVENT_CANCELLED", registered -> eventInventoryConsumer.consumeEventMessage(
-                    cancelledMessage(registered.eventId()), null));
+                    cancelledMessage(registered.eventId())));
 
     @Test
     void registrationConfirmedPayloadMatchesAsyncApi_OUT16() throws Exception {
@@ -75,7 +75,7 @@ class RegistrationOutboxIntegrationTests extends RegistrationIntegrationTest {
         UUID organizerId = UUID.randomUUID();
         UUID attendeeId = UUID.randomUUID();
         eventInventoryConsumer.consumeEventMessage(eventMessage("EventPublished", eventId, "Contract Lab", 5,
-                Map.of("organizerId", organizerId, "timezone", ZONE)), null);
+                Map.of("organizerId", organizerId, "timezone", ZONE)));
         UUID registrationId = registerAndReadId(eventId, attendeeId, EMAIL, "contract-" + eventId);
         return new Registered(eventId, organizerId, attendeeId, registrationId);
     }

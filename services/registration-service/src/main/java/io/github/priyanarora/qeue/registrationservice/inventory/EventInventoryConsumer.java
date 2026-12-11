@@ -1,14 +1,11 @@
 package io.github.priyanarora.qeue.registrationservice.inventory;
 
 import io.github.priyanarora.qeue.registrationservice.config.RegistrationRabbitConfig;
-import io.github.priyanarora.qeue.registrationservice.web.RequestIdFilter;
 
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Validator;
-import org.slf4j.MDC;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
-import org.springframework.messaging.handler.annotation.Header;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
 
@@ -29,23 +26,19 @@ public class EventInventoryConsumer {
     }
 
     @RabbitListener(queues = RegistrationRabbitConfig.INVENTORY_QUEUE, errorHandler = "inventoryRetry")
-    public void consumeEventMessage(String payloadJson,
-                                    @Header(name = RequestIdFilter.HEADER, required = false) String requestId) {
-        // The request that caused the message tags every log line and any outbox row written here
-        try (MDC.MDCCloseable ignored = MDC.putCloseable(RequestIdFilter.MDC_KEY, requestId)) {
-            EventInventoryMessage message = objectMapper.readValue(payloadJson, EventInventoryMessage.class);
-            // A JSON null body makes validate throw IllegalArgumentException, which is parked too
-            Set<ConstraintViolation<EventInventoryMessage>> violations = validator.validate(message);
+    public void consumeEventMessage(String payloadJson) {
+        EventInventoryMessage message = objectMapper.readValue(payloadJson, EventInventoryMessage.class);
+        // A JSON null body makes validate throw IllegalArgumentException, which is parked too
+        Set<ConstraintViolation<EventInventoryMessage>> violations = validator.validate(message);
 
-            if (!violations.isEmpty()) {
-                throw new ConstraintViolationException(violations);
-            }
+        if (!violations.isEmpty()) {
+            throw new ConstraintViolationException(violations);
+        }
 
-            switch (message.eventType()) {
-                case EVENT_PUBLISHED -> projection.handlePublished(message);
-                case EVENT_CANCELLED -> projection.handleCancelled(message);
-                case SURVEY_PUBLISHED -> projection.handleSurveyPublished(message);
-            }
+        switch (message.eventType()) {
+            case EVENT_PUBLISHED -> projection.handlePublished(message);
+            case EVENT_CANCELLED -> projection.handleCancelled(message);
+            case SURVEY_PUBLISHED -> projection.handleSurveyPublished(message);
         }
     }
 }

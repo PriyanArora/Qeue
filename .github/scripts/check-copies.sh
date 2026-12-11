@@ -65,4 +65,7 @@ done
 check_pair services/registration-service/src/main/java/io/github/priyanarora/qeue/registrationservice/config/ConsumerRetry.java \
   services/notification-worker/src/main/java/io/github/priyanarora/qeue/notificationworker/config/ConsumerRetry.java
 
+check_pair services/registration-service/src/main/java/io/github/priyanarora/qeue/registrationservice/config/RequestIdAdvice.java \
+  services/notification-worker/src/main/java/io/github/priyanarora/qeue/notificationworker/config/RequestIdAdvice.java
+
 exit "$status"

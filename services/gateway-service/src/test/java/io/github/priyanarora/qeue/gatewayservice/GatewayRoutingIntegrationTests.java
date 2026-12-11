@@ -5,13 +5,17 @@ import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.micrometer.metrics.test.autoconfigure.AutoConfigureMetrics;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.MockMvcBuilderCustomizer;
@@ -72,6 +76,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
         "gateway.jwt.issuer=" + GatewayRoutingIntegrationTests.ISSUER
 })
 @AutoConfigureMockMvc
+@AutoConfigureMetrics
+@ExtendWith(OutputCaptureExtension.class)
 class GatewayRoutingIntegrationTests {
     static final String ISSUER = "test-issuer";
     // The default audience in application.properties
@@ -240,6 +246,30 @@ class GatewayRoutingIntegrationTests {
                 .hasContentType(MediaType.APPLICATION_PROBLEM_JSON)
                 .bodyJson()
                 .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo("Insufficient role"));
+    }
+
+    @Test
+    void wrongRoleIsLoggedWithUserId_OBS3(CapturedOutput output) throws Exception {
+        assertThat(mvc.perform(get("/api/organizer/events")
+                        .header("Authorization", "Bearer " + validToken("ATTENDEE"))))
+                .hasStatus(HttpStatus.FORBIDDEN);
+
+        assertThat(output.getAll())
+                .contains("action=forbidden userId=" + USER_ID + " method=GET path=/api/organizer/events");
+    }
+
+    @Test
+    void rejectedTokenIsLogged_OBS3(CapturedOutput output) throws Exception {
+        String expired = sign(TestKeys.PAIR, claims(ISSUER, "ORGANIZER", NAME, Instant.now().minusSeconds(3600)));
+
+        assertThat(mvc.perform(get("/api/events").header("Authorization", "Bearer " + expired)))
+                .hasStatus(HttpStatus.UNAUTHORIZED);
+        assertThat(mvc.perform(get("/api/organizer/events"))).hasStatus(HttpStatus.UNAUTHORIZED);
+
+        assertThat(output.getAll())
+                .contains("action=unauthorized reason=invalid_token method=GET path=/api/events")
+                .contains("action=unauthorized reason=missing_token method=GET path=/api/organizer/events")
+                .doesNotContain(expired);
     }
 
     @Test
@@ -492,6 +522,18 @@ class GatewayRoutingIntegrationTests {
                 .hasStatusOk()
                 .bodyJson()
                 .hasPathSatisfying("$.status", value -> assertThat(value).isEqualTo("UP"));
+    }
+
+    @Test
+    void prometheusEndpointExposesHttpMetrics_OBS1() throws Exception {
+        assertThat(mvc.perform(get("/api/events/" + PATH_ID))).hasStatusOk();
+        nextReceived();
+
+        assertThat(mvc.perform(get("/actuator/prometheus")))
+                .hasStatusOk()
+                .bodyText()
+                .contains("uri=\"/api/events/{eventId}\"")
+                .doesNotContain(PATH_ID);
     }
 
     private static Map<?, ?> readPaths(String service) {

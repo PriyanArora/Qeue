@@ -8,7 +8,9 @@ import org.springframework.amqp.core.ExchangeBuilder;
 import org.springframework.amqp.core.Queue;
 import org.springframework.amqp.core.QueueBuilder;
 import org.springframework.amqp.core.TopicExchange;
+import org.springframework.amqp.rabbit.config.ContainerCustomizer;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.amqp.rabbit.listener.SimpleMessageListenerContainer;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -84,5 +86,10 @@ public class NotificationRabbitConfig {
     @Bean
     Declarables notificationRetryTopology(ConsumerRetry notificationRetry) {
         return notificationRetry.topology();
+    }
+
+    @Bean
+    ContainerCustomizer<SimpleMessageListenerContainer> requestIdPerDelivery() {
+        return container -> container.setAdviceChain(new RequestIdAdvice());
     }
 }

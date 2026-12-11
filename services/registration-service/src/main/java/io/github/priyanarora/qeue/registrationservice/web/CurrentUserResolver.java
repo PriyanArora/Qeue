@@ -1,5 +1,7 @@
 package io.github.priyanarora.qeue.registrationservice.web;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.core.MethodParameter;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
@@ -20,6 +22,7 @@ import static org.springframework.http.HttpStatus.UNAUTHORIZED;
 /** Builds a {@link CurrentUser} from the headers the gateway sets, and any missing or malformed header gives 401. */
 @Component
 class CurrentUserResolver implements HandlerMethodArgumentResolver, WebMvcConfigurer {
+    private static final Logger log = LoggerFactory.getLogger(CurrentUserResolver.class);
     private static final String USER_ID_HEADER = "X-User-Id";
     private static final String USER_EMAIL_HEADER = "X-User-Email";
     private static final String USER_NAME_HEADER = "X-User-Name";
@@ -52,6 +55,7 @@ class CurrentUserResolver implements HandlerMethodArgumentResolver, WebMvcConfig
                 || !StringUtils.hasText(role);
 
         if (anyHeaderMissing) {
+            log.warn("Missing user headers action=unauthorized reason=missing_user_headers");
             throw new ResponseStatusException(UNAUTHORIZED, SIGN_IN_REQUIRED);
         }
 
@@ -60,6 +64,7 @@ class CurrentUserResolver implements HandlerMethodArgumentResolver, WebMvcConfig
             String decodedName = URLDecoder.decode(name, StandardCharsets.UTF_8);
             return new CurrentUser(UUID.fromString(id), email, decodedName, CurrentUser.Role.valueOf(role));
         } catch (IllegalArgumentException ex) {
+            log.warn("Malformed user headers action=unauthorized reason=malformed_user_headers");
             throw new ResponseStatusException(UNAUTHORIZED, SIGN_IN_REQUIRED);
         }
     }

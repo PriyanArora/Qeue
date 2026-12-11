@@ -109,7 +109,7 @@ class PagedListIntegrationTests extends RegistrationIntegrationTest {
         inventoryRepository.saveAndFlush(inventory(fixture.eventId(), fixture.organizerId(), 5, 0,
                 EventStatus.PUBLISHED));
         eventInventoryConsumer.consumeEventMessage(surveyMessage(fixture.eventId(), fixture.surveyId(),
-                List.of(surveyQuestion(questionId, false, "TEXT"))), null);
+                List.of(surveyQuestion(questionId, false, "TEXT"))));
         registerAndReadId(fixture.eventId(), fixture.attendeeId(), fixture.email(), "paged-key");
         assertThat(mvc.perform(post("/api/events/{eventId}/surveys/{surveyId}/responses", fixture.eventId(),
                         fixture.surveyId())

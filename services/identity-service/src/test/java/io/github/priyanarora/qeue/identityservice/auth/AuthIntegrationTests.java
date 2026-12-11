@@ -4,8 +4,11 @@ import io.github.priyanarora.qeue.identityservice.IdentityIntegrationTest;
 import io.github.priyanarora.qeue.identityservice.TestKeys;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -32,6 +35,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
+@ExtendWith(OutputCaptureExtension.class)
 class AuthIntegrationTests extends IdentityIntegrationTest {
     private static final String SEED_ORGANIZER = "organizer@qeue.local";
     private static final String SEED_PASSWORD = "LocalDevPassword1!";
@@ -145,6 +149,30 @@ class AuthIntegrationTests extends IdentityIntegrationTest {
                 .hasContentType(MediaType.APPLICATION_PROBLEM_JSON)
                 .bodyJson()
                 .hasPath("$.fields.email");
+    }
+
+    @Test
+    void failedLoginLogCarriesNoEmail_OBS3(CapturedOutput output) throws Exception {
+        String knownEmail = randomEmail("known");
+        String unknownEmail = randomEmail("unknown");
+        String wrongPassword = "WrongPassword1!";
+        UUID userId = signUp(knownEmail, "Known User", "ATTENDEE").userId();
+
+        assertThat(mvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(loginRequest(knownEmail.toUpperCase(), wrongPassword))))
+                .hasStatus(HttpStatus.UNAUTHORIZED);
+        assertThat(mvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(loginRequest(unknownEmail, wrongPassword))))
+                .hasStatus(HttpStatus.UNAUTHORIZED);
+
+        assertThat(output.getAll())
+                .contains("action=login_failed userId=" + userId)
+                .contains("action=login_failed userId=none")
+                .doesNotContainIgnoringCase(knownEmail)
+                .doesNotContainIgnoringCase(unknownEmail)
+                .doesNotContain(wrongPassword);
     }
 
     @Test

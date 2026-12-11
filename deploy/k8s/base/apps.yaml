@@ -40,13 +40,13 @@ spec:
           readinessProbe:
             httpGet:
               path: /actuator/health/readiness
-              port: 4001
+              port: 9090
             initialDelaySeconds: 20
             periodSeconds: 10
           livenessProbe:
             httpGet:
               path: /actuator/health/liveness
-              port: 4001
+              port: 9090
             initialDelaySeconds: 40
             periodSeconds: 20
           resources:
@@ -110,13 +110,13 @@ spec:
           readinessProbe:
             httpGet:
               path: /actuator/health/readiness
-              port: 4000
+              port: 9090
             initialDelaySeconds: 20
             periodSeconds: 10
           livenessProbe:
             httpGet:
               path: /actuator/health/liveness
-              port: 4000
+              port: 9090
             initialDelaySeconds: 40
             periodSeconds: 20
           resources:
@@ -185,13 +185,13 @@ spec:
           readinessProbe:
             httpGet:
               path: /actuator/health/readiness
-              port: 4002
+              port: 9090
             initialDelaySeconds: 20
             periodSeconds: 10
           livenessProbe:
             httpGet:
               path: /actuator/health/liveness
-              port: 4002
+              port: 9090
             initialDelaySeconds: 40
             periodSeconds: 20
           resources:
@@ -256,13 +256,13 @@ spec:
           readinessProbe:
             httpGet:
               path: /actuator/health/readiness
-              port: 4003
+              port: 9090
             initialDelaySeconds: 20
             periodSeconds: 10
           livenessProbe:
             httpGet:
               path: /actuator/health/liveness
-              port: 4003
+              port: 9090
             initialDelaySeconds: 40
             periodSeconds: 20
           resources:
@@ -305,13 +305,13 @@ spec:
           readinessProbe:
             httpGet:
               path: /actuator/health/readiness
-              port: 8080
+              port: 9090
             initialDelaySeconds: 20
             periodSeconds: 10
           livenessProbe:
             httpGet:
               path: /actuator/health/liveness
-              port: 8080
+              port: 9090
             initialDelaySeconds: 40
             periodSeconds: 20
           resources:

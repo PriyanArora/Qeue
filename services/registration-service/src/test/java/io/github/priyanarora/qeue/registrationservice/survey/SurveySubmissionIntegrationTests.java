@@ -31,7 +31,7 @@ class SurveySubmissionIntegrationTests extends RegistrationIntegrationTest {
         UUID questionId = UUID.randomUUID();
         inventoryRepository.saveAndFlush(inventory(eventId, UUID.randomUUID(), 5, 0, EventStatus.PUBLISHED));
         eventInventoryConsumer.consumeEventMessage(surveyMessage(eventId, surveyId, List.of(surveyQuestion(questionId,
-                false, "TEXT"))), null);
+                false, "TEXT"))));
         registerAndReadId(eventId, attendeeId, "survey-race@example.com", "survey-race");
         String requestBody = objectMapper.writeValueAsString(Map.of("answers", List.of(Map.of(
                 "questionId", questionId, "answerText", "Useful"))));
@@ -58,7 +58,7 @@ class SurveySubmissionIntegrationTests extends RegistrationIntegrationTest {
         UUID ratingId = UUID.randomUUID();
         inventoryRepository.saveAndFlush(inventory(eventId, UUID.randomUUID(), 5, 0, EventStatus.PUBLISHED));
         eventInventoryConsumer.consumeEventMessage(surveyMessage(eventId, surveyId, List.of(surveyQuestion(ratingId,
-                true, "RATING_1_TO_5"))), null);
+                true, "RATING_1_TO_5"))));
         registerAndReadId(eventId, attendeeId, "survey-blank@example.com", "survey-blank");
 
         assertThat(mvc.perform(post("/api/events/{eventId}/surveys/{surveyId}/responses", eventId, surveyId)
@@ -81,7 +81,7 @@ class SurveySubmissionIntegrationTests extends RegistrationIntegrationTest {
         UUID questionId = UUID.randomUUID();
         inventoryRepository.saveAndFlush(inventory(eventId, organizerId, 5, 0, EventStatus.PUBLISHED));
         eventInventoryConsumer.consumeEventMessage(surveyMessage(eventId, surveyId, List.of(surveyQuestion(questionId,
-                false, "TEXT"))), null);
+                false, "TEXT"))));
         registerAndReadId(eventId, attendeeId, "survey@example.com", "survey-registration");
 
         String requestBody = objectMapper.writeValueAsString(Map.of("answers", List.of(Map.of(
@@ -130,7 +130,7 @@ class SurveySubmissionIntegrationTests extends RegistrationIntegrationTest {
         inventoryRepository.saveAndFlush(inventory(eventId, UUID.randomUUID(), 5, 0, EventStatus.PUBLISHED));
         registerAndReadId(eventId, attendeeId, "survey-answers@example.com", "survey-answers");
         eventInventoryConsumer.consumeEventMessage(surveyMessage(eventId, surveyId, List.of(
-                surveyQuestion(ratingId, true, "RATING_1_TO_5"), surveyQuestion(commentId, false, "TEXT"))), null);
+                surveyQuestion(ratingId, true, "RATING_1_TO_5"), surveyQuestion(commentId, false, "TEXT"))));
 
         assertBadRequest(submitSurvey(eventId, surveyId, attendeeId, List.of(Map.of("questionId", commentId,
                 "answerText", "Great"))),
@@ -161,8 +161,8 @@ class SurveySubmissionIntegrationTests extends RegistrationIntegrationTest {
         UUID secondSurveyId = UUID.randomUUID();
         inventoryRepository.saveAndFlush(inventory(eventId, UUID.randomUUID(), 5, 0, EventStatus.PUBLISHED));
         registerAndReadId(eventId, attendeeId, "active-survey@example.com", "active-survey");
-        eventInventoryConsumer.consumeEventMessage(surveyMessage(eventId, firstSurveyId, List.of()), null);
-        eventInventoryConsumer.consumeEventMessage(surveyMessage(eventId, secondSurveyId, List.of()), null);
+        eventInventoryConsumer.consumeEventMessage(surveyMessage(eventId, firstSurveyId, List.of()));
+        eventInventoryConsumer.consumeEventMessage(surveyMessage(eventId, secondSurveyId, List.of()));
         String body = objectMapper.writeValueAsString(Map.of("answers", List.of()));
 
         assertThat(mvc.perform(post("/api/events/{eventId}/surveys/{surveyId}/responses", eventId, UUID.randomUUID())
@@ -194,7 +194,7 @@ class SurveySubmissionIntegrationTests extends RegistrationIntegrationTest {
         inventoryRepository.saveAndFlush(inventory(eventId, UUID.randomUUID(), 5, 0, EventStatus.PUBLISHED));
         registerAndReadId(eventId, attendeeId, "survey-answers@example.com", "survey-yes-no");
         eventInventoryConsumer.consumeEventMessage(surveyMessage(eventId, surveyId, List.of(
-                surveyQuestion(questionId, true, "YES_NO"))), null);
+                surveyQuestion(questionId, true, "YES_NO"))));
 
         assertThat(submitSurvey(eventId, surveyId, attendeeId, List.of(Map.of("questionId", questionId,
                 "answerText", answerText))))

@@ -72,6 +72,19 @@ describe('API client', () => {
     await expect(publicClient.GET('/api/events')).rejects.toThrow('The server sent an unexpected response. Try again.');
   });
 
+  it('serverErrorWithoutRequestIdShowsDetailAlone (ERR14)', async () => {
+    stubFetch(() => new Response(JSON.stringify({ status: 502, detail: 'Bad gateway.' }), { status: 502, headers: JSON_HEADERS }));
+
+    await expect(publicClient.GET('/api/events')).rejects.toThrow(/^Bad gateway\.$/);
+  });
+
+  it('clientErrorNeverShowsRequestId (ERR14)', async () => {
+    const headers = { ...JSON_HEADERS, 'X-Request-ID': 'req-409' };
+    stubFetch(() => new Response(JSON.stringify({ status: 409, detail: 'Sold out.' }), { status: 409, headers }));
+
+    await expect(publicClient.GET('/api/events')).rejects.toThrow(/^Sold out\.$/);
+  });
+
   it('unknownPathFailsTypeCheck (WEB3)', () => {
     // @ts-expect-error the contract has no such path, so tsc -b fails if it ever type-checks
     const callUnknownPath = () => client.GET('/api/no-such-path');

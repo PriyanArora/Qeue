@@ -6,14 +6,12 @@ import io.github.priyanarora.qeue.registrationservice.registration.Attendee;
 import io.github.priyanarora.qeue.registrationservice.registration.Registration;
 import io.github.priyanarora.qeue.registrationservice.registration.RegistrationRequestDTO;
 import io.github.priyanarora.qeue.registrationservice.registration.RegistrationStatus;
-import io.github.priyanarora.qeue.registrationservice.web.RequestIdFilter;
 
 import jakarta.validation.ConstraintViolationException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.slf4j.MDC;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -38,7 +36,7 @@ class InventoryProjectionIntegrationTests extends RegistrationIntegrationTest {
     void confirmedCountCheckRejectsDrift_CAP23(String table, String count) throws Exception {
         eventInventoryConsumer.consumeEventMessage(eventMessage("EventPublished", UUID.randomUUID(), "Drift Lab", 5,
                 Map.of("registrationTypes", List.of(Map.of("registrationTypeId", UUID.randomUUID(), "name",
-                        "General", "capacity", 5)))), null);
+                        "General", "capacity", 5)))));
 
         assertThatThrownBy(() -> transactionTemplate.executeWithoutResult(status -> {
             status.setRollbackOnly();
@@ -52,7 +50,7 @@ class InventoryProjectionIntegrationTests extends RegistrationIntegrationTest {
                 "No Venue Lab", 10));
         message.remove("venueName");
 
-        assertThatThrownBy(() -> eventInventoryConsumer.consumeEventMessage(message.toString(), null))
+        assertThatThrownBy(() -> eventInventoryConsumer.consumeEventMessage(message.toString()))
                 .isInstanceOf(ConstraintViolationException.class);
     }
 
@@ -60,8 +58,7 @@ class InventoryProjectionIntegrationTests extends RegistrationIntegrationTest {
     void eventPublishedMessageUpsertsInventory() throws Exception {
         UUID eventId = UUID.randomUUID();
 
-        eventInventoryConsumer.consumeEventMessage(eventMessage("EventPublished", eventId, "Projected Java Day", 44),
-                null);
+        eventInventoryConsumer.consumeEventMessage(eventMessage("EventPublished", eventId, "Projected Java Day", 44));
 
         EventInventory inventory = inventoryRepository.findById(eventId).orElseThrow();
         assertThat(inventory.getTitle()).isEqualTo("Projected Java Day");
@@ -79,7 +76,7 @@ class InventoryProjectionIntegrationTests extends RegistrationIntegrationTest {
         eventInventoryConsumer.consumeEventMessage(eventMessage("EventPublished", eventId, "Typed Lab", 30,
                 Map.of("registrationTypes", List.of(
                 Map.of("registrationTypeId", studentId, "name", "Student", "capacity", 20),
-                Map.of("registrationTypeId", vipId, "name", "VIP", "capacity", 5)))), null);
+                Map.of("registrationTypeId", vipId, "name", "VIP", "capacity", 5)))));
 
         assertThat(typeInventoryRepository.findAllById(List.of(studentId, vipId)))
                 .extracting(RegistrationTypeInventory::getRegistrationTypeId, RegistrationTypeInventory::getEventId,
@@ -103,8 +100,8 @@ class InventoryProjectionIntegrationTests extends RegistrationIntegrationTest {
                 "RATING_1_TO_5")));
 
         for (int delivery = 0; delivery < 2; delivery++) {
-            eventInventoryConsumer.consumeEventMessage(published, null);
-            eventInventoryConsumer.consumeEventMessage(survey, null);
+            eventInventoryConsumer.consumeEventMessage(published);
+            eventInventoryConsumer.consumeEventMessage(survey);
         }
 
         assertThat(questionInventoryRepository.findByEventId(eventId))
@@ -145,12 +142,12 @@ class InventoryProjectionIntegrationTests extends RegistrationIntegrationTest {
         UUID eventId = UUID.randomUUID();
 
         eventInventoryConsumer.consumeEventMessage(eventMessage("EventPublished", eventId, "Projected Capacity Lab",
-                10), null);
+                10));
         registerAndReadId(eventId, UUID.randomUUID(), "kept-one@example.com", "kept-one");
         registerAndReadId(eventId, UUID.randomUUID(), "kept-two@example.com", "kept-two");
 
         eventInventoryConsumer.consumeEventMessage(eventMessage("EventPublished", eventId, "Projected Capacity Lab",
-                10), null);
+                10));
 
         EventInventory projectedAgain = inventoryRepository.findById(eventId).orElseThrow();
         assertThat(projectedAgain.getConfirmedCount()).isEqualTo(2);
@@ -166,7 +163,7 @@ class InventoryProjectionIntegrationTests extends RegistrationIntegrationTest {
         registerAndReadId(eventId, UUID.randomUUID(), "seat-two@example.com", "seat-two");
         registerAndReadId(eventId, UUID.randomUUID(), "seat-three@example.com", "seat-three");
 
-        eventInventoryConsumer.consumeEventMessage(cancelledMessage(eventId), null);
+        eventInventoryConsumer.consumeEventMessage(cancelledMessage(eventId));
 
         EventInventory inventory = inventoryRepository.findById(eventId).orElseThrow();
         assertThat(inventory.getConfirmedCount()).isEqualTo(0);
@@ -194,7 +191,7 @@ class InventoryProjectionIntegrationTests extends RegistrationIntegrationTest {
                 },
                 1,
                 () -> {
-                    eventInventoryConsumer.consumeEventMessage(message, null);
+                    eventInventoryConsumer.consumeEventMessage(message);
                     return null;
                 }
         );
@@ -208,10 +205,10 @@ class InventoryProjectionIntegrationTests extends RegistrationIntegrationTest {
     void eventPublishedAfterEventCancelledIsIgnored() throws Exception {
         UUID eventId = UUID.randomUUID();
         String published = eventMessage("EventPublished", eventId, "Late Publish Lab", 10);
-        eventInventoryConsumer.consumeEventMessage(published, null);
-        eventInventoryConsumer.consumeEventMessage(cancelledMessage(eventId), null);
+        eventInventoryConsumer.consumeEventMessage(published);
+        eventInventoryConsumer.consumeEventMessage(cancelledMessage(eventId));
 
-        eventInventoryConsumer.consumeEventMessage(published, null);
+        eventInventoryConsumer.consumeEventMessage(published);
 
         assertThat(inventoryRepository.findById(eventId).orElseThrow().getEventStatus())
                 .isEqualTo(EventStatus.CANCELLED);
@@ -232,7 +229,7 @@ class InventoryProjectionIntegrationTests extends RegistrationIntegrationTest {
                         Map.of("questionId", UUID.randomUUID(), "required", true, "questionType", "YES_NO")))));
         ((ObjectNode) message.at(parent)).remove(field);
 
-        assertThatThrownBy(() -> eventInventoryConsumer.consumeEventMessage(message.toString(), null))
+        assertThatThrownBy(() -> eventInventoryConsumer.consumeEventMessage(message.toString()))
                 .isInstanceOf(ConstraintViolationException.class)
                 .hasMessageContaining(violation);
         assertThat(inventoryRepository.findById(eventId)).isEmpty();
@@ -245,7 +242,7 @@ class InventoryProjectionIntegrationTests extends RegistrationIntegrationTest {
         String message = objectMapper.writeValueAsString(Map.of(
                 "eventType", "SurveyPublished", "eventId", eventId, "surveyId", UUID.randomUUID()));
 
-        assertThatThrownBy(() -> eventInventoryConsumer.consumeEventMessage(message, null))
+        assertThatThrownBy(() -> eventInventoryConsumer.consumeEventMessage(message))
                 .isInstanceOf(ConstraintViolationException.class)
                 .hasMessageContaining("questions: must not be null");
         assertThat(inventoryRepository.findById(eventId).orElseThrow().getActiveSurveyId()).isNull();
@@ -272,8 +269,8 @@ class InventoryProjectionIntegrationTests extends RegistrationIntegrationTest {
                 .containsExactly(new TypeCount("General", 2));
         String cancelled = cancelledMessage(eventId);
 
-        eventInventoryConsumer.consumeEventMessage(cancelled, null);
-        eventInventoryConsumer.consumeEventMessage(cancelled, null);
+        eventInventoryConsumer.consumeEventMessage(cancelled);
+        eventInventoryConsumer.consumeEventMessage(cancelled);
 
         assertThat(inventoryRepository.findById(eventId).orElseThrow().getConfirmedCount()).isZero();
         assertThat(typeInventoryRepository.findById(typeId).orElseThrow().getConfirmedCount()).isZero();
@@ -289,21 +286,5 @@ class InventoryProjectionIntegrationTests extends RegistrationIntegrationTest {
 
         String leaverPayload = outboxMessage(leaver, "RegistrationCancelled").orElseThrow().getPayloadJson();
         assertThat(objectMapper.readTree(leaverPayload).get("reason").asText()).isEqualTo("ATTENDEE");
-    }
-
-    @Test
-    void requestIdOnAnInboundMessageTagsTheOutboxRowsItCausesAndIsClearedAfterwards() throws Exception {
-        UUID eventId = UUID.randomUUID();
-        inventoryRepository.saveAndFlush(inventory(eventId, UUID.randomUUID(), 5, 0, EventStatus.PUBLISHED));
-        UUID registrationId = registrationService.register(eventId,
-                new Attendee(UUID.randomUUID(), "inbound-trace@example.com", "Inbound Trace"),
-                new RegistrationRequestDTO("inbound-trace", null, List.of())).registrationId();
-
-        eventInventoryConsumer.consumeEventMessage(cancelledMessage(eventId),
-                "req-cascade");
-
-        assertThat(outboxMessage(registrationId, "RegistrationCancelled").orElseThrow().getRequestId())
-                .isEqualTo("req-cascade");
-        assertThat(MDC.get(RequestIdFilter.MDC_KEY)).isNull();
     }
 }

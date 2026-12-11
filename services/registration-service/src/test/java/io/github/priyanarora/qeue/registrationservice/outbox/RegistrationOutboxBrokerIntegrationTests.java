@@ -5,7 +5,10 @@ import io.github.priyanarora.qeue.registrationservice.TestcontainersConfiguratio
 import io.github.priyanarora.qeue.registrationservice.web.RequestIdFilter;
 
 import org.junit.jupiter.api.BeforeEach;
+import io.micrometer.core.instrument.Gauge;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.amqp.core.AmqpAdmin;
@@ -17,6 +20,8 @@ import org.springframework.amqp.core.TopicExchange;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -37,6 +42,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /** The publisher against a live broker, so confirms and returns are the broker's own. */
 @SpringBootTest
 @Import({TestcontainersConfiguration.class, RabbitTestcontainersConfiguration.class})
+@ExtendWith(OutputCaptureExtension.class)
 class RegistrationOutboxBrokerIntegrationTests {
     private static final long RECEIVE_TIMEOUT_MS = 5000;
     private static final String REQUEST_ID = "req-broker";
@@ -63,6 +69,9 @@ class RegistrationOutboxBrokerIntegrationTests {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private MeterRegistry meterRegistry;
 
     static Clock clock() {
         return Clock.fixed(NOW, ZoneOffset.UTC);
@@ -91,6 +100,29 @@ class RegistrationOutboxBrokerIntegrationTests {
         assertThat(new String(received.getBody(), StandardCharsets.UTF_8)).isEqualTo(row.getPayloadJson());
         assertThat(received.getMessageProperties().getMessageId()).isEqualTo(row.getId().toString());
         assertThat(received.getMessageProperties().getContentType()).isEqualTo(MessageProperties.CONTENT_TYPE_JSON);
+    }
+
+    @Test
+    void unconfirmedRowLogCarriesItsRequestId_OBS2(CapturedOutput output) {
+        RegistrationOutboxMessage traced = pendingRow();
+        traced.setRequestId(REQUEST_ID);
+        outboxRepository.save(traced);
+
+        outboxPublisher.publishPending();
+
+        assertThat(output.getAll().lines().filter(line -> line.contains("action=publish_outbox")))
+                .anyMatch(line -> line.contains("\"requestId\":\"" + REQUEST_ID + "\""));
+    }
+
+    @Test
+    void outboxAgeGaugeReportsOldestPendingRow_OBS4() {
+        Gauge age = meterRegistry.get("outbox.oldest.pending.age").gauge();
+        assertThat(age.value()).as("no pending row").isZero();
+
+        insertPendingRow(NOW.minusSeconds(90));
+        insertPendingRow(NOW.minusSeconds(30));
+
+        assertThat(age.value()).isEqualTo(90);
     }
 
     @Test

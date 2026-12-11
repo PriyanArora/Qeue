@@ -4,6 +4,7 @@ import io.github.priyanarora.qeue.registrationservice.inventory.EventInventory;
 import io.github.priyanarora.qeue.registrationservice.inventory.InventoryAccess;
 import io.github.priyanarora.qeue.registrationservice.outbox.RegistrationOutbox;
 import io.github.priyanarora.qeue.registrationservice.registration.Registration;
+import io.github.priyanarora.qeue.registrationservice.registration.RegistrationAccess;
 import io.github.priyanarora.qeue.registrationservice.registration.RegistrationRepository;
 import io.github.priyanarora.qeue.registrationservice.registration.RegistrationStatus;
 import io.github.priyanarora.qeue.registrationservice.registration.TicketCodes;
@@ -22,15 +23,18 @@ import static org.springframework.http.HttpStatus.NOT_FOUND;
 @Service
 public class TicketService {
     private final RegistrationRepository registrationRepository;
+    private final RegistrationAccess registrationAccess;
     private final InventoryAccess inventoryAccess;
     private final TicketCodes ticketCodes;
     private final RegistrationOutbox outbox;
 
     public TicketService(RegistrationRepository registrationRepository,
+                         RegistrationAccess registrationAccess,
                          InventoryAccess inventoryAccess,
                          TicketCodes ticketCodes,
                          RegistrationOutbox outbox) {
         this.registrationRepository = registrationRepository;
+        this.registrationAccess = registrationAccess;
         this.inventoryAccess = inventoryAccess;
         this.ticketCodes = ticketCodes;
         this.outbox = outbox;
@@ -38,10 +42,7 @@ public class TicketService {
 
     @Transactional(readOnly = true)
     public TicketResponseDTO getTicket(UUID registrationId, UUID attendeeId) {
-        // Another attendee's registration looks missing, so its id reveals nothing
-        Registration registration = registrationRepository.findById(registrationId)
-                .filter(found -> found.getAttendeeId().equals(attendeeId))
-                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND, "Registration not found"));
+        Registration registration = registrationAccess.findOwned(registrationId, attendeeId);
 
         if (registration.getStatus() != RegistrationStatus.CONFIRMED) {
             throw new ResponseStatusException(CONFLICT, "Only confirmed registrations have tickets");
