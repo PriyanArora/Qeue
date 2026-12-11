@@ -1856,13 +1856,19 @@ export interface components {
             idempotencyKey: string;
             /** Format: uuid */
             registrationTypeId?: string | null;
-            answers?: components["schemas"]["RegistrationAnswer"][];
+            answers?: components["schemas"]["RegistrationAnswerRequest"][];
         };
-        RegistrationAnswer: {
+        RegistrationAnswerRequest: {
             /** Format: uuid */
             questionId: string;
             /** @description Blank is stored and returned as null. */
             answerText?: string | null;
+        };
+        RegistrationAnswer: {
+            /** Format: uuid */
+            questionId: string;
+            /** @description Null when the attendee left the answer blank. */
+            answerText: string | null;
         };
         Registration: {
             /** Format: uuid */
@@ -1927,13 +1933,19 @@ export interface components {
             confirmedCount: number;
         };
         SurveySubmissionRequest: {
-            answers: components["schemas"]["SurveyAnswer"][];
+            answers: components["schemas"]["SurveyAnswerRequest"][];
         };
-        SurveyAnswer: {
+        SurveyAnswerRequest: {
             /** Format: uuid */
             questionId: string;
             answerText?: string | null;
             ratingValue?: number | null;
+        };
+        SurveyAnswer: {
+            /** Format: uuid */
+            questionId: string;
+            answerText: string | null;
+            ratingValue: number | null;
         };
         SurveySubmission: {
             /** Format: uuid */

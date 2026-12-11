@@ -32,14 +32,14 @@ export type SurveyQuestionRequest = EventSchemas['SurveyQuestionRequest'];
 export type Survey = EventSchemas['Survey'];
 
 export type RegistrationRequest = RegSchemas['RegistrationRequest'];
-export type RegistrationAnswer = RegSchemas['RegistrationAnswer'];
+export type RegistrationAnswerRequest = RegSchemas['RegistrationAnswerRequest'];
 export type Registration = RegSchemas['Registration'];
 export type RegistrationStatus = RegSchemas['RegistrationStatus'];
 export type CheckInStatus = RegSchemas['CheckInStatus'];
 export type Ticket = RegSchemas['Ticket'];
 export type CheckInResponse = RegSchemas['CheckInResponse'];
 export type Analytics = RegSchemas['Analytics'];
-export type SurveyAnswer = RegSchemas['SurveyAnswer'];
+export type SurveyAnswerRequest = RegSchemas['SurveyAnswerRequest'];
 export type SurveySubmissionRequest = RegSchemas['SurveySubmissionRequest'];
 export type SurveySubmission = RegSchemas['SurveySubmission'];
 

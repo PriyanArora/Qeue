@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import { eventsApi, registrationsApi, errorMessage } from '@/lib/api';
 import { useApi } from '@/hooks/useApi';
 import { useAuth } from '@/lib/auth';
-import type { SurveyAnswer } from '@/lib/types';
+import type { SurveyAnswerRequest } from '@/lib/types';
 import { Container, PageHeader, PageLoading } from '@/components/layout/Page';
 import { QuestionField } from '@/pages/events/QuestionField';
 import { Alert, AlertAction, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -135,7 +135,7 @@ export function EventSurveyPage() {
     setSubmitting(true);
 
     try {
-      const answerList: SurveyAnswer[] = questions.flatMap<SurveyAnswer>((q) => {
+      const answerList: SurveyAnswerRequest[] = questions.flatMap<SurveyAnswerRequest>((q) => {
         const raw = (answers[q.id] ?? '').trim();
 
         if (!raw) {

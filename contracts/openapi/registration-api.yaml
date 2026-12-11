@@ -380,8 +380,8 @@ components:
           type: array
           maxItems: 50
           items:
-            $ref: "#/components/schemas/RegistrationAnswer"
-    RegistrationAnswer:
+            $ref: "#/components/schemas/RegistrationAnswerRequest"
+    RegistrationAnswerRequest:
       type: object
       required: [questionId]
       properties:
@@ -392,6 +392,16 @@ components:
           type: [string, "null"]
           maxLength: 4000
           description: Blank is stored and returned as null.
+    RegistrationAnswer:
+      type: object
+      required: [questionId, answerText]
+      properties:
+        questionId:
+          type: string
+          format: uuid
+        answerText:
+          type: [string, "null"]
+          description: Null when the attendee left the answer blank.
     Registration:
       type: object
       required: [registrationId, eventId, eventTitle, startsAt, attendeeId, attendeeEmail, attendeeDisplayNameSnapshot, status, checkInStatus, createdAt, answers]
@@ -513,8 +523,8 @@ components:
           type: array
           maxItems: 50
           items:
-            $ref: "#/components/schemas/SurveyAnswer"
-    SurveyAnswer:
+            $ref: "#/components/schemas/SurveyAnswerRequest"
+    SurveyAnswerRequest:
       type: object
       required: [questionId]
       properties:
@@ -528,6 +538,17 @@ components:
           type: [integer, "null"]
           minimum: 1
           maximum: 5
+    SurveyAnswer:
+      type: object
+      required: [questionId, answerText, ratingValue]
+      properties:
+        questionId:
+          type: string
+          format: uuid
+        answerText:
+          type: [string, "null"]
+        ratingValue:
+          type: [integer, "null"]
     SurveySubmission:
       type: object
       required: [submissionId, surveyId, eventId, attendeeId, submittedAt, answers]

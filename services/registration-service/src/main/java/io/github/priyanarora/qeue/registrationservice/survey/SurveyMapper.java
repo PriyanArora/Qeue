@@ -7,11 +7,11 @@ final class SurveyMapper {
     private SurveyMapper() {
     }
 
-    static SurveyAnswerDTO toAnswer(SurveyAnswer answer) {
-        return new SurveyAnswerDTO(answer.getQuestionId(), answer.getAnswerText(), answer.getRatingValue());
+    static SurveyAnswerResponseDTO toAnswer(SurveyAnswer answer) {
+        return new SurveyAnswerResponseDTO(answer.getQuestionId(), answer.getAnswerText(), answer.getRatingValue());
     }
 
-    static SurveySubmissionResponseDTO toResponse(SurveySubmission submission, List<SurveyAnswerDTO> answers) {
+    static SurveySubmissionResponseDTO toResponse(SurveySubmission submission, List<SurveyAnswerResponseDTO> answers) {
         return new SurveySubmissionResponseDTO(
                 submission.getId(),
                 submission.getSurveyId(),
