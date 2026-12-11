@@ -46,7 +46,7 @@ class EventAgendaService {
     @Transactional(readOnly = true)
     public List<SpeakerResponseDTO> listPublicSpeakers(UUID eventId) {
         access.requirePublishedEvent(eventId);
-        return speakerRepository.findByEventIdOrderByNameAsc(eventId).stream().map(AgendaMapper::toSpeaker).toList();
+        return speakerRepository.findPublicSpeakers(eventId).stream().map(AgendaMapper::toSpeaker).toList();
     }
 
     @Transactional

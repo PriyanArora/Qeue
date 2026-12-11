@@ -341,6 +341,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** @description Speakers of the event's published sessions, each once. */
         get: operations["listPublicSpeakers"];
         put?: never;
         post?: never;

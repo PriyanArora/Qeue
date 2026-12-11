@@ -76,6 +76,7 @@ paths:
   /api/events/{eventId}/speakers:
     get:
       operationId: listPublicSpeakers
+      description: Speakers of the event's published sessions, each once.
       security: []
       parameters:
         - $ref: "common.yaml#/components/parameters/EventId"
