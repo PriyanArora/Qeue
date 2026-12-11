@@ -9,6 +9,7 @@ import com.atlassian.oai.validator.report.ValidationReport;
 import com.atlassian.oai.validator.whitelist.ValidationErrorsWhitelist;
 import io.github.priyanarora.qeue.identityservice.account.LoginLockout;
 import org.junit.jupiter.api.BeforeEach;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.micrometer.metrics.test.autoconfigure.AutoConfigureMetrics;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -21,9 +22,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.convention.TestBean;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
@@ -106,6 +106,9 @@ public abstract class IdentityIntegrationTest {
     @MockitoSpyBean
     protected LoginLockout loginLockout;
 
+    @MockitoBean
+    protected RabbitTemplate rabbitTemplate;
+
     @TestBean
     private Clock clock;
 
@@ -117,12 +120,6 @@ public abstract class IdentityIntegrationTest {
     @BeforeEach
     void resetClock() {
         CLOCK.setInstant(Instant.now().truncatedTo(ChronoUnit.MILLIS));
-    }
-
-    // Goes through the base64: mapping in application.properties, as Compose and k8s set it
-    @DynamicPropertySource
-    static void signingKey(DynamicPropertyRegistry registry) {
-        registry.add("IDENTITY_JWT_PRIVATE_KEY", TestKeys::base64PrivatePem);
     }
 
     /** A user who signed up through the API. */

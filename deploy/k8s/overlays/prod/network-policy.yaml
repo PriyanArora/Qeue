@@ -28,6 +28,12 @@ spec:
             cidr: 192.0.2.10/32
       ports:
         - port: 5432
+    # Managed broker over TLS
+    - to:
+        - ipBlock:
+            cidr: 192.0.2.20/32
+      ports:
+        - port: 5671
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy

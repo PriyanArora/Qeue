@@ -40,6 +40,8 @@ configMapGenerator:
     behavior: merge
     literals:
       - IDENTITY_DB_URL=jdbc:postgresql://db.example.com:5432/qeue_identity?sslmode=verify-full&sslrootcert=/etc/qeue/postgres-ca/root.crt
+      - RABBITMQ_HOST=broker.example.com
+      - SPRING_RABBITMQ_SSL_ENABLED=true
   - name: event-config
     behavior: merge
     literals:
