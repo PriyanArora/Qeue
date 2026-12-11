@@ -94,7 +94,7 @@ public class EventLifecycleService {
         Event event = access.lockOwnedEvent(organizerId, eventId);
 
         // A draft was never announced, so no other service has anything to cancel.
-        if (event.cancel()) {
+        if (event.cancel(Instant.now())) {
             outbox.eventCancelled(event);
         }
 

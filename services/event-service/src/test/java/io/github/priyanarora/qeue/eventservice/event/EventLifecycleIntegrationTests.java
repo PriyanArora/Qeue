@@ -16,6 +16,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -265,6 +266,36 @@ class EventLifecycleIntegrationTests extends EventIntegrationTest {
                 .hasPathSatisfying("$.status", value -> assertThat(value).isEqualTo("CANCELLED"));
 
         assertThat(outboxMessage(eventId, "EventCancelled")).isEmpty();
+    }
+
+    @Test
+    void endedEventCannotBeCancelled_CXL14() throws Exception {
+        UUID published = createDraftEvent("Ended Published " + UUID.randomUUID(), 30).id();
+        publish(published);
+        UUID draft = createDraftEvent("Ended Draft " + UUID.randomUUID(), 30).id();
+        UUID cancelledEarly = createDraftEvent("Ended Cancelled " + UUID.randomUUID(), 30).id();
+        publish(cancelledEarly);
+        assertThat(cancel(cancelledEarly)).hasStatusOk();
+        Instant ended = Instant.now().minus(1, ChronoUnit.HOURS);
+
+        for (UUID eventId : List.of(published, draft, cancelledEarly)) {
+            moveEventTimes(eventId, ended.minus(2, ChronoUnit.HOURS), ended);
+        }
+
+        for (UUID eventId : List.of(published, draft)) {
+            assertThat(cancel(eventId))
+                    .hasStatus(HttpStatus.CONFLICT)
+                    .bodyJson()
+                    .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo("Event has ended"));
+            assertThat(outboxMessage(eventId, "EventCancelled")).isEmpty();
+        }
+
+        assertThat(eventRepository.findById(published).orElseThrow().getStatus()).isEqualTo(EventStatus.PUBLISHED);
+        assertThat(eventRepository.findById(draft).orElseThrow().getStatus()).isEqualTo(EventStatus.DRAFT);
+        assertThat(cancel(cancelledEarly))
+                .hasStatusOk()
+                .bodyJson()
+                .hasPathSatisfying("$.status", value -> assertThat(value).isEqualTo("CANCELLED"));
     }
 
     @ParameterizedTest(name = "{0} {1}")
@@ -529,5 +560,9 @@ class EventLifecycleIntegrationTests extends EventIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(sessionRequest("Inside", event.startsAt()))))
                 .hasStatus(HttpStatus.CREATED);
+    }
+
+    private MvcTestResult cancel(UUID eventId) {
+        return mvc.perform(post("/api/organizer/events/{eventId}/cancel", eventId).headers(organizerHeaders()));
     }
 }
