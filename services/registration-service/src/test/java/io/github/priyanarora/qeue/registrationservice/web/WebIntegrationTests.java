@@ -9,6 +9,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 import java.util.UUID;
 import java.util.concurrent.Executors;
@@ -46,18 +47,37 @@ class WebIntegrationTests extends RegistrationIntegrationTest {
     }
 
     @Test
+    void uncontractedPathFailsTheContractCheck_ERR8() {
+        assertThat(mvc.get().uri("/api/not-in-contract"))
+                .failure()
+                .hasMessageContaining("No API path found");
+    }
+
+    @Test
+    void malformedIdReturnsProblem_ERR8() throws Exception {
+        assertThat(mvc.perform(get("/api/me/registrations/not-a-uuid/ticket")
+                        .headers(attendeeHeaders(UUID.randomUUID(), "bad-id@example.com"))))
+                .hasStatus(HttpStatus.BAD_REQUEST)
+                .hasContentType(MediaType.APPLICATION_PROBLEM_JSON);
+    }
+
+    @Test
+    void wrongMethodReturnsProblem_ERR8() throws Exception {
+        MvcTestResult result = mvc.perform(put("/api/me/registrations")
+                .headers(attendeeHeaders(UUID.randomUUID(), "bad-verb@example.com")));
+
+        assertThat(result)
+                .hasStatus(HttpStatus.METHOD_NOT_ALLOWED)
+                .hasContentType(MediaType.APPLICATION_PROBLEM_JSON);
+        assertMatchesDefaultProblem(result.getResponse());
+    }
+
+    @Test
     void frameworkErrorsAreClientErrorsNotServerErrors() throws Exception {
         UUID organizerId = UUID.randomUUID();
         EventInventory inventory = inventoryRepository.saveAndFlush(inventory(UUID.randomUUID(), organizerId, 5, 0,
                 EventStatus.PUBLISHED));
 
-        assertThat(mvc.perform(get("/api/me/registrations/not-a-uuid/ticket")
-                        .headers(attendeeHeaders(UUID.randomUUID(), "bad-id@example.com"))))
-                .hasStatus(HttpStatus.BAD_REQUEST)
-                .hasContentType(MediaType.APPLICATION_PROBLEM_JSON);
-        assertThat(mvc.perform(put("/api/me/registrations")
-                        .headers(attendeeHeaders(UUID.randomUUID(), "bad-verb@example.com"))))
-                .hasStatus(HttpStatus.METHOD_NOT_ALLOWED);
         assertThat(mvc.perform(get("/api/organizer/events/{eventId}/registrations", inventory.getEventId())
                         .headers(organizerHeaders(organizerId))
                         .queryParam("status", "PENDING")))

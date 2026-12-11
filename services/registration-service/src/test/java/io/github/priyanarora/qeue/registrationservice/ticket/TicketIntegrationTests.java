@@ -65,7 +65,6 @@ class TicketIntegrationTests extends RegistrationIntegrationTest {
                 registrationId)
                         .headers(attendeeHeaders(attendeeId, "ticket@example.com"))))
                 .hasStatusOk()
-                .matches(MATCHES_CONTRACT)
                 .actual().getResponse().getContentAsString();
         String ticketCode = objectMapper.readTree(ticketResponse).get("ticketCode").asText();
 
@@ -74,7 +73,6 @@ class TicketIntegrationTests extends RegistrationIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("ticketCode", ticketCode)))))
                 .hasStatusOk()
-                .matches(MATCHES_CONTRACT)
                 .bodyJson()
                 .hasPathSatisfying("$.attendeeEmail", value -> assertThat(value).isEqualTo("ticket@example.com"))
                 .hasPathSatisfying("$.checkedInAt", value -> assertThat(value).isNotEmpty())
@@ -85,7 +83,6 @@ class TicketIntegrationTests extends RegistrationIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("ticketCode", ticketCode)))))
                 .hasStatusOk()
-                .matches(MATCHES_CONTRACT)
                 .bodyJson()
                 .hasPathSatisfying("$.attendeeEmail", value -> assertThat(value).isEqualTo("ticket@example.com"))
                 .hasPathSatisfying("$.checkedInAt", value -> assertThat(value).isNotEmpty())
@@ -98,14 +95,12 @@ class TicketIntegrationTests extends RegistrationIntegrationTest {
                 cancelledRegistrationId)
                         .headers(attendeeHeaders(cancelledAttendeeId, "cancelled-ticket@example.com"))))
                 .hasStatusOk()
-                .matches(MATCHES_CONTRACT)
                 .actual().getResponse().getContentAsString();
         String cancelledTicketCode = objectMapper.readTree(cancelledTicketResponse).get("ticketCode").asText();
 
         assertThat(mvc.perform(delete("/api/registrations/{registrationId}", cancelledRegistrationId)
                         .headers(attendeeHeaders(cancelledAttendeeId, "cancelled-ticket@example.com"))))
                 .hasStatusOk()
-                .matches(MATCHES_CONTRACT)
                 .bodyJson()
                 .hasPathSatisfying("$.status", value -> assertThat(value).isEqualTo("CANCELLED"));
 
@@ -114,7 +109,6 @@ class TicketIntegrationTests extends RegistrationIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("ticketCode", cancelledTicketCode)))))
                 .hasStatus(HttpStatus.CONFLICT)
-                .matches(MATCHES_CONTRACT)
                 .bodyJson()
                 .hasPathSatisfying("$.detail",
                         value -> assertThat(value).isEqualTo("Cancelled registrations cannot be checked in"));

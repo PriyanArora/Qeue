@@ -32,25 +32,21 @@ class AnalyticsIntegrationTests extends RegistrationIntegrationTest {
                 firstRegistrationId)
                         .headers(attendeeHeaders(firstAttendeeId, "analytics-one@example.com"))))
                 .hasStatusOk()
-                .matches(MATCHES_CONTRACT)
                 .actual().getResponse().getContentAsString();
         assertThat(mvc.perform(post("/api/organizer/events/{eventId}/check-in", eventId)
                         .headers(organizerHeaders(organizerId))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of("ticketCode",
                                 objectMapper.readTree(ticketResponse).get("ticketCode").asText())))))
-                .hasStatusOk()
-                .matches(MATCHES_CONTRACT);
+                .hasStatusOk();
 
         assertThat(mvc.perform(delete("/api/registrations/{registrationId}", secondRegistrationId)
                         .headers(attendeeHeaders(secondAttendeeId, "analytics-two@example.com"))))
-                .hasStatusOk()
-                .matches(MATCHES_CONTRACT);
+                .hasStatusOk();
 
         assertThat(mvc.perform(get("/api/organizer/events/{eventId}/analytics", eventId)
                         .headers(organizerHeaders(organizerId))))
                 .hasStatusOk()
-                .matches(MATCHES_CONTRACT)
                 .bodyJson()
                 .hasPathSatisfying("$.capacity", value -> assertThat(value).isEqualTo(3))
                 .hasPathSatisfying("$.confirmedRegistrations", value -> assertThat(value).isEqualTo(1))

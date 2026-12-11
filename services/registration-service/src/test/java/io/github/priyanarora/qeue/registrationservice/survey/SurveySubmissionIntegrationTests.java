@@ -38,7 +38,6 @@ class SurveySubmissionIntegrationTests extends RegistrationIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(requestBody)))
                 .hasStatus(HttpStatus.CREATED)
-                .matches(MATCHES_CONTRACT)
                 .bodyJson()
                 .hasPathSatisfying("$.answers[0].answerText", value -> assertThat(value).isEqualTo("Useful"));
 
@@ -62,7 +61,6 @@ class SurveySubmissionIntegrationTests extends RegistrationIntegrationTest {
         assertThat(mvc.perform(get("/api/organizer/events/{eventId}/surveys/{surveyId}/responses", eventId, surveyId)
                         .headers(organizerHeaders(organizerId))))
                 .hasStatusOk()
-                .matches(MATCHES_CONTRACT)
                 .bodyJson()
                 .hasPathSatisfying("$[0].surveyId", value -> assertThat(value).isEqualTo(surveyId.toString()));
     }
