@@ -1,8 +1,7 @@
 import type { ReactNode } from 'react';
 import { generatePath, Link, useNavigate, useParams } from 'react-router';
 import { AlertCircle, ArrowRight, Building2, ClipboardList, Ticket } from 'lucide-react';
-import { eventsApi } from '@/lib/api';
-import { useApi } from '@/hooks/useApi';
+import { errorMessage, publicApi } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { eventFormatLabel, eventStatusMeta } from '@/lib/labels';
 import { formatDate, formatDateTime, formatTime, hasStarted } from '@/lib/datetime';
@@ -25,12 +24,13 @@ export function EventDetailPage() {
   const { isAuthenticated, isAttendee } = useAuth();
   const navigate = useNavigate();
 
-  const { data: event, initialLoading, error, reload } = useApi((s) => eventsApi.get(eventId, s), [eventId]);
-  const { data: speakers } = useApi((s) => eventsApi.speakers(eventId, s), [eventId]);
-  const { data: sessions } = useApi((s) => eventsApi.sessions(eventId, s), [eventId]);
-  const { data: types } = useApi((s) => eventsApi.types(eventId, s), [eventId]);
+  const byEvent = { params: { path: { eventId } } };
+  const { data: event, isPending, error, refetch } = publicApi.useQuery('get', '/api/events/{eventId}', byEvent);
+  const { data: speakers } = publicApi.useQuery('get', '/api/events/{eventId}/speakers', byEvent);
+  const { data: sessions } = publicApi.useQuery('get', '/api/events/{eventId}/sessions', byEvent);
+  const { data: types } = publicApi.useQuery('get', '/api/events/{eventId}/registration-types', byEvent);
 
-  if (initialLoading) {
+  if (isPending) {
     return <PageLoading label="Loading event…" />;
   }
 
@@ -39,9 +39,9 @@ export function EventDetailPage() {
       <Container>
         <Alert variant="destructive">
           <AlertCircle />
-          <AlertTitle>{error ?? 'Event not found.'}</AlertTitle>
+          <AlertTitle>{errorMessage(error, 'Event not found.')}</AlertTitle>
           <AlertAction>
-            <Button variant="outline" size="xs" onClick={reload}>
+            <Button variant="outline" size="xs" onClick={() => void refetch()}>
               Retry
             </Button>
           </AlertAction>

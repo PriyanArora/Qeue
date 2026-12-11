@@ -1,3 +1,6 @@
+import createClient, { type Middleware } from 'openapi-fetch';
+import createQueryHooks from 'openapi-react-query';
+import type { Event as EventApi, Identity, Registration as RegistrationApi } from '@/lib/api-types';
 import type {
   Analytics,
   AuthResponse,
@@ -129,6 +132,75 @@ async function request<T>(url: string, options: RequestOptions = {}): Promise<T>
 
   return data as T;
 }
+
+type Paths = Identity.paths & EventApi.paths & RegistrationApi.paths;
+type Problem = Partial<EventApi.components['schemas']['ProblemDetail']>;
+
+const UNEXPECTED_RESPONSE = 'Unexpected response from API. Check the /api proxy configuration.';
+const NETWORK_ERROR = 'Network error. Is the gateway running?';
+
+/** Maps every non-2xx to ApiError, a failed fetch to status 0 and a non-JSON 2xx JSON call to an error. */
+const problemMiddleware: Middleware = {
+  async onResponse({ response, options }) {
+    if (!response.ok) {
+      const body: unknown = await response.json().catch(() => null);
+      const problem: Problem = typeof body === 'object' && body !== null ? body : {};
+      throw new ApiError(response.status, problem.detail || defaultMessage(response.status), problem.fields);
+    }
+
+    const text = options.parseAs === 'json' ? await response.clone().text() : '';
+
+    if (text) {
+      try {
+        JSON.parse(text);
+      } catch {
+        throw new ApiError(response.status, UNEXPECTED_RESPONSE);
+      }
+    }
+
+    return undefined;
+  },
+  onError({ request }) {
+    // An aborted call keeps its own error so callers can tell it apart.
+    return request.signal.aborted ? undefined : new ApiError(0, NETWORK_ERROR);
+  },
+};
+
+/** Sends the stored token and signs out when a signed-in call gets a 401. */
+const authMiddleware: Middleware = {
+  onRequest({ request }) {
+    const token = getToken();
+
+    if (token) {
+      request.headers.set('Authorization', `Bearer ${token}`);
+    }
+
+    return request;
+  },
+  onResponse({ request, response }) {
+    if (response.status === 401 && request.headers.has('Authorization')) {
+      setToken(null);
+      window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+    }
+
+    return undefined;
+  },
+};
+
+// The global fetch is read per call so the test stub, installed after start-up, is used.
+const CLIENT_OPTIONS = { baseUrl: window.location.origin, fetch: (request: Request) => fetch(request) };
+
+/** Client for the operations the contract marks `security: []`: it never sends a token. */
+export const publicClient = createClient<Paths>(CLIENT_OPTIONS);
+
+/** Client for signed-in calls: it adds the bearer token. */
+export const client = createClient<Paths>(CLIENT_OPTIONS);
+
+publicClient.use(problemMiddleware);
+// onResponse runs last-registered first, so the 401 sign-out runs before the error is thrown.
+client.use(problemMiddleware, authMiddleware);
+
+export const publicApi = createQueryHooks(publicClient);
 
 /** Message to show for a failed call: the server's own text for ApiError, else `fallback`. */
 export function errorMessage(err: unknown, fallback: string): string {

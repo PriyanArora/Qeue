@@ -5,21 +5,13 @@ interface Reply {
   body?: unknown;
 }
 
-/** Handlers keyed by "METHOD /path", each given the parsed JSON request body. */
-export type Routes = Record<string, (body: unknown) => Reply>;
+/** Handlers keyed by "METHOD /path?query", each given the parsed JSON request body. */
+export type Routes = Record<string, (body: unknown) => Reply | Promise<Reply>>;
 
 let routes: Routes = {};
 let unmockedCalls: string[] = [];
 
-function requestUrl(input: RequestInfo | URL): string {
-  if (typeof input === 'string') {
-    return input;
-  }
-
-  return input instanceof URL ? input.href : input.url;
-}
-
-function replyFor(key: string, init?: RequestInit): Response {
+async function replyFor(key: string, bodyText: string): Promise<Response> {
   const handler = routes[key];
 
   if (!handler) {
@@ -27,18 +19,29 @@ function replyFor(key: string, init?: RequestInit): Response {
     throw new Error(`Unmocked ${key}`);
   }
 
-  const reply = handler(typeof init?.body === 'string' ? JSON.parse(init.body) : undefined);
+  const reply = await handler(bodyText ? JSON.parse(bodyText) : undefined);
   const body = reply.body === undefined ? null : JSON.stringify(reply.body);
   return new Response(body, { status: reply.status ?? 200, headers: { 'Content-Type': 'application/json' } });
+}
+
+/** The "METHOD /path?query" key and body text of a fetch call. */
+async function describeCall(input: RequestInfo | URL, init?: RequestInit): Promise<[string, string]> {
+  if (input instanceof Request) {
+    const url = new URL(input.url);
+    return [`${input.method} ${url.pathname}${url.search}`, await input.clone().text()];
+  }
+
+  const url = typeof input === 'string' ? input : input.href;
+  return [`${init?.method ?? 'GET'} ${url}`, typeof init?.body === 'string' ? init.body : ''];
 }
 
 /** Replaces global fetch with a fake server that knows only the routes a test adds. */
 export function installFetchMock() {
   routes = {};
   unmockedCalls = [];
-  const fetchMock = vi.fn<typeof fetch>((input, init) => {
-    const key = `${init?.method ?? 'GET'} ${requestUrl(input)}`;
-    return Promise.resolve().then(() => replyFor(key, init));
+  const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
+    const [key, bodyText] = await describeCall(input, init);
+    return replyFor(key, bodyText);
   });
   vi.stubGlobal('fetch', fetchMock);
 }

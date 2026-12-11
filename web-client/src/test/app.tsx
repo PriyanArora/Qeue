@@ -2,6 +2,7 @@ import { render } from '@testing-library/react';
 import { createMemoryRouter } from 'react-router';
 import { App } from '@/App';
 import { setToken } from '@/lib/api';
+import { createQueryClient } from '@/lib/query';
 import { routes } from '@/routes';
 import type { EventDetail, User } from '@/lib/types';
 import { mockApi } from '@/test/fetch';
@@ -17,7 +18,7 @@ export function renderApp(entry: Entry, signedInAs?: User) {
   }
 
   const router = createMemoryRouter(routes, { initialEntries: [entry] });
-  render(<App router={router} />);
+  render(<App router={router} queryClient={createQueryClient({ retryDelay: 0 })} />);
   return router;
 }
 
