@@ -65,11 +65,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Build backend images
         run: |
-          docker build -t qeue/identity-service:ci -f services/identity-service/Dockerfile .
-          docker build -t qeue/event-service:ci -f services/event-service/Dockerfile .
-          docker build -t qeue/registration-service:ci -f services/registration-service/Dockerfile .
-          docker build -t qeue/gateway-service:ci -f services/gateway-service/Dockerfile .
-          docker build -t qeue/notification-worker:ci -f services/notification-worker/Dockerfile .
+          for svc in identity-service event-service registration-service gateway-service notification-worker; do
+            docker build -t "qeue/$svc:ci" --build-arg SERVICE="$svc" .
+          done
       - name: Build frontend image
         run: docker build -t qeue/web-client:ci web-client
       - name: Render Kubernetes manifests

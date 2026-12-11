@@ -1,5 +1,7 @@
 *
 !pom.xml
+!mvnw
+!.mvn
 !services
 **/target
 **/node_modules

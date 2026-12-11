@@ -22,7 +22,7 @@ updates:
         patterns: ["*"]
   - package-ecosystem: docker
     directories:
-      - /services/*
+      - /
       - /web-client
     schedule:
       interval: monthly
