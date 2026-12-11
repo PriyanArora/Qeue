@@ -24,7 +24,7 @@ import { ResourceSection } from '@/pages/organizer/tabs/ResourceSection';
 
 const SESSION_STATUSES: SessionStatus[] = ['DRAFT', 'PUBLISHED', 'CANCELLED'];
 
-export function SessionsSection({ eventId, timezone }: { eventId: string; timezone: string }) {
+export function SessionsSection({ eventId, timezone, editable }: { eventId: string; timezone: string; editable: boolean }) {
   const queries = eventQueries(eventId);
   const { data, isPending, error, refetch } = useQuery(queries.sessions);
   const { data: speakers = [] } = useQuery(queries.speakers);
@@ -55,10 +55,12 @@ export function SessionsSection({ eventId, timezone }: { eventId: string; timezo
       title="Sessions"
       description="Build your agenda. Only published sessions show on the public page."
       action={
-        <Button size="sm" onClick={() => setCreating(true)}>
-          <Plus data-icon="inline-start" />
-          Add session
-        </Button>
+        editable ? (
+          <Button size="sm" onClick={() => setCreating(true)}>
+            <Plus data-icon="inline-start" />
+            Add session
+          </Button>
+        ) : null
       }
       loading={isPending}
       error={error}
@@ -67,9 +69,11 @@ export function SessionsSection({ eventId, timezone }: { eventId: string; timezo
       emptyTitle="No sessions yet"
       emptyDescription="Add talks, workshops, and breaks to build your agenda."
       emptyAction={
-        <Button size="sm" onClick={() => setCreating(true)}>
-          Add your first session
-        </Button>
+        editable ? (
+          <Button size="sm" onClick={() => setCreating(true)}>
+            Add your first session
+          </Button>
+        ) : null
       }
     >
       <ItemGroup className="gap-2">
@@ -99,14 +103,16 @@ export function SessionsSection({ eventId, timezone }: { eventId: string; timezo
                   <ItemDescription>Speakers: {s.speakers.map((sp) => sp.name).join(', ')}</ItemDescription>
                 ) : null}
               </ItemContent>
-              <ItemActions>
-                <Button variant="ghost" size="icon-sm" aria-label={`Edit ${s.title}`} onClick={() => setEditing(s)}>
-                  <Pencil />
-                </Button>
-                <Button variant="ghost" size="icon-sm" aria-label={`Remove ${s.title}`} onClick={() => setRemoving(s)}>
-                  <Trash2 />
-                </Button>
-              </ItemActions>
+              {editable ? (
+                <ItemActions>
+                  <Button variant="ghost" size="icon-sm" aria-label={`Edit ${s.title}`} onClick={() => setEditing(s)}>
+                    <Pencil />
+                  </Button>
+                  <Button variant="ghost" size="icon-sm" aria-label={`Remove ${s.title}`} onClick={() => setRemoving(s)}>
+                    <Trash2 />
+                  </Button>
+                </ItemActions>
+              ) : null}
             </Item>
           );
         })}

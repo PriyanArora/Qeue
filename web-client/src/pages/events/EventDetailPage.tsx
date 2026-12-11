@@ -4,7 +4,8 @@ import { AlertCircle, ArrowRight, Building2, CheckCircle2, ClipboardList, Ticket
 import { api, errorMessage, publicApi } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { eventFormatLabel, eventStatusMeta } from '@/lib/labels';
-import { formatDate, formatDateTime, formatTime, hasStarted } from '@/lib/datetime';
+import { formatDate, formatDateTime, formatTime } from '@/lib/datetime';
+import { eventPermissions } from '@/lib/eventPermissions';
 import { Container, PageLoading } from '@/components/layout/Page';
 import { EventBanner } from '@/components/events/EventBanner';
 import { SpeakerCard } from '@/pages/events/SpeakerCard';
@@ -48,8 +49,8 @@ export function EventDetailPage() {
     );
   }
 
-  const cancelled = event.status === 'CANCELLED';
-  const registrationClosed = cancelled || hasStarted(event.startsAt);
+  const { cancelled, registrationOpen } = eventPermissions(event);
+  const registrationClosed = !registrationOpen;
   // Seats come from the server, and an unread figure never shows sold out
   const soldOut = availability?.availableSeats === 0;
   const seatsByType = new Map(availability?.registrationTypes.map((t) => [t.registrationTypeId, t.availableSeats]));
@@ -66,7 +67,7 @@ export function EventDetailPage() {
       <div className="mt-6 flex flex-wrap items-center gap-2">
         <Badge variant="secondary">{event.category}</Badge>
         <Badge variant="outline">{eventFormatLabel[event.eventFormat]}</Badge>
-        {event.status !== 'PUBLISHED' ? (
+        {cancelled ? (
           <Badge variant={eventStatusMeta[event.status].variant}>{eventStatusMeta[event.status].label}</Badge>
         ) : null}
       </div>

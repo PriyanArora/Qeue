@@ -12,6 +12,7 @@ import { eventQueries, organizerEvents } from '@/pages/organizer/eventQueries';
 import { useSave } from '@/pages/organizer/tabs/useSave';
 import { eventFormatLabel, eventStatusMeta } from '@/lib/labels';
 import { formatDate, formatTime } from '@/lib/datetime';
+import { eventPermissions } from '@/lib/eventPermissions';
 import { Container, Breadcrumbs, PageLoading } from '@/components/layout/Page';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { EVENT_TABS, PATHS } from '@/paths';
@@ -71,6 +72,8 @@ export function EventManageLayout() {
   }
 
   const status = eventStatusMeta[event.status];
+  const permissions = eventPermissions(event);
+  const startPassedBeforePublish = permissions.canEditDetailsAndSetup && !permissions.canPublish;
 
   return (
     <>
@@ -93,19 +96,22 @@ export function EventManageLayout() {
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              {event.status === 'PUBLISHED' ? (
+              {permissions.canViewPublicPage ? (
                 <Link to={generatePath(PATHS.event, { eventId: event.id })} className={buttonVariants({ variant: 'outline' })}>
                   View public page
                   <ExternalLink />
                 </Link>
               ) : null}
-              {event.status === 'DRAFT' ? (
+              {startPassedBeforePublish ? (
+                <p className="text-sm text-muted-foreground">The start time has passed. Change the dates to publish.</p>
+              ) : null}
+              {permissions.canPublish ? (
                 <Button onClick={() => setPublishOpen(true)}>
                   <Send data-icon="inline-start" />
                   Publish
                 </Button>
               ) : null}
-              {event.status !== 'CANCELLED' ? (
+              {permissions.canCancel ? (
                 <Button variant="destructive" onClick={() => setCancelOpen(true)}>
                   <Ban data-icon="inline-start" />
                   Cancel event
@@ -143,7 +149,7 @@ export function EventManageLayout() {
           await publish.run();
         }}
         title="Publish this event?"
-        message="Publishing makes the event public and opens registration. You can still edit details afterward."
+        message="Publishing makes the event public and opens registration. Details, registration types and questions lock once it is published."
         confirmLabel="Publish event"
       />
       <ConfirmDialog

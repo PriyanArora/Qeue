@@ -2,21 +2,22 @@ import { fireEvent, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { toast } from 'sonner';
-import { event, organizer, renderApp } from '@/test/app';
+import { draftEvent, event, organizer, renderApp } from '@/test/app';
 import { mockApi, type Routes } from '@/test/fetch';
 
 const detailsPath = `/organizer/events/${event.id}/details`;
+const startedDraft = { ...draftEvent, startsAt: '2020-06-20T13:00:00Z', endsAt: '2020-06-20T21:00:00Z' };
 
 function mockEdit(save: Routes[string]) {
   mockApi({
-    [`GET /api/organizer/events/${event.id}`]: () => ({ body: event }),
+    [`GET /api/organizer/events/${event.id}`]: () => ({ body: draftEvent }),
     [`PUT /api/organizer/events/${event.id}`]: save,
   });
 }
 
 describe('organizer event details', () => {
   it('sends the start typed in the event timezone (Halifax) as an ISO instant', async () => {
-    const save = vi.fn(() => ({ body: event }));
+    const save = vi.fn(() => ({ body: draftEvent }));
     mockEdit(save);
     const user = userEvent.setup();
     renderApp(detailsPath, organizer);
@@ -52,9 +53,9 @@ describe('organizer event details', () => {
     mockApi({
       [`GET /api/organizer/events/${event.id}`]: () => {
         loads += 1;
-        return loads === 1 ? { body: event } : { status: 503, body: { status: 503, detail: 'Event service is down.' } };
+        return loads === 1 ? { body: draftEvent } : { status: 503, body: { status: 503, detail: 'Event service is down.' } };
       },
-      [`PUT /api/organizer/events/${event.id}`]: () => ({ body: event }),
+      [`PUT /api/organizer/events/${event.id}`]: () => ({ body: draftEvent }),
     });
     const user = userEvent.setup();
     renderApp(detailsPath, organizer);
@@ -64,5 +65,33 @@ describe('organizer event details', () => {
     await vi.waitFor(() => expect(warn).toHaveBeenCalledWith('Event service is down.'));
     expect(screen.getByRole('tab', { name: /Agenda/ })).toBeInTheDocument();
     expect(screen.queryByText('Could not load this event')).not.toBeInTheDocument();
+  });
+
+  it('publishedEventDetailsAreReadOnly (WEB7)', async () => {
+    mockApi({ [`GET /api/organizer/events/${event.id}`]: () => ({ body: event }) });
+    renderApp(detailsPath, organizer);
+
+    expect(await screen.findByLabelText('Event title')).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument();
+    expect(screen.getByText(/can no longer be changed/)).toBeInTheDocument();
+  });
+
+  it('publishDialogSaysSetupLocks (WEB7)', async () => {
+    mockApi({ [`GET /api/organizer/events/${event.id}`]: () => ({ body: draftEvent }) });
+    const user = userEvent.setup();
+    renderApp(detailsPath, organizer);
+
+    await user.click(await screen.findByRole('button', { name: 'Publish' }));
+
+    const dialog = await screen.findByRole('alertdialog');
+    expect(dialog).toHaveTextContent('Details, registration types and questions lock once it is published.');
+  });
+
+  it('startedDraftOffersNoPublish (CAP20)', async () => {
+    mockApi({ [`GET /api/organizer/events/${event.id}`]: () => ({ body: startedDraft }) });
+    renderApp(detailsPath, organizer);
+
+    expect(await screen.findByText('The start time has passed. Change the dates to publish.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Publish' })).not.toBeInTheDocument();
   });
 });

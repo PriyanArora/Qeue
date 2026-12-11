@@ -54,6 +54,8 @@ export const event: EventDetail = {
   updatedAt: '2026-01-01T00:00:00Z',
 };
 
+export const draftEvent: EventDetail = { ...event, status: 'DRAFT' };
+
 /** A one-page list response holding `items`, or page `number` of `totalPages` when given. */
 export function pageOf<T>(items: T[], number = 0, totalPages = 1) {
   return { content: items, page: { size: 20, number, totalElements: items.length, totalPages } };

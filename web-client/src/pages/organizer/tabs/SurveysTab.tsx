@@ -8,6 +8,7 @@ import { useSave } from '@/pages/organizer/tabs/useSave';
 import type { Survey, SurveyQuestionRequest } from '@/lib/types';
 import { QUESTION_TYPES, isKeyOf, questionTypeLabel, countLabel } from '@/lib/labels';
 import { formatDateTime } from '@/lib/datetime';
+import { eventPermissions } from '@/lib/eventPermissions';
 import { useEventContext } from '@/pages/organizer/eventContext';
 import { PageLoading } from '@/components/layout/Page';
 import { LoadMoreButton } from '@/components/LoadMoreButton';
@@ -39,6 +40,7 @@ export function SurveysTab() {
   const [submissionsFor, setSubmissionsFor] = useState<Survey | null>(null);
 
   const surveys = data ?? [];
+  const editable = eventPermissions(event).canEditAgendaAndSurveys;
 
   return (
     <div className="flex flex-col gap-5">
@@ -49,10 +51,12 @@ export function SurveysTab() {
             Collect post-event feedback. The newest survey is the one attendees answer.
           </p>
         </div>
-        <Button size="sm" onClick={() => setCreating(true)}>
-          <Plus data-icon="inline-start" />
-          Create survey
-        </Button>
+        {editable ? (
+          <Button size="sm" onClick={() => setCreating(true)}>
+            <Plus data-icon="inline-start" />
+            Create survey
+          </Button>
+        ) : null}
       </div>
 
       {isPending ? (
@@ -71,9 +75,11 @@ export function SurveysTab() {
             <EmptyTitle>No surveys yet</EmptyTitle>
             <EmptyDescription>Create a survey to gather feedback after your event.</EmptyDescription>
           </EmptyHeader>
-          <EmptyContent>
-            <Button size="sm" onClick={() => setCreating(true)}>Create your first survey</Button>
-          </EmptyContent>
+          {editable ? (
+            <EmptyContent>
+              <Button size="sm" onClick={() => setCreating(true)}>Create your first survey</Button>
+            </EmptyContent>
+          ) : null}
         </Empty>
       ) : (
         <ItemGroup className="gap-3">

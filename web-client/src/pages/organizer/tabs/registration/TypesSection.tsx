@@ -17,14 +17,14 @@ import { useSave } from '@/pages/organizer/tabs/useSave';
 import type { RegistrationType, RegistrationTypeRequest } from '@/lib/types';
 import { DEFAULT_CAPACITY, parseWholeNumber } from '@/pages/organizer/tabs/numberField';
 import { useEventContext } from '@/pages/organizer/eventContext';
+import { eventPermissions } from '@/lib/eventPermissions';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { ResourceSection } from '@/pages/organizer/tabs/ResourceSection';
 
 export function TypesSection() {
   const { event } = useEventContext();
   const { data, isPending, error, refetch } = useQuery(eventQueries(event.id).types);
-  // Setup locks once the event is published, the API then answers 409.
-  const editable = event.status === 'DRAFT';
+  const editable = eventPermissions(event).canEditDetailsAndSetup;
   const [editing, setEditing] = useState<RegistrationType | null>(null);
   const [creating, setCreating] = useState(false);
   const [removing, setRemoving] = useState<RegistrationType | null>(null);

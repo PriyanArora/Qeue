@@ -24,7 +24,7 @@ function speakerChanges(eventId: string) {
   return [queries.speakers.queryKey, queries.sessions.queryKey];
 }
 
-export function SpeakersSection({ eventId }: { eventId: string }) {
+export function SpeakersSection({ eventId, editable }: { eventId: string; editable: boolean }) {
   const { data, isPending, error, refetch } = useQuery(eventQueries(eventId).speakers);
   const [editing, setEditing] = useState<Speaker | null>(null);
   const [creating, setCreating] = useState(false);
@@ -51,10 +51,12 @@ export function SpeakersSection({ eventId }: { eventId: string }) {
       title="Speakers"
       description="Add the people presenting at your event, then assign them to sessions."
       action={
-        <Button size="sm" onClick={() => setCreating(true)}>
-          <Plus data-icon="inline-start" />
-          Add speaker
-        </Button>
+        editable ? (
+          <Button size="sm" onClick={() => setCreating(true)}>
+            <Plus data-icon="inline-start" />
+            Add speaker
+          </Button>
+        ) : null
       }
       loading={isPending}
       error={error}
@@ -63,9 +65,11 @@ export function SpeakersSection({ eventId }: { eventId: string }) {
       emptyTitle="No speakers yet"
       emptyDescription="Add speakers to feature them on the public event page."
       emptyAction={
-        <Button size="sm" onClick={() => setCreating(true)}>
-          Add your first speaker
-        </Button>
+        editable ? (
+          <Button size="sm" onClick={() => setCreating(true)}>
+            Add your first speaker
+          </Button>
+        ) : null
       }
     >
       <ItemGroup className="grid grid-cols-1 gap-2 sm:grid-cols-2">
@@ -82,14 +86,16 @@ export function SpeakersSection({ eventId }: { eventId: string }) {
               <ItemDescription>{[sp.title, sp.organization].filter(Boolean).join(' · ')}</ItemDescription>
               {sp.bio ? <ItemDescription className="line-clamp-2">{sp.bio}</ItemDescription> : null}
             </ItemContent>
-            <ItemActions>
-              <Button variant="ghost" size="icon-sm" aria-label={`Edit ${sp.name}`} onClick={() => setEditing(sp)}>
-                <Pencil />
-              </Button>
-              <Button variant="ghost" size="icon-sm" aria-label={`Remove ${sp.name}`} onClick={() => setRemoving(sp)}>
-                <Trash2 />
-              </Button>
-            </ItemActions>
+            {editable ? (
+              <ItemActions>
+                <Button variant="ghost" size="icon-sm" aria-label={`Edit ${sp.name}`} onClick={() => setEditing(sp)}>
+                  <Pencil />
+                </Button>
+                <Button variant="ghost" size="icon-sm" aria-label={`Remove ${sp.name}`} onClick={() => setRemoving(sp)}>
+                  <Trash2 />
+                </Button>
+              </ItemActions>
+            ) : null}
           </Item>
         ))}
       </ItemGroup>

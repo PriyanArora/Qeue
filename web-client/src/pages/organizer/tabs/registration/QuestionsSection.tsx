@@ -18,14 +18,14 @@ import type { RegistrationQuestion, RegistrationQuestionRequest } from '@/lib/ty
 import { QUESTION_TYPES, isKeyOf, questionTypeLabel } from '@/lib/labels';
 import { parseWholeNumber } from '@/pages/organizer/tabs/numberField';
 import { useEventContext } from '@/pages/organizer/eventContext';
+import { eventPermissions } from '@/lib/eventPermissions';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { ResourceSection } from '@/pages/organizer/tabs/ResourceSection';
 
 export function QuestionsSection() {
   const { event } = useEventContext();
   const { data, isPending, error, refetch } = useQuery(eventQueries(event.id).questions);
-  // Setup locks once the event is published, the API then answers 409.
-  const editable = event.status === 'DRAFT';
+  const editable = eventPermissions(event).canEditDetailsAndSetup;
   const [editing, setEditing] = useState<RegistrationQuestion | null>(null);
   const [creating, setCreating] = useState(false);
   const [removing, setRemoving] = useState<RegistrationQuestion | null>(null);

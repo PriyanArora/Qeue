@@ -35,12 +35,14 @@ export function EventForm({
   onSubmit,
   onCancel,
   serverErrors,
+  readOnly = false,
 }: {
   initial?: EventDetail;
   submitLabel: string;
   onSubmit: (body: EventRequest) => Promise<void>;
   onCancel?: () => void;
   serverErrors?: Record<string, string>;
+  readOnly?: boolean;
 }) {
   const tz = initial?.timezone ?? guessTz();
   const [form, setForm] = useState({
@@ -175,175 +177,179 @@ export function EventForm({
 
   return (
     <form onSubmit={(e) => void submit(e)} className="flex flex-col gap-6">
-      <Card>
-        <CardHeader>
-          <CardTitle>Basics</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <FieldGroup>
-            {field('title', 'Event title', text('title', 'qeue Launch Night'))}
-            {field(
-              'description',
-              'Description',
-              <Textarea
-                id="description"
-                rows={5}
-                value={form.description}
-                onChange={(e) => set('description', e.target.value)}
-                placeholder="Tell attendees what to expect…"
-                aria-invalid={!!err('description')}
-              />,
-            )}
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+      <fieldset disabled={readOnly} className="flex flex-col gap-6">
+        <Card>
+          <CardHeader>
+            <CardTitle>Basics</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <FieldGroup>
+              {field('title', 'Event title', text('title', 'qeue Launch Night'))}
               {field(
-                'eventFormat',
-                'Format',
-                <NativeSelect
-                  id="eventFormat"
-                  value={form.eventFormat}
-                  onChange={(e) => isKeyOf(eventFormatLabel, e.target.value) && set('eventFormat', e.target.value)}
-                >
-                  {EVENT_FORMATS.map((f) => (
-                    <NativeSelectOption key={f} value={f}>
-                      {eventFormatLabel[f]}
-                    </NativeSelectOption>
-                  ))}
-                </NativeSelect>,
-              )}
-              {field('category', 'Category', text('category', 'Product, Music, Tech…'))}
-            </div>
-            {field(
-              'bannerImageUrl',
-              'Banner image URL',
-              text('bannerImageUrl', 'https://…'),
-              'Optional. Leave blank for a generated cover.',
-            )}
-          </FieldGroup>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Schedule and capacity</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <FieldGroup>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              {field(
-                'startsAt',
-                'Starts at',
-                <Input
-                  id="startsAt"
-                  type="datetime-local"
-                  value={form.startsAt}
-                  onChange={(e) => set('startsAt', e.target.value)}
-                  aria-invalid={!!err('startsAt')}
+                'description',
+                'Description',
+                <Textarea
+                  id="description"
+                  rows={5}
+                  value={form.description}
+                  onChange={(e) => set('description', e.target.value)}
+                  placeholder="Tell attendees what to expect…"
+                  aria-invalid={!!err('description')}
                 />,
               )}
-              {field(
-                'endsAt',
-                'Ends at',
-                <Input
-                  id="endsAt"
-                  type="datetime-local"
-                  value={form.endsAt}
-                  onChange={(e) => set('endsAt', e.target.value)}
-                  aria-invalid={!!err('endsAt')}
-                />,
-              )}
-              {field(
-                'timezone',
-                'Timezone',
-                <Popover open={tzOpen} onOpenChange={setTzOpen}>
-                  <PopoverTrigger
-                    render={
-                      <Button
-                        id="timezone"
-                        variant="outline"
-                        role="combobox"
-                        aria-expanded={tzOpen}
-                        aria-invalid={!!err('timezone')}
-                        className="w-full justify-between font-normal"
-                      />
-                    }
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                {field(
+                  'eventFormat',
+                  'Format',
+                  <NativeSelect
+                    id="eventFormat"
+                    value={form.eventFormat}
+                    onChange={(e) => isKeyOf(eventFormatLabel, e.target.value) && set('eventFormat', e.target.value)}
                   >
-                    {form.timezone || 'Select a timezone'}
-                    <ChevronsUpDown data-icon="inline-end" className="text-muted-foreground" />
-                  </PopoverTrigger>
-                  <PopoverContent align="start" className="w-(--anchor-width) p-0">
-                    <Command>
-                      <CommandInput placeholder="Search timezones…" />
-                      <CommandList>
-                        <CommandEmpty>No timezone found.</CommandEmpty>
-                        <CommandGroup>
-                          {TIMEZONES.map((zone) => (
-                            <CommandItem
-                              key={zone}
-                              value={zone}
-                              data-checked={zone === form.timezone}
-                              onSelect={(value) => {
-                                set('timezone', value);
-                                setTzOpen(false);
-                              }}
-                            >
-                              {zone}
-                              <Check className={zone === form.timezone ? 'ml-auto' : 'ml-auto opacity-0'} />
-                            </CommandItem>
-                          ))}
-                        </CommandGroup>
-                      </CommandList>
-                    </Command>
-                  </PopoverContent>
-                </Popover>,
-              )}
+                    {EVENT_FORMATS.map((f) => (
+                      <NativeSelectOption key={f} value={f}>
+                        {eventFormatLabel[f]}
+                      </NativeSelectOption>
+                    ))}
+                  </NativeSelect>,
+                )}
+                {field('category', 'Category', text('category', 'Product, Music, Tech…'))}
+              </div>
               {field(
-                'capacity',
-                'Capacity',
-                <Input
-                  id="capacity"
-                  type="number"
-                  min={1}
-                  value={form.capacity}
-                  onChange={(e) => set('capacity', e.target.value)}
-                  aria-invalid={!!err('capacity')}
-                />,
+                'bannerImageUrl',
+                'Banner image URL',
+                text('bannerImageUrl', 'https://…'),
+                'Optional. Leave blank for a generated cover.',
               )}
-            </div>
-          </FieldGroup>
-        </CardContent>
-      </Card>
+            </FieldGroup>
+          </CardContent>
+        </Card>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Venue</CardTitle>
-        </CardHeader>
-        <CardContent>
-          <FieldGroup>
-            {field('venueName', 'Venue name', text('venueName', 'Community Hall'))}
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              {field('venueAddress', 'Address', text('venueAddress', '1 Water Street'))}
-              {field('venueCity', 'City', text('venueCity', 'Halifax'))}
-            </div>
-            {form.eventFormat === 'ONLINE' ? (
-              <FieldDescription>
-                For online events, venue fields are still stored. Use them for the platform name or a note.
-              </FieldDescription>
-            ) : null}
-          </FieldGroup>
-        </CardContent>
-      </Card>
+        <Card>
+          <CardHeader>
+            <CardTitle>Schedule and capacity</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <FieldGroup>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                {field(
+                  'startsAt',
+                  'Starts at',
+                  <Input
+                    id="startsAt"
+                    type="datetime-local"
+                    value={form.startsAt}
+                    onChange={(e) => set('startsAt', e.target.value)}
+                    aria-invalid={!!err('startsAt')}
+                  />,
+                )}
+                {field(
+                  'endsAt',
+                  'Ends at',
+                  <Input
+                    id="endsAt"
+                    type="datetime-local"
+                    value={form.endsAt}
+                    onChange={(e) => set('endsAt', e.target.value)}
+                    aria-invalid={!!err('endsAt')}
+                  />,
+                )}
+                {field(
+                  'timezone',
+                  'Timezone',
+                  <Popover open={tzOpen} onOpenChange={setTzOpen}>
+                    <PopoverTrigger
+                      render={
+                        <Button
+                          id="timezone"
+                          variant="outline"
+                          role="combobox"
+                          aria-expanded={tzOpen}
+                          aria-invalid={!!err('timezone')}
+                          className="w-full justify-between font-normal"
+                        />
+                      }
+                    >
+                      {form.timezone || 'Select a timezone'}
+                      <ChevronsUpDown data-icon="inline-end" className="text-muted-foreground" />
+                    </PopoverTrigger>
+                    <PopoverContent align="start" className="w-(--anchor-width) p-0">
+                      <Command>
+                        <CommandInput placeholder="Search timezones…" />
+                        <CommandList>
+                          <CommandEmpty>No timezone found.</CommandEmpty>
+                          <CommandGroup>
+                            {TIMEZONES.map((zone) => (
+                              <CommandItem
+                                key={zone}
+                                value={zone}
+                                data-checked={zone === form.timezone}
+                                onSelect={(value) => {
+                                  set('timezone', value);
+                                  setTzOpen(false);
+                                }}
+                              >
+                                {zone}
+                                <Check className={zone === form.timezone ? 'ml-auto' : 'ml-auto opacity-0'} />
+                              </CommandItem>
+                            ))}
+                          </CommandGroup>
+                        </CommandList>
+                      </Command>
+                    </PopoverContent>
+                  </Popover>,
+                )}
+                {field(
+                  'capacity',
+                  'Capacity',
+                  <Input
+                    id="capacity"
+                    type="number"
+                    min={1}
+                    value={form.capacity}
+                    onChange={(e) => set('capacity', e.target.value)}
+                    aria-invalid={!!err('capacity')}
+                  />,
+                )}
+              </div>
+            </FieldGroup>
+          </CardContent>
+        </Card>
 
-      <div className="flex items-center justify-end gap-2">
-        {onCancel ? (
-          <Button type="button" variant="ghost" onClick={onCancel} disabled={busy}>
-            Cancel
+        <Card>
+          <CardHeader>
+            <CardTitle>Venue</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <FieldGroup>
+              {field('venueName', 'Venue name', text('venueName', 'Community Hall'))}
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                {field('venueAddress', 'Address', text('venueAddress', '1 Water Street'))}
+                {field('venueCity', 'City', text('venueCity', 'Halifax'))}
+              </div>
+              {form.eventFormat === 'ONLINE' ? (
+                <FieldDescription>
+                  For online events, venue fields are still stored. Use them for the platform name or a note.
+                </FieldDescription>
+              ) : null}
+            </FieldGroup>
+          </CardContent>
+        </Card>
+      </fieldset>
+
+      {readOnly ? null : (
+        <div className="flex items-center justify-end gap-2">
+          {onCancel ? (
+            <Button type="button" variant="ghost" onClick={onCancel} disabled={busy}>
+              Cancel
+            </Button>
+          ) : null}
+          <Button type="submit" disabled={busy}>
+            {busy ? <Spinner data-icon="inline-start" aria-hidden /> : null}
+            {submitLabel}
           </Button>
-        ) : null}
-        <Button type="submit" disabled={busy}>
-          {busy ? <Spinner data-icon="inline-start" aria-hidden /> : null}
-          {submitLabel}
-        </Button>
-      </div>
+        </div>
+      )}
     </form>
   );
 }

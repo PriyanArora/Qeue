@@ -4,7 +4,8 @@ import { generatePath, Link, useParams } from 'react-router';
 import { AlertCircle, CheckCircle2, Ticket } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, ApiError, errorMessage, publicApi } from '@/lib/api';
-import { formatDate, formatTime, hasStarted } from '@/lib/datetime';
+import { formatDate, formatTime } from '@/lib/datetime';
+import { eventPermissions } from '@/lib/eventPermissions';
 import { invalidateEventSeats } from '@/lib/query';
 import type { RegistrationAnswerRequest } from '@/lib/types';
 import { Container, PageHeader, PageLoading } from '@/components/layout/Page';
@@ -101,9 +102,9 @@ export function EventRegisterPage() {
 
   const eventPath = generatePath(PATHS.event, { eventId });
 
-  const cancelled = event.status === 'CANCELLED';
+  const { cancelled, registrationOpen } = eventPermissions(event);
 
-  if (cancelled || hasStarted(event.startsAt)) {
+  if (!registrationOpen) {
     return (
       <Container size="md">
         <Empty className="border">
