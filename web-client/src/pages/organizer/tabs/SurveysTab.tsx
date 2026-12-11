@@ -224,7 +224,7 @@ function CreateSurveyDialog({
         <DialogFooter>
           <DialogClose render={<Button variant="ghost" disabled={busy} />}>Cancel</DialogClose>
           <Button onClick={() => void save()} disabled={busy}>
-            {busy ? <Spinner aria-hidden /> : null}
+            {busy ? <Spinner data-icon="inline-start" aria-hidden /> : null}
             Create survey
           </Button>
         </DialogFooter>

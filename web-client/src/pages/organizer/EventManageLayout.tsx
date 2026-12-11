@@ -61,19 +61,19 @@ export function EventManageLayout() {
 
   if (!event) {
     return (
-          <Container>
-            <Alert variant="destructive">
-              <AlertCircle />
-              <AlertTitle>Could not load this event</AlertTitle>
-              <AlertDescription>{error ?? 'Event not found.'}</AlertDescription>
-              <AlertAction>
-                <Button variant="outline" size="xs" onClick={reload}>
-                  Retry
-                </Button>
-              </AlertAction>
-            </Alert>
-          </Container>
-        );
+      <Container>
+        <Alert variant="destructive">
+          <AlertCircle />
+          <AlertTitle>Could not load this event</AlertTitle>
+          <AlertDescription>{error ?? 'Event not found.'}</AlertDescription>
+          <AlertAction>
+            <Button variant="outline" size="xs" onClick={reload}>
+              Retry
+            </Button>
+          </AlertAction>
+        </Alert>
+      </Container>
+    );
   }
 
   const publish = async () => {
