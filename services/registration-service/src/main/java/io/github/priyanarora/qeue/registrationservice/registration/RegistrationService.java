@@ -184,13 +184,16 @@ public class RegistrationService {
     }
 
     private void saveRegistrationAnswers(UUID registrationId, List<RegistrationAnswerDTO> answers, Instant createdAt) {
-        for (RegistrationAnswerDTO answer : answers) {
-            RegistrationAnswer entity = new RegistrationAnswer();
-            entity.setRegistrationId(registrationId);
-            entity.setQuestionId(answer.questionId());
-            entity.setAnswerText(answer.answerText());
-            entity.setCreatedAt(createdAt);
-            answerRepository.save(entity);
-        }
+        List<RegistrationAnswer> entities = answers.stream()
+                .map(answer -> {
+                    RegistrationAnswer entity = new RegistrationAnswer();
+                    entity.setRegistrationId(registrationId);
+                    entity.setQuestionId(answer.questionId());
+                    entity.setAnswerText(answer.answerText());
+                    entity.setCreatedAt(createdAt);
+                    return entity;
+                })
+                .toList();
+        answerRepository.saveAll(entities);
     }
 }

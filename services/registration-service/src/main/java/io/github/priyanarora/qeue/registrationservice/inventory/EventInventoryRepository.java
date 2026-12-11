@@ -11,6 +11,7 @@ import java.util.UUID;
 
 public interface EventInventoryRepository extends JpaRepository<EventInventory, UUID> {
     /** Every write path takes this lock first, and the Postgres lock_timeout bounds the wait. */
+    // ponytail: one registration at a time per event, use an atomic conditional count UPDATE past that
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select inventory from EventInventory inventory where inventory.eventId = :eventId")
     Optional<EventInventory> findByEventIdForUpdate(@Param("eventId") UUID eventId);

@@ -133,14 +133,17 @@ class SurveySubmissionService {
     }
 
     private void saveSurveyAnswers(UUID submissionId, List<SurveyAnswerDTO> answers) {
-        for (SurveyAnswerDTO answer : answers) {
-            SurveyAnswer entity = new SurveyAnswer();
-            entity.setSubmissionId(submissionId);
-            entity.setQuestionId(answer.questionId());
-            entity.setAnswerText(answer.answerText());
-            entity.setRatingValue(answer.ratingValue());
-            surveyAnswerRepository.save(entity);
-        }
+        List<SurveyAnswer> entities = answers.stream()
+                .map(answer -> {
+                    SurveyAnswer entity = new SurveyAnswer();
+                    entity.setSubmissionId(submissionId);
+                    entity.setQuestionId(answer.questionId());
+                    entity.setAnswerText(answer.answerText());
+                    entity.setRatingValue(answer.ratingValue());
+                    return entity;
+                })
+                .toList();
+        surveyAnswerRepository.saveAll(entities);
     }
 
     /** Loads every submission's answers in one query, not one per row. */
