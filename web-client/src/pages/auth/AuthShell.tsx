@@ -32,7 +32,7 @@ export function AuthShell({
 }) {
   return (
     <div className="grid min-h-screen bg-background lg:grid-cols-2">
-      <div className="flex flex-col px-4 py-8 sm:px-10 lg:px-16">
+      <main id="content" tabIndex={-1} className="flex flex-col px-4 py-8 outline-none sm:px-10 lg:px-16">
         <Logo />
         <div className="flex flex-1 items-center py-10">
           <Card className="mx-auto w-full max-w-sm">
@@ -63,7 +63,7 @@ export function AuthShell({
             </CardContent>
           </Card>
         </div>
-      </div>
+      </main>
 
       <aside className="hidden flex-col justify-between border-l bg-muted/30 p-14 lg:flex">
         <p className="font-mono text-xs uppercase tracking-widest text-muted-foreground">
