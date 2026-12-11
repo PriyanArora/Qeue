@@ -7,6 +7,7 @@ import com.atlassian.oai.validator.model.Response;
 import com.atlassian.oai.validator.report.LevelResolver;
 import com.atlassian.oai.validator.report.ValidationReport;
 import com.atlassian.oai.validator.whitelist.ValidationErrorsWhitelist;
+import io.github.priyanarora.qeue.identityservice.account.LoginLockout;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.micrometer.metrics.test.autoconfigure.AutoConfigureMetrics;
@@ -101,6 +102,9 @@ public abstract class IdentityIntegrationTest {
 
     @MockitoSpyBean
     protected PasswordEncoder passwordEncoder;
+
+    @MockitoSpyBean
+    protected LoginLockout loginLockout;
 
     @TestBean
     private Clock clock;

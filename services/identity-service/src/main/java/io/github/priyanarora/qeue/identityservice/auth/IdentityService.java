@@ -51,11 +51,13 @@ class IdentityService {
     public AuthResponseDTO login(LoginRequestDTO request) {
         String email = request.email();
         Optional<User> user = userRepository.findByEmail(email);
+        // Read on every guess so a locked right password takes as long as a wrong one
+        boolean locked = loginLockout.isLocked(email);
         // Unknown emails still run BCrypt so response time does not reveal which emails exist
         String passwordHash = user.map(User::getPasswordHash).orElse(dummyPasswordHash);
         boolean passwordMatches = passwordEncoder.matches(request.password(), passwordHash);
 
-        if (user.isEmpty() || !passwordMatches || loginLockout.isLocked(email)) {
+        if (user.isEmpty() || !passwordMatches || locked) {
             String userId = user.map(User::getId).map(UUID::toString).orElse(UNKNOWN_USER);
             log.warn("Login failed action=login_failed userId={}", userId);
 

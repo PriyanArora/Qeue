@@ -5,6 +5,7 @@ import io.github.priyanarora.qeue.identityservice.LockRaces;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -26,6 +27,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -42,9 +44,6 @@ class LoginLockoutIntegrationTests extends IdentityIntegrationTest {
 
     @Autowired
     private TransactionTemplate transactionTemplate;
-
-    @Autowired
-    private LoginLockout loginLockout;
 
     @Test
     void tenFailuresLockTheAccount_AUTH25() throws Exception {
@@ -149,6 +148,18 @@ class LoginLockoutIntegrationTests extends IdentityIntegrationTest {
         assertThat(lockedBody).isEqualTo(wrongPasswordBody).isEqualTo(lockedUnknownBody);
         // Each locked request still ran one BCrypt check
         verify(passwordEncoder, times(2)).matches(any(), anyString());
+    }
+
+    @Test
+    void lockCheckRunsBeforeBcryptOnEveryGuess_AUTH26() throws Exception {
+        String email = signedUpEmail("check");
+        clearInvocations(passwordEncoder, loginLockout);
+
+        fail(email, 1);
+
+        InOrder order = inOrder(loginLockout, passwordEncoder);
+        order.verify(loginLockout).isLocked(email);
+        order.verify(passwordEncoder).matches(any(), anyString());
     }
 
     @Test
