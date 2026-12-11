@@ -33,6 +33,13 @@ jobs:
         run: bash .github/scripts/check-copies.sh
       - name: No rule ids in code or poms
         run: bash .github/scripts/check-rule-ids.sh
+      - name: Compose accepts .env.example plus the generated secrets
+        run: IDENTITY_JWT_PRIVATE_KEY=x IDENTITY_JWT_PUBLIC_KEY=x REGISTRATION_TICKET_SECRET=x docker compose --env-file .env.example config -q
+      - name: Compose refuses to start without the secrets
+        run: |
+          if docker compose config -q; then
+            exit 1
+          fi
 
   web:
     runs-on: ubuntu-latest

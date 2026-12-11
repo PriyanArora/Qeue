@@ -1,0 +1,223 @@
+name: qeue
+
+# Timing shared by the Spring services, each adds its own readiness test
+x-spring-healthcheck: &spring-healthcheck
+  interval: 10s
+  timeout: 5s
+  retries: 10
+  start_period: 30s
+
+x-rabbit-env: &rabbit-env
+  RABBITMQ_HOST: rabbitmq
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    mem_limit: 512m
+    environment:
+      POSTGRES_DB: qeue_admin
+      POSTGRES_USER: qeue_admin
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      IDENTITY_DB_NAME: qeue_identity
+      IDENTITY_DB_USERNAME: qeue_identity_user
+      IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD:?}
+      EVENT_DB_NAME: qeue_event
+      EVENT_DB_USERNAME: qeue_event_user
+      EVENT_DB_PASSWORD: ${EVENT_DB_PASSWORD:?}
+      REGISTRATION_DB_NAME: qeue_registration
+      REGISTRATION_DB_USERNAME: qeue_registration_user
+      REGISTRATION_DB_PASSWORD: ${REGISTRATION_DB_PASSWORD:?}
+      NOTIFICATION_DB_NAME: qeue_notification
+      NOTIFICATION_DB_USERNAME: qeue_notification_user
+      NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql
+      - ./deploy/k8s/base/01-create-databases.sh:/docker-entrypoint-initdb.d/01-create-databases.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  rabbitmq:
+    image: rabbitmq:4.4-management-alpine
+    restart: unless-stopped
+    mem_limit: 512m
+    environment:
+      RABBITMQ_ADMIN_PASSWORD: ${RABBITMQ_ADMIN_PASSWORD:?}
+      RABBITMQ_EVENT_PASSWORD: ${RABBITMQ_EVENT_PASSWORD:?}
+      RABBITMQ_REGISTRATION_PASSWORD: ${RABBITMQ_REGISTRATION_PASSWORD:?}
+      RABBITMQ_NOTIFICATION_PASSWORD: ${RABBITMQ_NOTIFICATION_PASSWORD:?}
+    ports:
+      - "127.0.0.1:${RABBITMQ_PORT:-5672}:5672"
+      - "127.0.0.1:${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+      - ./deploy/k8s/base/rabbitmq.conf:/etc/rabbitmq/conf.d/20-qeue.conf:ro
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+  mailpit:
+    image: axllent/mailpit:v1.34
+    restart: unless-stopped
+    mem_limit: 128m
+    ports:
+      - "127.0.0.1:${SMTP_PORT:-1025}:1025"
+      - "127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025"
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+
+  identity-service:
+    build:
+      context: .
+      args:
+        SERVICE: identity-service
+    restart: unless-stopped
+    mem_limit: 512m
+    environment:
+      SPRING_PROFILES_ACTIVE: local
+      IDENTITY_DB_URL: jdbc:postgresql://postgres:5432/qeue_identity
+      IDENTITY_DB_USERNAME: qeue_identity_user
+      IDENTITY_DB_PASSWORD: ${IDENTITY_DB_PASSWORD:?}
+      IDENTITY_JWT_PRIVATE_KEY: ${IDENTITY_JWT_PRIVATE_KEY:?}
+      IDENTITY_JWT_EXPIRATION_MINUTES:
+    healthcheck:
+      <<: *spring-healthcheck
+      # The Java runtime image has no curl, so bash asks for readiness over a plain socket
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/localhost/4001 && printf 'GET /actuator/health/readiness HTTP/1.0\\r\\n\\r\\n' >&3 && head -n1 <&3 | grep -q ' 200 '"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  event-service:
+    build:
+      context: .
+      args:
+        SERVICE: event-service
+    restart: unless-stopped
+    mem_limit: 512m
+    environment:
+      <<: *rabbit-env
+      SPRING_PROFILES_ACTIVE: local
+      EVENT_DB_URL: jdbc:postgresql://postgres:5432/qeue_event
+      EVENT_DB_USERNAME: qeue_event_user
+      EVENT_DB_PASSWORD: ${EVENT_DB_PASSWORD:?}
+      RABBITMQ_USERNAME: qeue_event
+      RABBITMQ_PASSWORD: ${RABBITMQ_EVENT_PASSWORD:?}
+    healthcheck:
+      <<: *spring-healthcheck
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/localhost/4000 && printf 'GET /actuator/health/readiness HTTP/1.0\\r\\n\\r\\n' >&3 && head -n1 <&3 | grep -q ' 200 '"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  registration-service:
+    build:
+      context: .
+      args:
+        SERVICE: registration-service
+    restart: unless-stopped
+    mem_limit: 512m
+    environment:
+      <<: *rabbit-env
+      SPRING_PROFILES_ACTIVE: local
+      REGISTRATION_DB_URL: jdbc:postgresql://postgres:5432/qeue_registration
+      REGISTRATION_DB_USERNAME: qeue_registration_user
+      REGISTRATION_DB_PASSWORD: ${REGISTRATION_DB_PASSWORD:?}
+      RABBITMQ_USERNAME: qeue_registration
+      RABBITMQ_PASSWORD: ${RABBITMQ_REGISTRATION_PASSWORD:?}
+      REGISTRATION_TICKET_SECRET: ${REGISTRATION_TICKET_SECRET:?}
+    healthcheck:
+      <<: *spring-healthcheck
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/localhost/4002 && printf 'GET /actuator/health/readiness HTTP/1.0\\r\\n\\r\\n' >&3 && head -n1 <&3 | grep -q ' 200 '"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+
+  notification-worker:
+    build:
+      context: .
+      args:
+        SERVICE: notification-worker
+    restart: unless-stopped
+    mem_limit: 512m
+    environment:
+      <<: *rabbit-env
+      NOTIFICATION_DB_URL: jdbc:postgresql://postgres:5432/qeue_notification
+      NOTIFICATION_DB_USERNAME: qeue_notification_user
+      NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:?}
+      RABBITMQ_USERNAME: qeue_notification
+      RABBITMQ_PASSWORD: ${RABBITMQ_NOTIFICATION_PASSWORD:?}
+      SMTP_ENABLED: "true"
+      SMTP_HOST: mailpit
+    healthcheck:
+      <<: *spring-healthcheck
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/localhost/4003 && printf 'GET /actuator/health/readiness HTTP/1.0\\r\\n\\r\\n' >&3 && head -n1 <&3 | grep -q ' 200 '"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+      mailpit:
+        condition: service_healthy
+
+  gateway-service:
+    build:
+      context: .
+      args:
+        SERVICE: gateway-service
+    restart: unless-stopped
+    mem_limit: 512m
+    environment:
+      IDENTITY_SERVICE_URL: http://identity-service:4001
+      EVENT_SERVICE_URL: http://event-service:4000
+      REGISTRATION_SERVICE_URL: http://registration-service:4002
+      IDENTITY_JWT_PUBLIC_KEY: ${IDENTITY_JWT_PUBLIC_KEY:?}
+    ports:
+      - "127.0.0.1:${GATEWAY_PORT:-8080}:8080"
+    healthcheck:
+      <<: *spring-healthcheck
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/localhost/8080 && printf 'GET /actuator/health/readiness HTTP/1.0\\r\\n\\r\\n' >&3 && head -n1 <&3 | grep -q ' 200 '"]
+    depends_on:
+      identity-service:
+        condition: service_healthy
+      event-service:
+        condition: service_healthy
+      registration-service:
+        condition: service_healthy
+
+  web-client:
+    build:
+      context: ./web-client
+    restart: unless-stopped
+    mem_limit: 128m
+    ports:
+      - "127.0.0.1:${WEB_CLIENT_PORT:-3000}:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    depends_on:
+      gateway-service:
+        condition: service_healthy
+
+volumes:
+  postgres-data:
+  rabbitmq-data:
