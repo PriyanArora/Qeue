@@ -3,6 +3,8 @@ package io.github.priyanarora.qeue.registrationservice.registration;
 import io.github.priyanarora.qeue.registrationservice.web.CurrentUser;
 
 import jakarta.validation.Valid;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.PagedModel;
 import org.springframework.http.ContentDisposition;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -16,7 +18,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
-import java.util.List;
 import java.util.UUID;
 
 import static org.springframework.http.HttpStatus.CREATED;
@@ -36,8 +37,8 @@ class RegistrationController {
     }
 
     @GetMapping("/me/registrations")
-    public List<RegistrationResponseDTO> listMyRegistrations(CurrentUser user) {
-        return registrationService.listMyRegistrations(user.requireAttendeeId());
+    public PagedModel<RegistrationResponseDTO> listMyRegistrations(CurrentUser user, Pageable page) {
+        return new PagedModel<>(registrationService.listMyRegistrations(user.requireAttendeeId(), page));
     }
 
     @GetMapping("/me/events/{eventId}/registration")
@@ -61,15 +62,15 @@ class RegistrationController {
     }
 
     @GetMapping("/organizer/events/{eventId}/registrations")
-    public List<RegistrationResponseDTO> listOrganizerRegistrations(
+    public PagedModel<RegistrationResponseDTO> listOrganizerRegistrations(
             @PathVariable UUID eventId,
             CurrentUser user,
             @RequestParam(required = false) RegistrationStatus status,
             @RequestParam(required = false) UUID registrationTypeId,
             @RequestParam(required = false) String query,
-            @RequestParam(defaultValue = "createdAtDesc") RegistrationSort sort) {
-        return organizerService.listOrganizerRegistrations(
-                user.requireOrganizerId(), eventId, status, registrationTypeId, query, sort);
+            Pageable page) {
+        return new PagedModel<>(organizerService.listOrganizerRegistrations(
+                user.requireOrganizerId(), eventId, status, registrationTypeId, query, page));
     }
 
     @GetMapping("/organizer/events/{eventId}/registrations/export.csv")

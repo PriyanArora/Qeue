@@ -3,6 +3,10 @@ package io.github.priyanarora.qeue.registrationservice.registration;
 import io.github.priyanarora.qeue.registrationservice.inventory.EventInventory;
 import io.github.priyanarora.qeue.registrationservice.inventory.InventoryAccess;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -36,25 +40,21 @@ class OrganizerRegistrationService {
     }
 
     @Transactional(readOnly = true)
-    public List<RegistrationResponseDTO> listOrganizerRegistrations(
+    public Page<RegistrationResponseDTO> listOrganizerRegistrations(
             UUID organizerId,
             UUID eventId,
             RegistrationStatus status,
             UUID registrationTypeId,
             String query,
-            RegistrationSort sort) {
+            Pageable page) {
         EventInventory inventory = inventoryAccess.findOwned(organizerId, eventId);
         String normalizedQuery = query == null ? "" : query.toLowerCase(Locale.ROOT);
-        // ponytail: text match stays in memory to avoid LIKE escaping, move it into the query past a few thousand rows
-        List<Registration> registrations = registrationRepository
-                .findForOrganizer(eventId, status, registrationTypeId, sort.sort())
-                .stream()
-                .filter(registration -> normalizedQuery.isBlank()
-                        || registration.getAttendeeEmail().toLowerCase(Locale.ROOT).contains(normalizedQuery)
-                        || registration.getAttendeeDisplayNameSnapshot().toLowerCase(Locale.ROOT)
-                                .contains(normalizedQuery))
-                .toList();
-        return responses.toResponses(registrations, id -> inventory);
+        Pageable newestFirst = PageRequest.of(page.getPageNumber(), page.getPageSize(),
+                RegistrationRepository.NEWEST_FIRST);
+        Page<Registration> registrations = registrationRepository
+                .findForOrganizer(eventId, status, registrationTypeId, normalizedQuery, newestFirst);
+        return new PageImpl<>(responses.toResponses(registrations.getContent(), id -> inventory),
+                newestFirst, registrations.getTotalElements());
     }
 
     @Transactional(readOnly = true)

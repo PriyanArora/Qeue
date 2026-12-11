@@ -1,12 +1,13 @@
 package io.github.priyanarora.qeue.registrationservice.survey;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 
-import java.util.List;
 import java.util.UUID;
 
 interface SurveySubmissionRepository extends JpaRepository<SurveySubmission, UUID> {
     boolean existsBySurveyIdAndAttendeeId(UUID surveyId, UUID attendeeId);
 
-    List<SurveySubmission> findByEventIdAndSurveyIdOrderBySubmittedAtDesc(UUID eventId, UUID surveyId);
+    Page<SurveySubmission> findByEventIdAndSurveyId(UUID eventId, UUID surveyId, Pageable page);
 }

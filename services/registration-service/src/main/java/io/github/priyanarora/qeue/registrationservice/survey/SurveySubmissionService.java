@@ -8,6 +8,11 @@ import io.github.priyanarora.qeue.registrationservice.registration.AnswerRules;
 import io.github.priyanarora.qeue.registrationservice.registration.RegistrationRepository;
 import io.github.priyanarora.qeue.registrationservice.registration.RegistrationStatus;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
@@ -30,6 +35,8 @@ import static org.springframework.http.HttpStatus.NOT_FOUND;
 @Service
 class SurveySubmissionService {
     private static final Set<String> YES_NO_ANSWERS = Set.of("YES", "NO");
+    // The id breaks ties so no row repeats or drops between pages
+    private static final Sort NEWEST_FIRST = Sort.by(Sort.Direction.DESC, "submittedAt", "id");
 
     private final RegistrationRepository registrationRepository;
     private final SurveyQuestionInventoryRepository surveyQuestionInventoryRepository;
@@ -79,7 +86,8 @@ class SurveySubmissionService {
     }
 
     @Transactional(readOnly = true)
-    public List<SurveySubmissionResponseDTO> listSurveyResponses(UUID organizerId, UUID eventId, UUID surveyId) {
+    public Page<SurveySubmissionResponseDTO> listSurveyResponses(UUID organizerId, UUID eventId, UUID surveyId,
+                                                                 Pageable page) {
         inventoryAccess.findOwned(organizerId, eventId);
 
         // A survey's questions arrive with SurveyPublished, so an id with none was never published
@@ -87,8 +95,10 @@ class SurveySubmissionService {
             throw new ResponseStatusException(NOT_FOUND, "Survey not found");
         }
 
-        return toResponses(
-                surveySubmissionRepository.findByEventIdAndSurveyIdOrderBySubmittedAtDesc(eventId, surveyId));
+        Pageable newestFirst = PageRequest.of(page.getPageNumber(), page.getPageSize(), NEWEST_FIRST);
+        Page<SurveySubmission> submissions =
+                surveySubmissionRepository.findByEventIdAndSurveyId(eventId, surveyId, newestFirst);
+        return new PageImpl<>(toResponses(submissions.getContent()), newestFirst, submissions.getTotalElements());
     }
 
     /** Answers must match the survey's SurveyPublished questions, and a rating goes only to a rating question. */

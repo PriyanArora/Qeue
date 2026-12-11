@@ -10,6 +10,10 @@ import io.github.priyanarora.qeue.registrationservice.inventory.RegistrationType
 import io.github.priyanarora.qeue.registrationservice.inventory.RegistrationTypeInventoryRepository;
 import io.github.priyanarora.qeue.registrationservice.outbox.RegistrationOutbox;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -60,13 +64,16 @@ public class RegistrationService {
     }
 
     @Transactional(readOnly = true)
-    public List<RegistrationResponseDTO> listMyRegistrations(UUID attendeeId) {
-        List<Registration> registrations = registrationRepository.findByAttendeeIdOrderByCreatedAtDesc(attendeeId);
+    public Page<RegistrationResponseDTO> listMyRegistrations(UUID attendeeId, Pageable page) {
+        Pageable newestFirst = PageRequest.of(page.getPageNumber(), page.getPageSize(),
+                RegistrationRepository.NEWEST_FIRST);
+        Page<Registration> registrations = registrationRepository.findByAttendeeId(attendeeId, newestFirst);
         Map<UUID, EventInventory> inventories = inventoryRepository
                 .findAllById(registrations.stream().map(Registration::getEventId).collect(Collectors.toSet()))
                 .stream()
                 .collect(Collectors.toMap(EventInventory::getEventId, Function.identity()));
-        return responses.toResponses(registrations, inventories::get);
+        return new PageImpl<>(responses.toResponses(registrations.getContent(), inventories::get),
+                newestFirst, registrations.getTotalElements());
     }
 
     @Transactional

@@ -30,15 +30,15 @@ describe('my registrations', () => {
     });
     let listCalls = 0;
     mockApi({
-      'GET /api/me/registrations': async () => {
+      'GET /api/me/registrations?page=0': async () => {
         listCalls += 1;
 
         if (listCalls === 1) {
-          return { body: [registration] };
+          return { body: pageOf([registration]) };
         }
 
         await held;
-        return { body: [] };
+        return { body: pageOf([]) };
       },
       'GET /api/events?page=0': () => ({ body: pageOf([]) }),
       'POST /api/auth/login': () => ({
@@ -66,7 +66,7 @@ describe('my registrations', () => {
 
   it('cancels a registration with POST to its cancel route (CAP13)', async () => {
     mockApi({
-      'GET /api/me/registrations': () => ({ body: [registration] }),
+      'GET /api/me/registrations?page=0': () => ({ body: pageOf([registration]) }),
       'POST /api/registrations/r1/cancel': () => ({ body: { ...registration, status: 'CANCELLED' } }),
     });
     const user = userEvent.setup();

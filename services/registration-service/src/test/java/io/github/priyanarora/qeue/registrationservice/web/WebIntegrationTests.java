@@ -82,10 +82,6 @@ class WebIntegrationTests extends RegistrationIntegrationTest {
                         .headers(organizerHeaders(organizerId))
                         .queryParam("status", "PENDING")))
                 .hasStatus(HttpStatus.BAD_REQUEST);
-        assertThat(mvc.perform(get("/api/organizer/events/{eventId}/registrations", inventory.getEventId())
-                        .headers(organizerHeaders(organizerId))
-                        .queryParam("sort", "nameAsc")))
-                .hasStatus(HttpStatus.BAD_REQUEST);
     }
 
     @Test

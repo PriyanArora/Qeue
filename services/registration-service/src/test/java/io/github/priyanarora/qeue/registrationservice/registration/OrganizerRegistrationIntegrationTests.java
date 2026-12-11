@@ -41,7 +41,7 @@ class OrganizerRegistrationIntegrationTests extends RegistrationIntegrationTest 
     }
 
     @Test
-    void organizerCanFilterSortAndExportRegistrationAnswers() throws Exception {
+    void organizerCanFilterAndExportRegistrationAnswers() throws Exception {
         UUID eventId = UUID.randomUUID();
         UUID organizerId = UUID.randomUUID();
         UUID questionId = UUID.randomUUID();
@@ -66,21 +66,21 @@ class OrganizerRegistrationIntegrationTests extends RegistrationIntegrationTest 
         assertThat(mvc.perform(get("/api/organizer/events/{eventId}/registrations", eventId)
                         .headers(organizerHeaders(organizerId))
                         .queryParam("query", "example.com")
-                        .queryParam("status", "CONFIRMED")
-                        .queryParam("sort", "emailAsc")))
+                        .queryParam("status", "CONFIRMED")))
                 .hasStatusOk()
                 .bodyJson()
-                .hasPathSatisfying("$[*].attendeeEmail",
-                        value -> assertThat(value).asArray().containsExactly("alpha@example.com", "mike@example.com",
+                .hasPathSatisfying("$.content[*].attendeeEmail",
+                        value -> assertThat(value).asArray().containsExactly("mike@example.com", "alpha@example.com",
                                 "zulu@example.com"))
-                .hasPathSatisfying("$[0].answers[0].answerText", value -> assertThat(value).isEqualTo("Vegetarian"));
+                .hasPathSatisfying("$.content[1].answers[0].answerText",
+                        value -> assertThat(value).isEqualTo("Vegetarian"));
 
         assertThat(mvc.perform(get("/api/organizer/events/{eventId}/registrations", eventId)
                         .headers(organizerHeaders(organizerId))
                         .queryParam("registrationTypeId", typeId.toString())))
                 .hasStatusOk()
                 .bodyJson()
-                .hasPathSatisfying("$[*].attendeeEmail",
+                .hasPathSatisfying("$.content[*].attendeeEmail",
                         value -> assertThat(value).asArray().containsExactly("mike@example.com"));
 
         assertThat(mvc.perform(get("/api/organizer/events/{eventId}/registrations/export.csv", eventId)

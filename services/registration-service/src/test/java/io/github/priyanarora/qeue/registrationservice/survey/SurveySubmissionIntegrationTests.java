@@ -117,7 +117,7 @@ class SurveySubmissionIntegrationTests extends RegistrationIntegrationTest {
                         .headers(organizerHeaders(organizerId))))
                 .hasStatusOk()
                 .bodyJson()
-                .hasPathSatisfying("$[0].surveyId", value -> assertThat(value).isEqualTo(surveyId.toString()));
+                .hasPathSatisfying("$.content[0].surveyId", value -> assertThat(value).isEqualTo(surveyId.toString()));
     }
 
     @Test

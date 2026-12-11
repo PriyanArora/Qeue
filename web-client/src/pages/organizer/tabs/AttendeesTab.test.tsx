@@ -2,7 +2,7 @@ import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import type { Registration, RegistrationQuestion } from '@/lib/types';
-import { event, organizer, renderApp } from '@/test/app';
+import { event, organizer, pageOf, renderApp } from '@/test/app';
 import { mockApi } from '@/test/fetch';
 
 const question: RegistrationQuestion = {
@@ -37,7 +37,7 @@ describe('attendees tab', () => {
       [`GET /api/organizer/events/${event.id}`]: () => ({ body: event }),
       [`GET /api/organizer/events/${event.id}/registration-types`]: () => ({ body: [] }),
       [`GET /api/organizer/events/${event.id}/registration-questions`]: () => ({ body: [question] }),
-      [`GET /api/organizer/events/${event.id}/registrations?sort=createdAtDesc`]: () => ({ body: [registration] }),
+      [`GET /api/organizer/events/${event.id}/registrations?page=0`]: () => ({ body: pageOf([registration]) }),
     });
     const user = userEvent.setup();
     renderApp(`/organizer/events/${event.id}/attendees`, organizer);

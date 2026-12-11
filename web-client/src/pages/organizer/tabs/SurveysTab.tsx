@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Plus, Trash2, MessageSquareText, BarChart3, Star } from 'lucide-react';
 import { toast } from 'sonner';
 import { useQuery } from '@tanstack/react-query';
-import { api, client, errorMessage } from '@/lib/api';
+import { api, client, errorMessage, PAGED_LIST } from '@/lib/api';
 import { eventQueries } from '@/pages/organizer/eventQueries';
 import { useSave } from '@/pages/organizer/tabs/useSave';
 import type { Survey, SurveyQuestionRequest } from '@/lib/types';
@@ -10,6 +10,7 @@ import { QUESTION_TYPES, isKeyOf, questionTypeLabel, countLabel } from '@/lib/la
 import { formatDateTime } from '@/lib/datetime';
 import { useEventContext } from '@/pages/organizer/eventContext';
 import { PageLoading } from '@/components/layout/Page';
+import { LoadMoreButton } from '@/components/LoadMoreButton';
 import { Alert, AlertAction, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -245,11 +246,13 @@ function SubmissionsDialog({
   survey: Survey;
   onClose: () => void;
 }) {
-  const { data, isPending, error, refetch } = api.useQuery('get', '/api/organizer/events/{eventId}/surveys/{surveyId}/responses', {
+  const submissionsQuery = api.useInfiniteQuery('get', '/api/organizer/events/{eventId}/surveys/{surveyId}/responses', {
     params: { path: { eventId, surveyId: survey.id } },
-  });
+  }, PAGED_LIST);
+  const { data, isPending, error, refetch } = submissionsQuery;
   const questionById = (id: string) => survey.questions.find((q) => q.id === id);
-  const submissions = data ?? [];
+  const submissions = data?.pages.flatMap((page) => page.content) ?? [];
+  const total = data?.pages[0]?.page.totalElements ?? 0;
 
   return (
     <Dialog open onOpenChange={(open) => {
@@ -260,7 +263,7 @@ function SubmissionsDialog({
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>{survey.title}</DialogTitle>
-          <DialogDescription>{countLabel(submissions.length, 'submission')}</DialogDescription>
+          <DialogDescription>{countLabel(total, 'submission')}</DialogDescription>
         </DialogHeader>
         {isPending ? (
           <PageLoading />
@@ -309,6 +312,7 @@ function SubmissionsDialog({
             ))}
           </ItemGroup>
         )}
+        <LoadMoreButton query={submissionsQuery} />
       </DialogContent>
     </Dialog>
   );
