@@ -16,6 +16,7 @@ const registration: Registration = {
   status: 'CONFIRMED',
   checkInStatus: 'NOT_CHECKED_IN',
   createdAt: '2026-01-01T00:00:00Z',
+  answers: [],
 };
 
 const ticket: Ticket = { registrationId: 'r1', eventId: event.id, ticketCode: 'QEUE-1234', issuedAt: '2026-01-01T00:00:00Z' };
