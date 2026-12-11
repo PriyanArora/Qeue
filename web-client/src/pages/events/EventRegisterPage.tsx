@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { Link, useParams } from 'react-router';
+import { generatePath, Link, useParams } from 'react-router';
 import { AlertCircle, CheckCircle2, Ticket } from 'lucide-react';
 import { toast } from 'sonner';
 import { eventsApi, registrationsApi, ApiError, errorMessage } from '@/lib/api';
@@ -24,6 +24,7 @@ import {
 } from '@/components/ui/field';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Spinner } from '@/components/ui/spinner';
+import { PATHS } from '@/paths';
 
 function idempotencyKey(): string {
   return `reg-${crypto.randomUUID()}`;
@@ -88,7 +89,7 @@ export function EventRegisterPage() {
     );
   }
 
-  const eventPath = `/events/${eventId}`;
+  const eventPath = generatePath(PATHS.event, { eventId });
 
   const cancelled = event.status === 'CANCELLED';
 
@@ -131,7 +132,7 @@ export function EventRegisterPage() {
             </EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
-            <Link to="/my/registrations" className={buttonVariants()}>
+            <Link to={PATHS.myRegistrations} className={buttonVariants()}>
               <Ticket />
               View my tickets
             </Link>
@@ -198,7 +199,7 @@ export function EventRegisterPage() {
       <title>Register | qeue</title>
       <PageHeader
         breadcrumbs={[
-          { label: 'Events', to: '/events' },
+          { label: 'Events', to: PATHS.events },
           { label: event.title, to: eventPath },
           { label: 'Register' },
         ]}

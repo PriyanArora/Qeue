@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router';
+import { generatePath, useNavigate } from 'react-router';
 import { toast } from 'sonner';
 import { organizerApi, ApiError } from '@/lib/api';
 import type { EventRequest } from '@/lib/types';
 import { Container, PageHeader } from '@/components/layout/Page';
 import { EventForm } from '@/pages/organizer/EventForm';
+import { PATHS } from '@/paths';
 
 export function EventCreatePage() {
   const navigate = useNavigate();
@@ -16,7 +17,7 @@ export function EventCreatePage() {
     try {
       const created = await organizerApi.createEvent(body);
       toast.success('Event created as a draft.');
-      void navigate(`/organizer/events/${created.id}`);
+      void navigate(generatePath(PATHS.organizerEvent, { eventId: created.id }));
     } catch (err) {
       if (err instanceof ApiError) {
         toast.error(err.message);
@@ -34,14 +35,14 @@ export function EventCreatePage() {
     <Container size="md">
       <title>Create event | qeue</title>
       <PageHeader
-        breadcrumbs={[{ label: 'Organizer', to: '/organizer' }, { label: 'New event' }]}
+        breadcrumbs={[{ label: 'Organizer', to: PATHS.organizer }, { label: 'New event' }]}
         title="Create an event"
         description="Start as a draft. You can add registration types, speakers, and an agenda before you publish."
       />
       <EventForm
         submitLabel="Create event"
         onSubmit={create}
-        onCancel={() => void navigate('/organizer')}
+        onCancel={() => void navigate(PATHS.organizer)}
         serverErrors={serverErrors}
       />
     </Container>

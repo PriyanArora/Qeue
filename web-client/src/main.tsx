@@ -1,18 +1,18 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter } from 'react-router';
+import { createBrowserRouter } from 'react-router';
 import { App } from '@/App';
-import { AuthProvider } from '@/lib/auth';
-import { Toaster } from '@/components/ui/sonner';
+import { routes } from '@/routes';
 import '@/index.css';
 
-createRoot(document.getElementById('root')!).render(
+const root = document.getElementById('root');
+
+if (!root) {
+  throw new Error('index.html has no #root element');
+}
+
+createRoot(root).render(
   <StrictMode>
-    <BrowserRouter>
-      <AuthProvider>
-        <App />
-        <Toaster />
-      </AuthProvider>
-    </BrowserRouter>
+    <App router={createBrowserRouter(routes)} />
   </StrictMode>
 );

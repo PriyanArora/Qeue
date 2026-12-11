@@ -1,4 +1,4 @@
-import { Link } from 'react-router';
+import { generatePath, Link } from 'react-router';
 import { CalendarDays, MapPin, Users } from 'lucide-react';
 import type { EventSummary } from '@/lib/types';
 import { eventFormatLabel } from '@/lib/labels';
@@ -8,12 +8,13 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EventBanner } from '@/components/events/EventBanner';
+import { PATHS } from '@/paths';
 
 export function EventCard({ event }: { event: EventSummary }) {
   const location =
     event.eventFormat === 'ONLINE' ? 'Online event' : `${event.venueName}, ${event.venueCity}`;
   return (
-    <Link to={`/events/${event.id}`} className="block rounded-xl focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+    <Link to={generatePath(PATHS.event, { eventId: event.id })} className="block rounded-xl focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
       <Card className="h-full pt-0 transition-colors hover:bg-muted/40">
         <AspectRatio ratio={16 / 9}>
           <EventBanner event={event} className="rounded-t-xl" />

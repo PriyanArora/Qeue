@@ -1,4 +1,4 @@
-import { Link } from 'react-router';
+import { generatePath, Link } from 'react-router';
 import { AlertCircle, CalendarPlus, MapPin } from 'lucide-react';
 import { Alert, AlertAction, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -11,6 +11,7 @@ import { useAuth } from '@/lib/auth';
 import { eventFormatLabel, eventStatusMeta } from '@/lib/labels';
 import { formatDate, formatTime } from '@/lib/datetime';
 import { Container, PageHeader, PageLoading } from '@/components/layout/Page';
+import { PATHS } from '@/paths';
 
 export function OrganizerDashboardPage() {
   const { user } = useAuth();
@@ -32,7 +33,7 @@ export function OrganizerDashboardPage() {
         title={`Welcome back, ${user?.displayName?.split(' ')[0] ?? 'organizer'}`}
         description="Create events, manage attendees, and track turnout."
         actions={
-          <Link to="/organizer/events/new" className={buttonVariants()}>
+          <Link to={PATHS.organizerNewEvent} className={buttonVariants()}>
             <CalendarPlus />
             Create event
           </Link>
@@ -75,13 +76,13 @@ export function OrganizerDashboardPage() {
             <EmptyDescription>Create your first event to start collecting registrations.</EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
-            <Link to="/organizer/events/new" className={buttonVariants()}>Create your first event</Link>
+            <Link to={PATHS.organizerNewEvent} className={buttonVariants()}>Create your first event</Link>
           </EmptyContent>
         </Empty>
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {sorted.map((e) => (
-            <Link key={e.id} to={`/organizer/events/${e.id}`} className="rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+            <Link key={e.id} to={generatePath(PATHS.organizerEvent, { eventId: e.id })} className="rounded-xl outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
               <Card className="h-full gap-3 transition-colors hover:bg-muted/50">
                 {e.bannerImageUrl ? (
                   <img src={e.bannerImageUrl} alt="" loading="lazy" className="aspect-[16/7] w-full object-cover" />

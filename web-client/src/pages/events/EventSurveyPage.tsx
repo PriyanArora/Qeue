@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { generatePath, Link, useNavigate, useParams } from 'react-router';
 import { AlertCircle, CheckCircle2, MessageSquareText } from 'lucide-react';
 import { toast } from 'sonner';
 import { eventsApi, registrationsApi, errorMessage } from '@/lib/api';
@@ -13,6 +13,7 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
 import { Spinner } from '@/components/ui/spinner';
+import { PATHS } from '@/paths';
 
 export function EventSurveyPage() {
   const { eventId = '' } = useParams();
@@ -45,7 +46,7 @@ export function EventSurveyPage() {
     return <PageLoading label="Loading survey…" />;
   }
 
-  const eventPath = `/events/${eventId}`;
+  const eventPath = generatePath(PATHS.event, { eventId });
 
   if (failed) {
     return (
@@ -114,7 +115,7 @@ export function EventSurveyPage() {
     e.preventDefault();
 
     if (!isAuthenticated) {
-      void navigate('/login', { state: { from: `${eventPath}/survey` } });
+      void navigate(PATHS.login, { state: { from: generatePath(PATHS.eventSurvey, { eventId }) } });
       return;
     }
 
@@ -160,7 +161,7 @@ export function EventSurveyPage() {
       <title>Survey | qeue</title>
       <PageHeader
         breadcrumbs={[
-          { label: 'Events', to: '/events' },
+          { label: 'Events', to: PATHS.events },
           { label: event.title, to: eventPath },
           { label: 'Survey' },
         ]}

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { generatePath, Link, useNavigate, useParams } from 'react-router';
 import { AlertCircle, ArrowRight, Building2, ClipboardList, Ticket } from 'lucide-react';
 import { eventsApi } from '@/lib/api';
 import { useApi } from '@/hooks/useApi';
@@ -18,6 +18,7 @@ import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/componen
 import { Empty, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
 import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@/components/ui/item';
 import { Separator } from '@/components/ui/separator';
+import { PATHS } from '@/paths';
 
 export function EventDetailPage() {
   const { eventId = '' } = useParams();
@@ -54,13 +55,13 @@ export function EventDetailPage() {
   const activeTypes = (types ?? []).filter((t) => t.active).sort((a, b) => a.sortOrder - b.sortOrder);
   const publishedSpeakers = speakers ?? [];
   const publishedSessions = sessions ?? [];
-  const registerPath = `/events/${eventId}/register`;
+  const registerPath = generatePath(PATHS.eventRegister, { eventId });
 
   const onRegister = () => {
     if (isAuthenticated) {
       void navigate(registerPath);
     } else {
-      void navigate('/login', { state: { from: registerPath } });
+      void navigate(PATHS.login, { state: { from: registerPath } });
     }
   };
 
@@ -181,7 +182,7 @@ export function EventDetailPage() {
                   </Button>
                   <p className="text-center text-xs text-muted-foreground">
                     New here?{' '}
-                    <Link to="/signup" className="underline underline-offset-4 hover:text-foreground">
+                    <Link to={PATHS.signup} className="underline underline-offset-4 hover:text-foreground">
                       Create an account
                     </Link>
                   </p>
@@ -201,7 +202,7 @@ export function EventDetailPage() {
           </Card>
 
           <div className="mt-4 flex flex-col items-center gap-2">
-            <Link to={`/events/${eventId}/survey`} className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
+            <Link to={generatePath(PATHS.eventSurvey, { eventId })} className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
               Took part already? Leave feedback
             </Link>
             <p className="font-mono text-xs text-muted-foreground">Updated {formatDateTime(event.updatedAt)}</p>

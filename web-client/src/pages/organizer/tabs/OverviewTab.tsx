@@ -9,6 +9,7 @@ import { useApi } from '@/hooks/useApi';
 import { useEventContext } from '@/pages/organizer/eventContext';
 import { eventFormatLabel } from '@/lib/labels';
 import { formatDateTime } from '@/lib/datetime';
+import { EVENT_TABS } from '@/paths';
 
 export function OverviewTab() {
   const { event } = useEventContext();
@@ -27,11 +28,11 @@ export function OverviewTab() {
   ] as const;
 
   const checklist = [
-    { label: 'Registration types', count: types?.length, to: 'registration' },
-    { label: 'Registration questions', count: questions?.length, to: 'registration' },
-    { label: 'Speakers', count: speakers?.length, to: 'agenda' },
-    { label: 'Agenda sessions', count: sessions?.length, to: 'agenda' },
-    { label: 'Surveys', count: surveys?.length, to: 'surveys' },
+    { label: 'Registration types', count: types?.length, to: EVENT_TABS.registration.to },
+    { label: 'Registration questions', count: questions?.length, to: EVENT_TABS.registration.to },
+    { label: 'Speakers', count: speakers?.length, to: EVENT_TABS.agenda.to },
+    { label: 'Agenda sessions', count: sessions?.length, to: EVENT_TABS.agenda.to },
+    { label: 'Surveys', count: surveys?.length, to: EVENT_TABS.surveys.to },
   ];
 
   return (

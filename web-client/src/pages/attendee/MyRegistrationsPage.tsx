@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router';
+import { generatePath, Link } from 'react-router';
 import { toast } from 'sonner';
 import {
   AlertCircleIcon,
@@ -35,6 +35,7 @@ import {
 } from '@/components/ui/item';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { TicketModal } from '@/pages/attendee/TicketModal';
+import { PATHS } from '@/paths';
 
 export function MyRegistrationsPage() {
   const { data, initialLoading, error, reload, setData } = useApi((s) => registrationsApi.mine(s), []);
@@ -74,7 +75,7 @@ export function MyRegistrationsPage() {
         title="My tickets"
         description="Your event registrations, tickets, and feedback in one place."
         actions={
-          <Link to="/events" className={buttonVariants({ variant: 'outline' })}>
+          <Link to={PATHS.events} className={buttonVariants({ variant: 'outline' })}>
             <CalendarSearchIcon />
             Find events
           </Link>
@@ -105,7 +106,7 @@ export function MyRegistrationsPage() {
             </EmptyDescription>
           </EmptyHeader>
           <EmptyContent>
-            <Link to="/events" className={buttonVariants({ size: 'sm' })}>
+            <Link to={PATHS.events} className={buttonVariants({ size: 'sm' })}>
               Browse events
             </Link>
           </EmptyContent>
@@ -171,7 +172,7 @@ function RegSection({
                   ) : null}
                 </div>
                 <ItemTitle>
-                  <Link to={`/events/${r.eventId}`} className="text-base hover:underline">
+                  <Link to={generatePath(PATHS.event, { eventId: r.eventId })} className="text-base hover:underline">
                     {r.eventTitle}
                   </Link>
                 </ItemTitle>
@@ -187,7 +188,7 @@ function RegSection({
                   </Button>
                 ) : null}
                 {past ? (
-                  <Link to={`/events/${r.eventId}/survey`} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+                  <Link to={generatePath(PATHS.eventSurvey, { eventId: r.eventId })} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
                     <MessageSquareTextIcon />
                     Survey
                   </Link>

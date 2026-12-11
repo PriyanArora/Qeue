@@ -20,6 +20,7 @@ import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Carousel, CarouselContent, CarouselItem, CarouselNext, CarouselPrevious } from '@/components/ui/carousel';
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty';
+import { PATHS } from '@/paths';
 
 const FEATURES = [
   { icon: CalendarPlus, title: 'Event builder', desc: 'Format, category, banner, venue, timezone, schedule and capacity, with a draft, publish and cancel lifecycle.' },
@@ -51,11 +52,11 @@ export function LandingPage() {
             response.
           </p>
           <div className="mt-8 flex flex-wrap justify-center gap-3">
-            <Link to="/signup" className={buttonVariants({ size: 'lg' })}>
+            <Link to={PATHS.signup} className={buttonVariants({ size: 'lg' })}>
               Get started
               <ArrowRight />
             </Link>
-            <Link to="/events" className={buttonVariants({ variant: 'outline', size: 'lg' })}>
+            <Link to={PATHS.events} className={buttonVariants({ variant: 'outline', size: 'lg' })}>
               Browse events
             </Link>
           </div>
@@ -66,7 +67,7 @@ export function LandingPage() {
         <Container>
           <div className="mb-6 flex items-end justify-between gap-4">
             <h2 className="text-2xl font-semibold tracking-tight">Upcoming events</h2>
-            <Link to="/events" className={buttonVariants({ variant: 'link' })}>
+            <Link to={PATHS.events} className={buttonVariants({ variant: 'link' })}>
               View all
               <ArrowRight />
             </Link>
@@ -94,7 +95,7 @@ export function LandingPage() {
                 <EmptyDescription>Once organizers publish events, they appear here for everyone to browse.</EmptyDescription>
               </EmptyHeader>
               <EmptyContent>
-                <Link to="/signup" className={buttonVariants({ size: 'sm' })}>
+                <Link to={PATHS.signup} className={buttonVariants({ size: 'sm' })}>
                   Become an organizer
                 </Link>
               </EmptyContent>

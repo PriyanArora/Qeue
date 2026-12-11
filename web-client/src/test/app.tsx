@@ -1,28 +1,24 @@
 import { render } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
+import { createMemoryRouter } from 'react-router';
 import { App } from '@/App';
-import { Toaster } from '@/components/ui/sonner';
 import { setToken } from '@/lib/api';
-import { AuthProvider } from '@/lib/auth';
+import { routes } from '@/routes';
 import type { EventDetail, User } from '@/lib/types';
 import { mockApi } from '@/test/fetch';
 
-/** Mounts the real App at `path` with the same providers as main.tsx, signed in as `signedInAs` when given. */
-export function renderApp(path: string, signedInAs?: User) {
+type Entry = string | { pathname: string; state: unknown };
+
+/** Mounts the real App at `entry` with the app's routes, signed in as `signedInAs` when given, and returns its router. */
+export function renderApp(entry: Entry, signedInAs?: User) {
   setToken(signedInAs ? 'test-token' : null);
 
   if (signedInAs) {
     mockApi({ 'GET /api/auth/me': () => ({ body: signedInAs }) });
   }
 
-  return render(
-    <MemoryRouter initialEntries={[path]}>
-      <AuthProvider>
-        <App />
-        <Toaster />
-      </AuthProvider>
-    </MemoryRouter>,
-  );
+  const router = createMemoryRouter(routes, { initialEntries: [entry] });
+  render(<App router={router} />);
+  return router;
 }
 
 export const attendee: User = {

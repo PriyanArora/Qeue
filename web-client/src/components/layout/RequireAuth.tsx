@@ -2,6 +2,7 @@ import { Navigate, Outlet, useLocation } from 'react-router';
 import { useAuth } from '@/lib/auth';
 import type { Role } from '@/lib/types';
 import { PageLoading } from '@/components/layout/Page';
+import { PATHS } from '@/paths';
 
 /** Guards routes by authentication and (optionally) a required role. */
 export function RequireAuth({ role }: { role?: Role }) {
@@ -13,11 +14,11 @@ export function RequireAuth({ role }: { role?: Role }) {
   }
 
   if (!isAuthenticated) {
-    return <Navigate to="/login" state={{ from: location.pathname + location.search }} replace />;
+    return <Navigate to={PATHS.login} state={{ from: location.pathname + location.search }} replace />;
   }
 
   if (role && user?.role !== role) {
-    return <Navigate to="/forbidden" replace />;
+    return <Navigate to={PATHS.forbidden} replace />;
   }
 
   return <Outlet />;

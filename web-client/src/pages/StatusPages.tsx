@@ -1,6 +1,7 @@
 import { Link } from 'react-router';
 import { Container } from '@/components/layout/Page';
 import { buttonVariants } from '@/components/ui/button';
+import { PATHS } from '@/paths';
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
 
 export function NotFoundPage() {
@@ -9,8 +10,8 @@ export function NotFoundPage() {
       code="404"
       title="Page not found"
       description="The page you're looking for doesn't exist or may have moved."
-      primary={{ label: 'Back to home', to: '/' }}
-      secondary={{ label: 'Browse events', to: '/events' }}
+      primary={{ label: 'Back to home', to: PATHS.home }}
+      secondary={{ label: 'Browse events', to: PATHS.events }}
     />
   );
 }
@@ -21,8 +22,8 @@ export function ForbiddenPage() {
       code="403"
       title="You don't have access"
       description="This area is for a different account role. Sign in with the right account to continue."
-      primary={{ label: 'Back to home', to: '/' }}
-      secondary={{ label: 'Sign in', to: '/login' }}
+      primary={{ label: 'Back to home', to: PATHS.home }}
+      secondary={{ label: 'Sign in', to: PATHS.login }}
     />
   );
 }

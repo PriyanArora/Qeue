@@ -1,22 +1,23 @@
 import { Link } from 'react-router';
 import { Separator } from '@/components/ui/separator';
 import { Logo } from '@/components/layout/Logo';
+import { PATHS } from '@/paths';
 
 const COLUMNS: { title: string; links: [string, string][] }[] = [
   {
     title: 'Product',
     links: [
-      ['Browse events', '/events'],
-      ['Create an event', '/organizer/events/new'],
-      ['Organizer dashboard', '/organizer'],
+      ['Browse events', PATHS.events],
+      ['Create an event', PATHS.organizerNewEvent],
+      ['Organizer dashboard', PATHS.organizer],
     ],
   },
   {
     title: 'Account',
     links: [
-      ['Sign in', '/login'],
-      ['Get started', '/signup'],
-      ['My tickets', '/my/registrations'],
+      ['Sign in', PATHS.login],
+      ['Get started', PATHS.signup],
+      ['My tickets', PATHS.myRegistrations],
     ],
   },
 ];
