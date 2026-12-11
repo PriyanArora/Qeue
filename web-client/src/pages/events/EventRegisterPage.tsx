@@ -9,11 +9,11 @@ import { eventPermissions } from '@/lib/eventPermissions';
 import { eventSeatKeys } from '@/lib/query';
 import type { Registration, RegistrationAnswerRequest } from '@/lib/types';
 import { Container, PageHeader, PageLoading } from '@/components/layout/Page';
-import { QuestionField } from '@/pages/events/QuestionField';
+import { QuestionList, requiredAnswerErrors } from '@/pages/events/QuestionList';
+import { OutcomeScreen } from '@/pages/events/OutcomeScreen';
 import { Alert, AlertAction, AlertTitle } from '@/components/ui/alert';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
 import {
   Field,
   FieldContent,
@@ -107,80 +107,43 @@ export function EventRegisterPage() {
 
   if (!registrationOpen) {
     return (
-      <Container size="md">
-        <Empty className="border">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <AlertCircle />
-            </EmptyMedia>
-            <EmptyTitle>Registration closed</EmptyTitle>
-            <EmptyDescription>
-              {cancelled
-                ? 'This event has been cancelled and is no longer accepting registrations.'
-                : 'This event has already started and is no longer accepting registrations.'}
-            </EmptyDescription>
-          </EmptyHeader>
-          <EmptyContent>
-            <Link to={eventPath} className={buttonVariants({ variant: 'outline' })}>
-              Back to event
-            </Link>
-          </EmptyContent>
-        </Empty>
-      </Container>
-    );
-  }
-
-  if (result?.status === 'CANCELLED') {
-    return (
-      <Container size="md">
-        <Empty className="border">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <AlertCircle />
-            </EmptyMedia>
-            <EmptyTitle>This registration was cancelled</EmptyTitle>
-            <EmptyDescription>
-              This form already registered you for {event.title}, and that registration has been cancelled since.
-            </EmptyDescription>
-          </EmptyHeader>
-          <EmptyContent>
-            <Link to={PATHS.myRegistrations} className={buttonVariants()}>
-              <Ticket />
-              View my tickets
-            </Link>
-            <Link to={eventPath} className={buttonVariants({ variant: 'ghost' })}>
-              Back to event
-            </Link>
-          </EmptyContent>
-        </Empty>
-      </Container>
+      <OutcomeScreen
+        icon={AlertCircle}
+        title="Registration closed"
+        description={
+          cancelled
+            ? 'This event has been cancelled and is no longer accepting registrations.'
+            : 'This event has already started and is no longer accepting registrations.'
+        }
+      >
+        <Link to={eventPath} className={buttonVariants({ variant: 'outline' })}>
+          Back to event
+        </Link>
+      </OutcomeScreen>
     );
   }
 
   if (result) {
+    // A replayed key returns the original registration, which may have been cancelled since.
+    const replayCancelled = result.status === 'CANCELLED';
     return (
-      <Container size="md">
-        <Empty className="border">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <CheckCircle2 />
-            </EmptyMedia>
-            <EmptyTitle>You're registered!</EmptyTitle>
-            <EmptyDescription>
-              You're confirmed for {event.title}. Your ticket is in My registrations.
-            </EmptyDescription>
-          </EmptyHeader>
-          <EmptyContent>
-            <Link to={PATHS.myRegistrations} className={buttonVariants()}>
-              <Ticket />
-              View my tickets
-            </Link>
-            <Link to={eventPath} className={buttonVariants({ variant: 'ghost' })}>
-              Back to event
-            </Link>
-          </EmptyContent>
-        </Empty>
-      </Container>
+      <OutcomeScreen
+        icon={replayCancelled ? AlertCircle : CheckCircle2}
+        title={replayCancelled ? 'This registration was cancelled' : "You're registered!"}
+        description={
+          replayCancelled
+            ? `This form already registered you for ${event.title}, and that registration has been cancelled since.`
+            : `You're confirmed for ${event.title}. Your ticket is in My registrations.`
+        }
+      >
+        <Link to={PATHS.myRegistrations} className={buttonVariants()}>
+          <Ticket />
+          View my tickets
+        </Link>
+        <Link to={eventPath} className={buttonVariants({ variant: 'ghost' })}>
+          Back to event
+        </Link>
+      </OutcomeScreen>
     );
   }
 
@@ -191,11 +154,7 @@ export function EventRegisterPage() {
       errs.type = 'Please choose a registration type.';
     }
 
-    for (const q of activeQuestions) {
-      if (q.required && !(answers[q.id] ?? '').trim()) {
-        errs[q.id] = 'This question is required.';
-      }
-    }
+    Object.assign(errs, requiredAnswerErrors(activeQuestions, answers));
 
     setFieldErrors(errs);
     return Object.keys(errs).length === 0;
@@ -279,18 +238,13 @@ export function EventRegisterPage() {
               <CardTitle>A few questions</CardTitle>
             </CardHeader>
             <CardContent className="flex flex-col gap-5">
-              {activeQuestions.map((q) => (
-                <QuestionField
-                  key={q.id}
-                  id={`q-${q.id}`}
-                  label={q.questionText}
-                  type={q.questionType}
-                  required={q.required}
-                  value={answers[q.id] ?? ''}
-                  onChange={(v) => setAnswers((prev) => ({ ...prev, [q.id]: v }))}
-                  error={fieldErrors[q.id]}
-                />
-              ))}
+              <QuestionList
+                idPrefix="q"
+                questions={activeQuestions}
+                answers={answers}
+                onAnswersChange={setAnswers}
+                errors={fieldErrors}
+              />
             </CardContent>
           </Card>
         ) : null}

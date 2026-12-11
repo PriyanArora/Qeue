@@ -5,11 +5,11 @@ import { toast } from 'sonner';
 import { api, ApiError, errorMessage, publicApi } from '@/lib/api';
 import type { SurveyAnswerRequest } from '@/lib/types';
 import { Container, PageHeader, PageLoading } from '@/components/layout/Page';
-import { QuestionField } from '@/pages/events/QuestionField';
+import { QuestionList, requiredAnswerErrors } from '@/pages/events/QuestionList';
+import { OutcomeScreen } from '@/pages/events/OutcomeScreen';
 import { Alert, AlertAction, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button, buttonVariants } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
 import { Spinner } from '@/components/ui/spinner';
 import { PATHS } from '@/paths';
 
@@ -65,45 +65,25 @@ export function EventSurveyPage() {
 
   if (!survey || !event) {
     return (
-      <Container size="md">
-        <Empty className="border">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <MessageSquareText />
-            </EmptyMedia>
-            <EmptyTitle>No active survey</EmptyTitle>
-            <EmptyDescription>
-              There isn't an open survey for this event right now. Check back after the event.
-            </EmptyDescription>
-          </EmptyHeader>
-          <EmptyContent>
-            <Link to={eventPath} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
-              Back to event
-            </Link>
-          </EmptyContent>
-        </Empty>
-      </Container>
+      <OutcomeScreen
+        icon={MessageSquareText}
+        title="No active survey"
+        description="There isn't an open survey for this event right now. Check back after the event."
+      >
+        <Link to={eventPath} className={buttonVariants({ variant: 'outline', size: 'sm' })}>
+          Back to event
+        </Link>
+      </OutcomeScreen>
     );
   }
 
   if (done) {
     return (
-      <Container size="md">
-        <Empty className="border">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <CheckCircle2 />
-            </EmptyMedia>
-            <EmptyTitle>Thank you!</EmptyTitle>
-            <EmptyDescription>Your feedback has been recorded.</EmptyDescription>
-          </EmptyHeader>
-          <EmptyContent>
-            <Link to={eventPath} className={buttonVariants({ variant: 'outline' })}>
-              Back to event
-            </Link>
-          </EmptyContent>
-        </Empty>
-      </Container>
+      <OutcomeScreen icon={CheckCircle2} title="Thank you!" description="Your feedback has been recorded.">
+        <Link to={eventPath} className={buttonVariants({ variant: 'outline' })}>
+          Back to event
+        </Link>
+      </OutcomeScreen>
     );
   }
 
@@ -112,14 +92,7 @@ export function EventSurveyPage() {
   const submit = async (e: FormEvent) => {
     e.preventDefault();
 
-    const errs: Record<string, string> = {};
-
-    for (const q of questions) {
-      if (q.required && !(answers[q.id] ?? '').trim()) {
-        errs[q.id] = 'This question is required.';
-      }
-    }
-
+    const errs = requiredAnswerErrors(questions, answers);
     setFieldErrors(errs);
 
     if (Object.keys(errs).length > 0) {
@@ -164,18 +137,13 @@ export function EventSurveyPage() {
       <form onSubmit={(e) => void submit(e)} noValidate>
         <Card>
           <CardContent className="flex flex-col gap-6">
-            {questions.map((q) => (
-              <QuestionField
-                key={q.id}
-                id={`sq-${q.id}`}
-                label={q.questionText}
-                type={q.questionType}
-                required={q.required}
-                value={answers[q.id] ?? ''}
-                onChange={(v) => setAnswers((prev) => ({ ...prev, [q.id]: v }))}
-                error={fieldErrors[q.id]}
-              />
-            ))}
+            <QuestionList
+              idPrefix="sq"
+              questions={questions}
+              answers={answers}
+              onAnswersChange={setAnswers}
+              errors={fieldErrors}
+            />
           </CardContent>
         </Card>
         <div className="mt-5 flex justify-end">
