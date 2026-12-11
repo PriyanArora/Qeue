@@ -25,7 +25,43 @@ const dietQuestion: RegistrationQuestion = {
   active: true,
 };
 
+const guestQuestion: RegistrationQuestion = {
+  id: 'q2',
+  eventId: event.id,
+  questionText: 'Guest name',
+  questionType: 'TEXT',
+  required: false,
+  sortOrder: 1,
+  active: true,
+};
+
+const TOO_LONG = 'Answer is too long';
+
 describe('event registration', () => {
+  it('serverAnswerErrorShowsUnderItsQuestion (ERR7)', async () => {
+    const optionalDiet = { ...dietQuestion, required: false };
+    mockApi({
+      [`GET /api/events/${event.id}`]: () => ({ body: event }),
+      [`GET /api/events/${event.id}/registration-types`]: () => ({ body: [generalType] }),
+      [`GET /api/events/${event.id}/registration-questions`]: () => ({ body: [optionalDiet, guestQuestion] }),
+      [`POST /api/events/${event.id}/registrations`]: () => ({
+        status: 400,
+        body: { status: 400, detail: 'Validation failed', fields: { 'answers[0].answerText': TOO_LONG } },
+      }),
+    });
+    const user = userEvent.setup();
+    renderApp(`/events/${event.id}/register`, attendee);
+
+    await user.click(await screen.findByRole('radio'));
+    await user.type(screen.getByLabelText(/Guest name/), 'Grace');
+    await user.click(screen.getByRole('button', { name: 'Confirm registration' }));
+
+    const guest = screen.getByLabelText(/Guest name/);
+    await waitFor(() => expect(guest).toHaveAttribute('aria-invalid', 'true'));
+    expect(guest.closest('[data-slot="field"]')).toHaveTextContent(TOO_LONG);
+    expect(screen.getByLabelText(/Dietary needs/)).toHaveAttribute('aria-invalid', 'false');
+  });
+
   it('blocks submit until the required question is answered, then confirms', async () => {
     const sent: unknown[] = [];
 

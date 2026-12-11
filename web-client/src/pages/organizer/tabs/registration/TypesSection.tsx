@@ -4,7 +4,7 @@ import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { FormDialog } from '@/pages/organizer/tabs/FormDialog';
-import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
+import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@/components/ui/item';
 import { Switch } from '@/components/ui/switch';
@@ -13,6 +13,7 @@ import { useQuery } from '@tanstack/react-query';
 import { client } from '@/lib/api';
 import { eventQueries } from '@/pages/organizer/eventQueries';
 import { useSave } from '@/hooks/useSave';
+import { SortOrderField } from '@/pages/organizer/tabs/registration/SortOrderField';
 import type { RegistrationType, RegistrationTypeRequest } from '@/lib/types';
 import { DEFAULT_CAPACITY, parseWholeNumber } from '@/pages/organizer/tabs/numberField';
 import { useEventContext } from '@/pages/organizer/eventContext';
@@ -132,7 +133,7 @@ function TypeDialog({
     active: existing?.active ?? true,
     sortOrder: String(existing?.sortOrder ?? nextSort),
   });
-  const { busy, run } = useSave(
+  const { busy, run, fields } = useSave(
     () => {
       const body: RegistrationTypeRequest = {
         ...form,
@@ -182,44 +183,46 @@ function TypeDialog({
           <FieldLabel htmlFor="type-name">Name</FieldLabel>
           <Input
             id="type-name"
+            aria-invalid={Boolean(fields.name)}
             value={form.name}
             onChange={(e) => setForm({ ...form, name: e.target.value })}
             placeholder="General Admission"
             required
           />
+          <FieldError>{fields.name}</FieldError>
         </Field>
         <Field>
           <FieldLabel htmlFor="type-description">Description</FieldLabel>
           <Textarea
             id="type-description"
+            aria-invalid={Boolean(fields.description)}
             rows={2}
             value={form.description}
             onChange={(e) => setForm({ ...form, description: e.target.value })}
             placeholder="What this type includes"
           />
+          <FieldError>{fields.description}</FieldError>
         </Field>
         <div className="grid grid-cols-2 gap-4">
           <Field>
             <FieldLabel htmlFor="type-capacity">Capacity</FieldLabel>
             <Input
               id="type-capacity"
+              aria-invalid={Boolean(fields.capacity)}
               type="number"
               min={1}
               value={form.capacity}
               onChange={(e) => setForm({ ...form, capacity: e.target.value })}
               required
             />
+            <FieldError>{fields.capacity}</FieldError>
           </Field>
-          <Field>
-            <FieldLabel htmlFor="type-sort">Sort order</FieldLabel>
-            <Input
-              id="type-sort"
-              type="number"
-              min={0}
-              value={form.sortOrder}
-              onChange={(e) => setForm({ ...form, sortOrder: e.target.value })}
-            />
-          </Field>
+          <SortOrderField
+            id="type-sort"
+            value={form.sortOrder}
+            error={fields.sortOrder}
+            onChange={(sortOrder) => setForm({ ...form, sortOrder })}
+          />
         </div>
         <Field orientation="horizontal">
           <Switch id="type-active" checked={form.active} onCheckedChange={(active) => setForm({ ...form, active })} />

@@ -4,7 +4,7 @@ import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { FormDialog } from '@/pages/organizer/tabs/FormDialog';
-import { Field, FieldGroup, FieldLabel } from '@/components/ui/field';
+import { Field, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@/components/ui/item';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
@@ -13,6 +13,7 @@ import { useQuery } from '@tanstack/react-query';
 import { client } from '@/lib/api';
 import { eventQueries } from '@/pages/organizer/eventQueries';
 import { useSave } from '@/hooks/useSave';
+import { SortOrderField } from '@/pages/organizer/tabs/registration/SortOrderField';
 import type { RegistrationQuestion, RegistrationQuestionRequest } from '@/lib/types';
 import { QUESTION_TYPES, isKeyOf, questionTypeLabel } from '@/lib/labels';
 import { parseWholeNumber } from '@/pages/organizer/tabs/numberField';
@@ -129,7 +130,7 @@ function QuestionDialog({
     sortOrder: String(existing?.sortOrder ?? nextSort),
     active: existing?.active ?? true,
   });
-  const { busy, run } = useSave(
+  const { busy, run, fields } = useSave(
     () => {
       const body: RegistrationQuestionRequest = { ...form, sortOrder: Number(form.sortOrder) };
       return existing
@@ -171,17 +172,20 @@ function QuestionDialog({
           <FieldLabel htmlFor="question-text">Question</FieldLabel>
           <Input
             id="question-text"
+            aria-invalid={Boolean(fields.questionText)}
             value={form.questionText}
             onChange={(e) => setForm({ ...form, questionText: e.target.value })}
             placeholder="Any dietary restrictions?"
             required
           />
+          <FieldError>{fields.questionText}</FieldError>
         </Field>
         <div className="grid grid-cols-2 gap-4">
           <Field>
             <FieldLabel htmlFor="question-type">Answer type</FieldLabel>
             <NativeSelect
               id="question-type"
+              aria-invalid={Boolean(fields.questionType)}
               value={form.questionType}
               onChange={(e) => isKeyOf(questionTypeLabel, e.target.value) && setForm({ ...form, questionType: e.target.value })}
             >
@@ -191,17 +195,14 @@ function QuestionDialog({
                 </NativeSelectOption>
               ))}
             </NativeSelect>
+            <FieldError>{fields.questionType}</FieldError>
           </Field>
-          <Field>
-            <FieldLabel htmlFor="question-sort">Sort order</FieldLabel>
-            <Input
-              id="question-sort"
-              type="number"
-              min={0}
-              value={form.sortOrder}
-              onChange={(e) => setForm({ ...form, sortOrder: e.target.value })}
-            />
-          </Field>
+          <SortOrderField
+            id="question-sort"
+            value={form.sortOrder}
+            error={fields.sortOrder}
+            onChange={(sortOrder) => setForm({ ...form, sortOrder })}
+          />
         </div>
         <div className="flex flex-wrap gap-6">
           <Field orientation="horizontal" className="w-auto">

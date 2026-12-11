@@ -4,7 +4,7 @@ import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { SpeakerAvatar } from '@/components/SpeakerAvatar';
 import { Button } from '@/components/ui/button';
 import { FormDialog } from '@/pages/organizer/tabs/FormDialog';
-import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field';
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemMedia, ItemTitle } from '@/components/ui/item';
 import { Textarea } from '@/components/ui/textarea';
@@ -122,7 +122,7 @@ function SpeakerDialog({
     bio: existing?.bio ?? '',
     photoUrl: existing?.photoUrl ?? '',
   });
-  const { busy, run } = useSave(
+  const { busy, run, fields } = useSave(
     () => {
       const payload = { ...form, photoUrl: form.photoUrl?.trim() || undefined };
       return existing
@@ -160,51 +160,61 @@ function SpeakerDialog({
           <FieldLabel htmlFor="speaker-name">Name</FieldLabel>
           <Input
             id="speaker-name"
+            aria-invalid={Boolean(fields.name)}
             value={form.name}
             onChange={(e) => setForm({ ...form, name: e.target.value })}
             placeholder="Ada Lovelace"
             required
           />
+          <FieldError>{fields.name}</FieldError>
         </Field>
         <div className="grid grid-cols-2 gap-4">
           <Field>
             <FieldLabel htmlFor="speaker-title">Title</FieldLabel>
             <Input
               id="speaker-title"
+              aria-invalid={Boolean(fields.title)}
               value={form.title}
               onChange={(e) => setForm({ ...form, title: e.target.value })}
               placeholder="Principal Engineer"
             />
+            <FieldError>{fields.title}</FieldError>
           </Field>
           <Field>
             <FieldLabel htmlFor="speaker-org">Organization</FieldLabel>
             <Input
               id="speaker-org"
+              aria-invalid={Boolean(fields.organization)}
               value={form.organization}
               onChange={(e) => setForm({ ...form, organization: e.target.value })}
               placeholder="qeue"
             />
+            <FieldError>{fields.organization}</FieldError>
           </Field>
         </div>
         <Field>
           <FieldLabel htmlFor="speaker-photo">Photo URL</FieldLabel>
           <Input
             id="speaker-photo"
+            aria-invalid={Boolean(fields.photoUrl)}
             value={form.photoUrl ?? ''}
             onChange={(e) => setForm({ ...form, photoUrl: e.target.value })}
             placeholder="https://…"
           />
           <FieldDescription>Optional. Initials are shown if blank.</FieldDescription>
+          <FieldError>{fields.photoUrl}</FieldError>
         </Field>
         <Field>
           <FieldLabel htmlFor="speaker-bio">Bio</FieldLabel>
           <Textarea
             id="speaker-bio"
+            aria-invalid={Boolean(fields.bio)}
             rows={3}
             value={form.bio}
             onChange={(e) => setForm({ ...form, bio: e.target.value })}
             placeholder="A short bio…"
           />
+          <FieldError>{fields.bio}</FieldError>
         </Field>
       </FieldGroup>
     </FormDialog>

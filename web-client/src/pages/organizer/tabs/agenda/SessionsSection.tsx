@@ -4,7 +4,7 @@ import { Clock, MapPin, Pencil, Plus, Trash2 } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { FormDialog } from '@/pages/organizer/tabs/FormDialog';
-import { Field, FieldDescription, FieldGroup, FieldLabel } from '@/components/ui/field';
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@/components/ui/item';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
@@ -155,7 +155,7 @@ function SessionDialog({
     status: existing?.status ?? 'DRAFT',
     speakerIds: existing?.speakers?.map((s) => s.id) ?? [],
   });
-  const { busy, run } = useSave(
+  const { busy, run, fields } = useSave(
     () => {
       const payload: SessionRequest = {
         title: form.title.trim(),
@@ -215,66 +215,79 @@ function SessionDialog({
           <FieldLabel htmlFor="session-title">Title</FieldLabel>
           <Input
             id="session-title"
+            aria-invalid={Boolean(fields.title)}
             value={form.title}
             onChange={(e) => setForm({ ...form, title: e.target.value })}
             placeholder="Opening keynote"
             required
           />
+          <FieldError>{fields.title}</FieldError>
         </Field>
         <Field>
           <FieldLabel htmlFor="session-description">Description</FieldLabel>
           <Textarea
             id="session-description"
+            aria-invalid={Boolean(fields.description)}
             rows={2}
             value={form.description}
             onChange={(e) => setForm({ ...form, description: e.target.value })}
           />
+          <FieldError>{fields.description}</FieldError>
         </Field>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <Field>
             <FieldLabel htmlFor="session-starts">Starts at</FieldLabel>
             <Input
               id="session-starts"
+              aria-invalid={Boolean(fields.startsAt)}
               type="datetime-local"
               value={form.startsAt}
               onChange={(e) => setForm({ ...form, startsAt: e.target.value })}
               required
             />
+            <FieldError>{fields.startsAt}</FieldError>
           </Field>
           <Field>
             <FieldLabel htmlFor="session-ends">Ends at</FieldLabel>
             <Input
               id="session-ends"
+              aria-invalid={Boolean(fields.endsAt)}
               type="datetime-local"
               value={form.endsAt}
               onChange={(e) => setForm({ ...form, endsAt: e.target.value })}
               required
             />
+            <FieldError>{fields.endsAt}</FieldError>
           </Field>
           <Field>
             <FieldLabel htmlFor="session-room">Room</FieldLabel>
             <Input
               id="session-room"
+              aria-invalid={Boolean(fields.roomName)}
               value={form.roomName}
               onChange={(e) => setForm({ ...form, roomName: e.target.value })}
               placeholder="Main Hall"
             />
+            <FieldError>{fields.roomName}</FieldError>
           </Field>
           <Field>
             <FieldLabel htmlFor="session-capacity">Capacity</FieldLabel>
             <Input
               id="session-capacity"
+              aria-invalid={Boolean(fields.capacity)}
               type="number"
               min={1}
               value={form.capacity}
               onChange={(e) => setForm({ ...form, capacity: e.target.value })}
             />
+            <FieldError>{fields.capacity}</FieldError>
           </Field>
         </div>
         <Field>
           <FieldLabel htmlFor="session-status">Status</FieldLabel>
           <NativeSelect
             id="session-status"
+            aria-invalid={Boolean(fields.status)}
             value={form.status}
             onChange={(e) => isKeyOf(eventStatusMeta, e.target.value) && setForm({ ...form, status: e.target.value })}
           >
@@ -284,6 +297,7 @@ function SessionDialog({
               </NativeSelectOption>
             ))}
           </NativeSelect>
+          <FieldError>{fields.status}</FieldError>
         </Field>
         <Field>
           <FieldLabel id="session-speakers-label">Speakers</FieldLabel>

@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import { event, organizer, renderApp } from '@/test/app';
@@ -41,5 +41,33 @@ describe('cancelled event agenda and surveys', () => {
 
     expect(await screen.findByRole('button', { name: 'View submissions' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Create/ })).not.toBeInTheDocument();
+  });
+});
+
+describe('agenda dialogs', () => {
+  it('dialogShowsServerFieldError (ERR7)', async () => {
+    const base = `/api/organizer/events/${event.id}`;
+    const badPhoto = 'Photo URL must start with https://';
+    mockApi({
+      [`GET ${base}`]: () => ({ body: { ...event, status: 'DRAFT' as const } }),
+      [`GET ${base}/speakers`]: () => ({ body: [] }),
+      [`GET ${base}/sessions`]: () => ({ body: [] }),
+      [`POST ${base}/speakers`]: () => ({
+        status: 400,
+        body: { status: 400, detail: 'Validation failed', fields: { photoUrl: badPhoto } },
+      }),
+    });
+    const user = userEvent.setup();
+    renderApp(`/organizer/events/${event.id}/agenda`, organizer);
+
+    await user.click(await screen.findByRole('button', { name: 'Add speaker' }));
+    await user.type(screen.getByLabelText('Name'), 'Ada Lovelace');
+    await user.type(screen.getByLabelText('Photo URL'), 'http://example.com/ada.png');
+    await user.click(screen.getByRole('button', { name: 'Add speaker' }));
+
+    const photo = screen.getByLabelText('Photo URL');
+    await waitFor(() => expect(photo).toHaveAttribute('aria-invalid', 'true'));
+    expect(photo.closest('[data-slot="field"]')).toHaveTextContent(badPhoto);
+    expect(screen.getByRole('dialog', { name: 'New speaker' })).toBeInTheDocument();
   });
 });

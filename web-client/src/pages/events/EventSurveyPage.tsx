@@ -4,6 +4,7 @@ import { CheckCircle2, MessageSquareText } from 'lucide-react';
 import { toast } from 'sonner';
 import { api, ApiError, errorMessage, publicApi } from '@/lib/api';
 import type { SurveyAnswerRequest } from '@/lib/types';
+import { answerErrors } from '@/lib/fieldErrors';
 import { Container, PageHeader, PageLoading } from '@/components/layout/Page';
 import { QuestionList, requiredAnswerErrors } from '@/pages/events/QuestionList';
 import { OutcomeScreen } from '@/pages/events/OutcomeScreen';
@@ -30,7 +31,6 @@ export function EventSurveyPage() {
 
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-  const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState(false);
 
   if (initialLoading) {
@@ -73,7 +73,7 @@ export function EventSurveyPage() {
 
   const { questions } = survey;
 
-  const submit = async (e: FormEvent) => {
+  const submit = (e: FormEvent) => {
     e.preventDefault();
 
     const errs = requiredAnswerErrors(questions, answers);
@@ -83,27 +83,29 @@ export function EventSurveyPage() {
       return;
     }
 
-    setSubmitting(true);
+    // Blank answers are not sent, so a server error on answers[i] belongs to the i-th sent answer
+    const answerList: SurveyAnswerRequest[] = questions.flatMap<SurveyAnswerRequest>((q) => {
+      const raw = (answers[q.id] ?? '').trim();
 
-    try {
-      const answerList: SurveyAnswerRequest[] = questions.flatMap<SurveyAnswerRequest>((q) => {
-        const raw = (answers[q.id] ?? '').trim();
+      if (!raw) {
+        return [];
+      }
 
-        if (!raw) {
-          return [];
-        }
+      return q.questionType === 'RATING_1_TO_5'
+        ? [{ questionId: q.id, ratingValue: Number(raw) }]
+        : [{ questionId: q.id, answerText: raw }];
+    });
 
-        return q.questionType === 'RATING_1_TO_5'
-          ? [{ questionId: q.id, ratingValue: Number(raw) }]
-          : [{ questionId: q.id, answerText: raw }];
-      });
-      await submitSurvey.mutateAsync({ params: { path: { eventId, surveyId: survey.id } }, body: { answers: answerList } });
-      setDone(true);
-    } catch (err) {
-      toast.error(errorMessage(err, 'Could not submit your response.'));
-    } finally {
-      setSubmitting(false);
-    }
+    submitSurvey.mutate(
+      { params: { path: { eventId, surveyId: survey.id } }, body: { answers: answerList } },
+      {
+        onSuccess: () => setDone(true),
+        onError: (err) => {
+          toast.error(errorMessage(err, 'Could not submit your response.'));
+          setFieldErrors(answerErrors(err, answerList));
+        },
+      },
+    );
   };
 
   return (
@@ -118,7 +120,7 @@ export function EventSurveyPage() {
         title={survey.title}
         description="Help the organizer improve future events. It only takes a minute."
       />
-      <form onSubmit={(e) => void submit(e)} noValidate>
+      <form onSubmit={submit} noValidate>
         <Card>
           <CardContent className="flex flex-col gap-6">
             <QuestionList
@@ -131,8 +133,8 @@ export function EventSurveyPage() {
           </CardContent>
         </Card>
         <div className="mt-5 flex justify-end">
-          <Button type="submit" size="lg" disabled={submitting}>
-            {submitting ? <Spinner data-icon="inline-start" aria-hidden /> : null}
+          <Button type="submit" size="lg" disabled={submitSurvey.isPending}>
+            {submitSurvey.isPending ? <Spinner data-icon="inline-start" aria-hidden /> : null}
             Submit feedback
           </Button>
         </div>
