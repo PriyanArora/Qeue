@@ -63,6 +63,15 @@ class EventPagingIntegrationTests extends EventIntegrationTest {
                                 .isPositive()));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"/api/events", "/api/organizer/events"})
+    void hugePageNumberReturnsEmptyContent_CAP27(String path) throws Exception {
+        assertThat(mvc.perform(get(path).param("page", "30000000").param("size", "100").headers(organizerHeaders())))
+                .hasStatusOk()
+                .bodyJson()
+                .hasPathSatisfying("$.content.length()", value -> assertThat(value).isEqualTo(0));
+    }
+
     @Test
     void tiedSortKeysNeverRepeatAcrossPages_CAP27() throws Exception {
         UUID organizerId = UUID.randomUUID();

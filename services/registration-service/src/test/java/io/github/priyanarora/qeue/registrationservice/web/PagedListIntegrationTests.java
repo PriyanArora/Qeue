@@ -67,6 +67,18 @@ class PagedListIntegrationTests extends RegistrationIntegrationTest {
                 .hasPathSatisfying("$.page.totalElements", value -> assertThat(value).isEqualTo(1));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {MY_REGISTRATIONS, ATTENDEES, SURVEY_RESPONSES})
+    void hugePageNumberReturnsEmptyContent_CAP27(String list) throws Exception {
+        Fixture fixture = fixture();
+
+        assertThat(mvc.perform(listRequest(list, fixture).param("page", "30000000").param("size", "100")))
+                .hasStatusOk()
+                .bodyJson()
+                .hasPathSatisfying("$.content.length()", value -> assertThat(value).isEqualTo(0))
+                .hasPathSatisfying("$.page.totalElements", value -> assertThat(value).isEqualTo(1));
+    }
+
     @Test
     void attendeeSearchFiltersBeforePagingAndMatchesLiterally_CAP27() throws Exception {
         UUID eventId = UUID.randomUUID();

@@ -16,7 +16,9 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 import java.sql.Connection;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -80,6 +82,21 @@ class WebIntegrationTests extends EventIntegrationTest {
                 .hasStatus(HttpStatus.METHOD_NOT_ALLOWED)
                 .hasContentType(MediaType.APPLICATION_PROBLEM_JSON);
         assertMatchesDefaultProblem(result.getResponse());
+    }
+
+    @Test
+    void nulCharacterIsBadRequest_ERR3() throws Exception {
+        Map<String, Object> body = new HashMap<>(objectMapper.readValue(eventRequest("Nul Event", 10), Map.class));
+        body.put("description", "Before\u0000after");
+
+        assertThat(mvc.perform(post("/api/organizer/events")
+                        .headers(organizerHeaders())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(body))))
+                .hasStatus(HttpStatus.BAD_REQUEST)
+                .hasContentType(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .extractingPath("$.detail").isEqualTo("Text contains a character that is not allowed");
     }
 
     @Test

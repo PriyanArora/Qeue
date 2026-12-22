@@ -13,6 +13,7 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -199,6 +200,31 @@ class SurveySubmissionIntegrationTests extends RegistrationIntegrationTest {
         assertThat(submitSurvey(eventId, surveyId, attendeeId, List.of(Map.of("questionId", questionId,
                 "answerText", answerText))))
                 .hasStatus(expectedStatus);
+    }
+
+    @Test
+    void answersOverTheTotalLengthAreRejected_CAP12() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        UUID organizerId = UUID.randomUUID();
+        UUID attendeeId = UUID.randomUUID();
+        UUID surveyId = UUID.randomUUID();
+        List<UUID> questionIds = Stream.generate(UUID::randomUUID).limit(6).toList();
+        inventoryRepository.saveAndFlush(inventory(eventId, organizerId, 5, 0, EventStatus.PUBLISHED));
+        registerAndReadId(eventId, attendeeId, "survey-answers@example.com", "survey-long");
+        eventInventoryConsumer.consumeEventMessage(surveyMessage(eventId, surveyId,
+                questionIds.stream().map(id -> surveyQuestion(id, false, "TEXT")).toList()));
+        List<Map<String, Object>> answers = questionIds.stream()
+                .map(id -> Map.<String, Object>of("questionId", id, "answerText", "a".repeat(4000)))
+                .toList();
+
+        assertBadRequest(submitSurvey(eventId, surveyId, attendeeId, answers),
+                "Answers cannot exceed 20000 characters in total");
+        assertThat(mvc.perform(get("/api/organizer/events/{eventId}/surveys/{surveyId}/responses", eventId, surveyId)
+                        .headers(organizerHeaders(organizerId))))
+                .hasStatusOk()
+                .bodyJson()
+                .extractingPath("$.page.totalElements").isEqualTo(0);
+        assertThat(submitSurvey(eventId, surveyId, attendeeId, answers.subList(0, 5))).hasStatus(HttpStatus.CREATED);
     }
 
     @Test

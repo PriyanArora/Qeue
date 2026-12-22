@@ -93,6 +93,18 @@ class WebIntegrationTests extends RegistrationIntegrationTest {
     }
 
     @Test
+    void nulCharacterIsBadRequest_ERR3() throws Exception {
+        UUID organizerId = UUID.randomUUID();
+        UUID eventId = UUID.randomUUID();
+        inventoryRepository.saveAndFlush(inventory(eventId, organizerId, 5, 0, EventStatus.PUBLISHED));
+
+        assertBadRequest(mvc.perform(get("/api/organizer/events/{eventId}/registrations", eventId)
+                        .headers(organizerHeaders(organizerId))
+                        .queryParam("query", "\u0000")),
+                "Text contains a character that is not allowed");
+    }
+
+    @Test
     void lockWaitPastTimeoutGivesServiceUnavailable() throws Exception {
         UUID eventId = UUID.randomUUID();
         inventoryRepository.saveAndFlush(inventory(eventId, UUID.randomUUID(), 5, 0, EventStatus.PUBLISHED));

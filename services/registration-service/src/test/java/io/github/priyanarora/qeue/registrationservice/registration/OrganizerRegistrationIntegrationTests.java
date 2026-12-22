@@ -14,6 +14,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
@@ -24,10 +26,11 @@ import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 
 class OrganizerRegistrationIntegrationTests extends RegistrationIntegrationTest {
-    // Two full export windows of 500 plus one row
+    // Several full export windows plus one row
     private static final int EXPORT_ROWS = 1001;
     private static final String INSERT_REGISTRATION = "insert into registrations (id, event_id, attendee_id, "
             + "attendee_email, attendee_display_name_snapshot, status, check_in_status, ticket_code_hash, "
@@ -146,6 +149,23 @@ class OrganizerRegistrationIntegrationTests extends RegistrationIntegrationTest 
     }
 
     @Test
+    void csvExportNeutralisesFormulaAfterSemicolon_CAP28() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        UUID organizerId = UUID.randomUUID();
+        inventoryRepository.saveAndFlush(inventory(eventId, organizerId, 5, 0, EventStatus.PUBLISHED));
+        registerNamed(eventId, "x;=1+1");
+        registerNamed(eventId, "x;\"=1+1\"");
+        registerNamed(eventId, "＝1+1");
+
+        String csv = assertThat(mvc.get().uri("/api/organizer/events/{eventId}/registrations/export.csv", eventId)
+                        .headers(organizerHeaders(organizerId)))
+                .hasStatusOk()
+                .actual().getResponse().getContentAsString(StandardCharsets.UTF_8);
+
+        assertThat(csv).contains("\"x;'=1+1\"", "\"x;'\"\"=1+1\"\"\"", "\"'＝1+1\"");
+    }
+
+    @Test
     void csvExportStreamsOneLinePerAttendeePlusHeader_CAP28() throws Exception {
         UUID eventId = UUID.randomUUID();
         UUID organizerId = UUID.randomUUID();
@@ -208,6 +228,17 @@ class OrganizerRegistrationIntegrationTests extends RegistrationIntegrationTest 
                 .hasHeader(HttpHeaders.CONTENT_DISPOSITION,
                         "attachment; filename=\"qeue-event-" + eventId + "-registrations.csv\"")
                 .satisfies(content -> assertThat(content.getResponse().getContentAsString()).isEqualTo(expected));
+    }
+
+    private void registerNamed(UUID eventId, String displayName) throws Exception {
+        HttpHeaders headers = attendeeHeaders(UUID.randomUUID(), "named@example.com");
+        headers.set("X-User-Name", URLEncoder.encode(displayName, StandardCharsets.UTF_8));
+
+        assertThat(mvc.perform(post("/api/events/{eventId}/registrations", eventId)
+                        .headers(headers)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(registrationRequest(UUID.randomUUID().toString()))))
+                .hasStatus(HttpStatus.CREATED);
     }
 
     private static Attendee attendee(String email) {

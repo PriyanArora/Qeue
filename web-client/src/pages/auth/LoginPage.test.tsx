@@ -6,6 +6,8 @@ import { attendee, event, organizer, pageOf, renderApp } from '@/test/app';
 import { mockApi } from '@/test/fetch';
 
 const EXTERNAL_TARGETS: unknown[] = ['//evil.com', '/\\evil.com', 'https://evil.com/x', '\\\\evil.com', '/\t/evil.com', {}];
+// The one answer to every refused login, so it never says which emails exist.
+const REFUSED = 'Invalid email or password, or the email is not confirmed yet';
 
 async function signIn(password: string, entry: Parameters<typeof renderApp>[0] = '/login', email = attendee.email) {
   const user = userEvent.setup();
@@ -43,13 +45,13 @@ describe('login', () => {
     mockApi({
       'POST /api/auth/login': () => ({
         status: 401,
-        body: { title: 'Unauthorized', status: 401, detail: 'Invalid email or password.' },
+        body: { title: 'Unauthorized', status: 401, detail: REFUSED },
       }),
     });
 
     await signIn('wrong');
 
-    expect(await screen.findByText('Invalid email or password.')).toBeInTheDocument();
+    expect(await screen.findByText(REFUSED)).toBeInTheDocument();
     await waitFor(() => expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled());
     expect(document.title).toBe('Sign in | qeue');
     expect(localStorage.getItem(TOKEN_KEY)).toBeNull();
@@ -104,15 +106,15 @@ describe('login', () => {
   it('unverifiedLoginOffersResend (AUTH28)', async () => {
     mockApi({
       'POST /api/auth/login': () => ({
-        status: 403,
-        body: { title: 'Forbidden', status: 403, detail: 'Confirm your email before signing in.' },
+        status: 401,
+        body: { title: 'Unauthorized', status: 401, detail: REFUSED },
       }),
     });
     const user = userEvent.setup();
 
     await signIn('correct-horse');
 
-    expect(await screen.findByText('Confirm your email before signing in.')).toBeInTheDocument();
+    expect(await screen.findByText(REFUSED)).toBeInTheDocument();
     await user.click(screen.getByRole('link', { name: 'Resend the link' }));
     expect(await screen.findByRole('heading', { name: 'Check your email' })).toBeInTheDocument();
     expect(screen.getByLabelText('Email')).toHaveValue(attendee.email);

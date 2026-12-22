@@ -90,6 +90,10 @@ expect "$check" "$prod" '[.[] | select(.kind == "Deployment") | .metadata.name] 
 expect "$check" "$prod" \
   '[.[] | select(.kind == "ConfigMap" and (.metadata.name | test("^web-client-trusted-proxy")))
     | .data["trusted.conf"] | test("^set_real_ip_from [0-9./]+;$")] | length == 1 and all' true
+expect "$check" "$prod" \
+  '[.[] | select(.kind == "NetworkPolicy"
+    and .spec.podSelector == {matchLabels: {"acme.cert-manager.io/http01-solver": "true"}})
+    | .spec.policyTypes == ["Ingress"] and .spec.ingress == [{ports: [{port: 8089}]}]] | length == 1 and all' true
 forbid "$check" "$prod" 'SPRING_PROFILES_ACTIVE'
 forbid "$check" "$base$local_render$(cat web-client/*.conf)" 'Strict-Transport-Security|stsSeconds'
 

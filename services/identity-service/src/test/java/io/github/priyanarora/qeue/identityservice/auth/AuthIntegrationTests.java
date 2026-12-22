@@ -120,7 +120,18 @@ class AuthIntegrationTests extends IdentityIntegrationTest {
                         .content(loginRequest(randomEmail("missing"), "WrongPassword1!"))))
                 .hasStatus(HttpStatus.UNAUTHORIZED)
                 .bodyJson()
-                .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo("Invalid email or password"));
+                .hasPathSatisfying("$.detail", value -> assertThat(value)
+                        .isEqualTo("Invalid email or password, or the email is not confirmed yet"));
+    }
+
+    @Test
+    void nulCharacterIsBadRequest_ERR3() throws Exception {
+        assertThat(signUp(randomEmail("nul"), "Nul\u0000User", "ATTENDEE"))
+                .hasStatus(HttpStatus.BAD_REQUEST)
+                .hasContentType(MediaType.APPLICATION_PROBLEM_JSON)
+                .bodyJson()
+                .hasPathSatisfying("$.detail",
+                        value -> assertThat(value).isEqualTo("Text contains a character that is not allowed"));
     }
 
     @Test

@@ -15,6 +15,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -38,11 +39,13 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 class EmailVerificationIntegrationTests extends IdentityIntegrationTest {
     private static final String WRONG_PASSWORD = "WrongPassword1!";
     private static final String VERIFICATION_ROUTING_KEY = "account.verification-requested.v1";
-    private static final String UNVERIFIED_DETAIL = "Confirm your email before signing in.";
+    private static final String LOGIN_REFUSED =
+            "Invalid email or password, or the email is not confirmed yet";
     private static final String INVALID_LINK = "This link is invalid or has expired.";
     private static final Duration TOKEN_LIFETIME = Duration.ofHours(24);
+    private static final Duration CAP_WINDOW = Duration.ofHours(1);
     private static final Duration COOLDOWN = Duration.ofMinutes(5);
-    private static final int DAILY_CAP = 5;
+    private static final int HOURLY_CAP = 5;
     private static final String OTHER_PASSWORD = "AnotherPassword9!";
     private static final int MAX_FAILURES = 10;
     private static final Duration LOCK = Duration.ofMinutes(15);
@@ -149,14 +152,31 @@ class EmailVerificationIntegrationTests extends IdentityIntegrationTest {
         assertThat(signUp(email, "Unverified User", "ATTENDEE")).hasStatus(HttpStatus.ACCEPTED);
 
         assertThat(login(email, PASSWORD))
-                .hasStatus(HttpStatus.FORBIDDEN)
+                .hasStatus(HttpStatus.UNAUTHORIZED)
                 .hasContentType(MediaType.APPLICATION_PROBLEM_JSON)
                 .bodyJson()
-                .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo(UNVERIFIED_DETAIL));
+                .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo(LOGIN_REFUSED));
         assertThat(login(email, WRONG_PASSWORD))
                 .hasStatus(HttpStatus.UNAUTHORIZED)
                 .bodyJson()
-                .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo("Invalid email or password"));
+                .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo(LOGIN_REFUSED));
+    }
+
+    @Test
+    void signUpThenLoginHidesWhichEmailsAreVerified_AUTH28() throws Exception {
+        String verified = randomEmail("probe-verified");
+        createVerifiedUser(verified, "Real Owner", "ATTENDEE");
+        String fresh = randomEmail("probe-new");
+        assertThat(signUpWith(verified, OTHER_PASSWORD, "Prober", "ATTENDEE")).hasStatus(HttpStatus.ACCEPTED);
+        assertThat(signUpWith(fresh, OTHER_PASSWORD, "Prober", "ATTENDEE")).hasStatus(HttpStatus.ACCEPTED);
+        clearInvocations(passwordEncoder);
+
+        String verifiedAnswer = refusal(login(verified, OTHER_PASSWORD));
+        String freshAnswer = refusal(login(fresh, OTHER_PASSWORD));
+
+        assertThat(freshAnswer).isEqualTo(verifiedAnswer);
+        // Each login ran one BCrypt check, so both take about as long
+        verify(passwordEncoder, times(2)).matches(any(), anyString());
     }
 
     @Test
@@ -304,22 +324,46 @@ class EmailVerificationIntegrationTests extends IdentityIntegrationTest {
     }
 
     @Test
-    void dailyCapStopsNewLinks_AUTH31() {
+    void hourlyCapStopsNewLinks_AUTH31() {
         String email = randomEmail("cap");
         Instant start = CLOCK.instant();
         UUID userId = signUpUnverified(email);
 
         // Each resend lands exactly as the cooldown ends, until the cap is reached
-        for (int link = 1; link <= DAILY_CAP; link++) {
+        for (int link = 1; link <= HOURLY_CAP; link++) {
             CLOCK.setInstant(start.plus(COOLDOWN.multipliedBy(link)));
             assertThat(resend(email)).hasStatus(HttpStatus.ACCEPTED);
         }
 
-        assertThat(outboxRowsFor(userId)).hasSize(DAILY_CAP);
-        CLOCK.setInstant(start.plus(Duration.ofDays(1)));
+        assertThat(outboxRowsFor(userId)).hasSize(HOURLY_CAP);
+        CLOCK.setInstant(start.plus(CAP_WINDOW).minusMillis(1));
         assertThat(resend(email)).hasStatus(HttpStatus.ACCEPTED);
-        assertThat(outboxRowsFor(userId)).hasSize(DAILY_CAP + 1);
+        assertThat(outboxRowsFor(userId)).hasSize(HOURLY_CAP);
+
+        CLOCK.setInstant(start.plus(CAP_WINDOW));
+        assertThat(resend(email)).hasStatus(HttpStatus.ACCEPTED);
+        assertThat(outboxRowsFor(userId)).hasSize(HOURLY_CAP + 1);
         assertThat(confirm(latestToken(userId))).hasStatus(HttpStatus.NO_CONTENT);
+    }
+
+    @Test
+    void ownerCanSignUpAnHourAfterSomeoneSpentTheCap_AUTH31() {
+        String email = randomEmail("cap-sign-up");
+        Instant start = CLOCK.instant();
+
+        for (int link = 0; link < HOURLY_CAP; link++) {
+            CLOCK.setInstant(start.plus(COOLDOWN.multipliedBy(link)));
+            assertThat(signUpWith(email, OTHER_PASSWORD, "Attacker", "ORGANIZER")).hasStatus(HttpStatus.ACCEPTED);
+        }
+
+        UUID userId = userIdOf(email);
+        assertThat(outboxRowsFor(userId)).hasSize(HOURLY_CAP);
+        CLOCK.setInstant(start.plus(CAP_WINDOW));
+        assertThat(signUp(email, "Inbox Owner", "ATTENDEE")).hasStatus(HttpStatus.ACCEPTED);
+
+        assertThat(outboxRowsFor(userId)).hasSize(HOURLY_CAP + 1);
+        assertThat(confirm(latestToken(userId))).hasStatus(HttpStatus.NO_CONTENT);
+        assertThat(login(email, PASSWORD)).hasStatusOk();
     }
 
     @Test
@@ -462,6 +506,14 @@ class EmailVerificationIntegrationTests extends IdentityIntegrationTest {
         return mvc.perform(post("/api/auth/verify/resend")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(Map.of("email", email))));
+    }
+
+    /** The 401 body without the request id, which differs on every request. */
+    private String refusal(MvcTestResult result) throws Exception {
+        assertThat(result).hasStatus(HttpStatus.UNAUTHORIZED);
+        ObjectNode problem = (ObjectNode) objectMapper.readTree(body(result));
+        problem.remove("requestId");
+        return problem.toString();
     }
 
     private static String body(MvcTestResult result) throws Exception {
