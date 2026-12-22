@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.jpa.repository.QueryHints;
 import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -26,10 +27,12 @@ public interface RegistrationRepository extends JpaRepository<Registration, UUID
 
     Optional<Registration> findByAttendeeIdAndIdempotencyKey(UUID attendeeId, String idempotencyKey);
 
+    long countByAttendeeIdAndCreatedAtAfter(UUID attendeeId, Instant createdAfter);
+
     Page<Registration> findByAttendeeId(UUID attendeeId, Pageable page);
 
     /** Reads the event's registrations newest first through a cursor, so the caller holds one window at a time. */
-    @QueryHints(@QueryHint(name = HibernateHints.HINT_FETCH_SIZE, value = "500"))
+    @QueryHints(@QueryHint(name = HibernateHints.HINT_FETCH_SIZE, value = "100"))
     @Query("""
             select registration from Registration registration
             where registration.eventId = :eventId

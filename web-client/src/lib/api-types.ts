@@ -180,7 +180,7 @@ export interface components {
             password: string;
         };
         ChangePasswordRequest: {
-            /** @description A wrong one gets 400 and counts as a failed login. */
+            /** @description A wrong one gets 400 and counts as a failed login. A password reset meanwhile also gets 400. */
             currentPassword: string;
             /** @description 15 to 64 characters, at most 72 UTF-8 bytes, not a common password. */
             newPassword: string;
@@ -285,16 +285,6 @@ export interface components {
                 "application/problem+json": components["schemas"]["ProblemDetail"];
             };
         };
-        /** @description Wrong role, a survey submit without a confirmed registration, or a sign-in before the email is verified. */
-        Forbidden: {
-            headers: {
-                "X-Request-ID": components["headers"]["RequestId"];
-                [name: string]: unknown;
-            };
-            content: {
-                "application/problem+json": components["schemas"]["ProblemDetail"];
-            };
-        };
     };
     parameters: never;
     requestBodies: never;
@@ -319,7 +309,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Same answer for a new and a taken email. A new or unverified account takes these details and gets a verification email, at most one every 5 minutes and 5 a day. */
+            /** @description Same answer for a new and a taken email. A new or unverified account takes these details and gets a verification email, at most one every 5 minutes and 5 an hour. */
             202: {
                 headers: {
                     [name: string]: unknown;
@@ -357,7 +347,6 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
             429: components["responses"]["TooManyRequests"];
             502: components["responses"]["BadGateway"];
             503: components["responses"]["ServiceUnavailable"];
@@ -404,7 +393,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Same answer for any email. Only an unverified account gets a new link, which replaces the older one, at most one every 5 minutes and 5 a day. */
+            /** @description Same answer for any email. Only an unverified account gets a new link, which replaces the older one, at most one every 5 minutes and 5 an hour. */
             202: {
                 headers: {
                     [name: string]: unknown;
@@ -431,7 +420,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Same answer for any email. An existing account gets a reset link, which replaces the older one, at most one every 5 minutes and 5 a day. */
+            /** @description Same answer for any email. Only a verified account gets a reset link, which replaces the older one, at most one every 5 minutes and 5 an hour. */
             202: {
                 headers: {
                     [name: string]: unknown;
@@ -485,7 +474,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Password changed. Every outstanding link stops working; the caller stays signed in. */
+            /** @description Password changed. An emailed reset link keeps working; the caller stays signed in. */
             204: {
                 headers: {
                     [name: string]: unknown;
@@ -1012,7 +1001,13 @@ export interface components {
             roomName: string;
             capacity: number;
             status: components["schemas"]["SessionStatus"];
-            speakers: components["schemas"]["Speaker"][];
+            /** @description Each speaker's id and name. The speakers list has their full profiles. */
+            speakers: components["schemas"]["SessionSpeaker"][];
+        };
+        SessionSpeaker: {
+            /** Format: uuid */
+            id: string;
+            name: string;
         };
         SurveyRequest: {
             title: string;
@@ -1207,7 +1202,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["ProblemDetail"];
             };
         };
-        /** @description Wrong role, a survey submit without a confirmed registration, or a sign-in before the email is verified. */
+        /** @description Wrong role, or a survey submit without a confirmed registration. */
         Forbidden: {
             headers: {
                 "X-Request-ID": components["headers"]["RequestId"];
@@ -1253,7 +1248,7 @@ export interface components {
         TypeId: string;
         SpeakerId: string;
         SessionId: string;
-        /** @description The page number, from 0. A page past the last has empty `content`. */
+        /** @description The page number, from 0. A page past the last has empty `content`. A very large number is lowered to the last page the server can address. */
         Page: number;
         /** @description Items per page. A larger size is clamped to 100. */
         Size: number;
@@ -1302,7 +1297,7 @@ export interface operations {
     listPublishedEvents: {
         parameters: {
             query?: {
-                /** @description The page number, from 0. A page past the last has empty `content`. */
+                /** @description The page number, from 0. A page past the last has empty `content`. A very large number is lowered to the last page the server can address. */
                 page?: components["parameters"]["Page"];
                 /** @description Items per page. A larger size is clamped to 100. */
                 size?: components["parameters"]["Size"];
@@ -1454,7 +1449,7 @@ export interface operations {
     listOrganizerEvents: {
         parameters: {
             query?: {
-                /** @description The page number, from 0. A page past the last has empty `content`. */
+                /** @description The page number, from 0. A page past the last has empty `content`. A very large number is lowered to the last page the server can address. */
                 page?: components["parameters"]["Page"];
                 /** @description Items per page. A larger size is clamped to 100. */
                 size?: components["parameters"]["Size"];
@@ -2201,6 +2196,7 @@ export interface components {
             idempotencyKey: string;
             /** Format: uuid */
             registrationTypeId?: string | null;
+            /** @description The answer texts hold at most 20 000 characters in total. */
             answers?: components["schemas"]["RegistrationAnswerRequest"][];
         };
         RegistrationAnswerRequest: {
@@ -2295,6 +2291,7 @@ export interface components {
             registrationId: string | null;
         };
         SurveySubmissionRequest: {
+            /** @description The answer texts hold at most 20 000 characters in total. */
             answers: components["schemas"]["SurveyAnswerRequest"][];
         };
         SurveyAnswerRequest: {
@@ -2390,7 +2387,7 @@ export interface components {
                 "application/problem+json": components["schemas"]["ProblemDetail"];
             };
         };
-        /** @description Wrong role, a survey submit without a confirmed registration, or a sign-in before the email is verified. */
+        /** @description Wrong role, or a survey submit without a confirmed registration. */
         Forbidden: {
             headers: {
                 "X-Request-ID": components["headers"]["RequestId"];
@@ -2455,7 +2452,7 @@ export interface components {
         RegistrationId: string;
         SurveyId: string;
         EventId: string;
-        /** @description The page number, from 0. A page past the last has empty `content`. */
+        /** @description The page number, from 0. A page past the last has empty `content`. A very large number is lowered to the last page the server can address. */
         Page: number;
         /** @description Items per page. A larger size is clamped to 100. */
         Size: number;
@@ -2489,7 +2486,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            /** @description Event not published, registration closed (the event has started), sold out, already registered, type unavailable or sold out, or idempotency key used on another event. */
+            /** @description Event not published, registration closed (the event has started), sold out, already registered, 20 registrations already made in the last 24 hours, type unavailable or sold out, or idempotency key used on another event. */
             409: components["responses"]["Conflict"];
             429: components["responses"]["TooManyRequests"];
             502: components["responses"]["BadGateway"];
@@ -2549,7 +2546,7 @@ export interface operations {
     listMyRegistrations: {
         parameters: {
             query?: {
-                /** @description The page number, from 0. A page past the last has empty `content`. */
+                /** @description The page number, from 0. A page past the last has empty `content`. A very large number is lowered to the last page the server can address. */
                 page?: components["parameters"]["Page"];
                 /** @description Items per page. A larger size is clamped to 100. */
                 size?: components["parameters"]["Size"];
@@ -2640,7 +2637,7 @@ export interface operations {
                 registrationTypeId?: string;
                 /** @description Matches the attendee email or display name, case-insensitive and literal. */
                 query?: string;
-                /** @description The page number, from 0. A page past the last has empty `content`. */
+                /** @description The page number, from 0. A page past the last has empty `content`. A very large number is lowered to the last page the server can address. */
                 page?: components["parameters"]["Page"];
                 /** @description Items per page. A larger size is clamped to 100. */
                 size?: components["parameters"]["Size"];
@@ -2831,7 +2828,7 @@ export interface operations {
     listSurveyResponses: {
         parameters: {
             query?: {
-                /** @description The page number, from 0. A page past the last has empty `content`. */
+                /** @description The page number, from 0. A page past the last has empty `content`. A very large number is lowered to the last page the server can address. */
                 page?: components["parameters"]["Page"];
                 /** @description Items per page. A larger size is clamped to 100. */
                 size?: components["parameters"]["Size"];

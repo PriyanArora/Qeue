@@ -14,6 +14,6 @@ record SessionResponseDTO(
         String roomName,
         int capacity,
         SessionStatus status,
-        List<SpeakerResponseDTO> speakers
+        List<SessionSpeakerDTO> speakers
 ) {
 }

@@ -13,7 +13,7 @@ components:
     Page:
       name: page
       in: query
-      description: The page number, from 0. A page past the last has empty `content`.
+      description: The page number, from 0. A page past the last has empty `content`. A very large number is lowered to the last page the server can address.
       schema:
         type: integer
         minimum: 0
@@ -67,7 +67,7 @@ components:
           schema:
             $ref: "#/components/schemas/ProblemDetail"
     Forbidden:
-      description: Wrong role, a survey submit without a confirmed registration, or a sign-in before the email is verified.
+      description: Wrong role, or a survey submit without a confirmed registration.
       headers:
         X-Request-ID:
           $ref: "#/components/headers/RequestId"

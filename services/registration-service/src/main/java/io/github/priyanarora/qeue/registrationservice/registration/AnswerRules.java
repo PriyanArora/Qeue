@@ -5,6 +5,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
@@ -14,16 +15,30 @@ import static org.springframework.http.HttpStatus.BAD_REQUEST;
 
 /** Answer rules shared by registration questions and survey questions. */
 public final class AnswerRules {
+    private static final int MAX_TOTAL_LENGTH = 20_000;
+
     private AnswerRules() {
     }
 
     public static <T, Q> void requireAnswersMatchQuestions(
             List<T> answers,
             Function<T, UUID> questionId,
+            Function<T, String> answerText,
             Predicate<T> isAnswered,
             Map<UUID, Q> questions,
             Predicate<Q> isRequired,
             String owner) {
+        int totalLength = answers.stream()
+                .map(answerText)
+                .filter(Objects::nonNull)
+                .mapToInt(String::length)
+                .sum();
+
+        if (totalLength > MAX_TOTAL_LENGTH) {
+            throw new ResponseStatusException(BAD_REQUEST,
+                    "Answers cannot exceed " + MAX_TOTAL_LENGTH + " characters in total");
+        }
+
         Set<UUID> seen = new HashSet<>();
         Set<UUID> answered = new HashSet<>();
 

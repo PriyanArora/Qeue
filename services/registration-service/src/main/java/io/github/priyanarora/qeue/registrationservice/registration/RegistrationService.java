@@ -9,15 +9,16 @@ import io.github.priyanarora.qeue.registrationservice.inventory.RegistrationType
 import io.github.priyanarora.qeue.registrationservice.inventory.RegistrationTypeInventoryRepository;
 import io.github.priyanarora.qeue.registrationservice.outbox.CancellationReason;
 import io.github.priyanarora.qeue.registrationservice.outbox.RegistrationOutbox;
+import io.github.priyanarora.qeue.registrationservice.web.Paging;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -33,6 +34,9 @@ import static org.springframework.http.HttpStatus.NOT_FOUND;
 /** An attendee registers, lists their registrations and cancels. */
 @Service
 public class RegistrationService {
+    private static final int DAILY_LIMIT = 20;
+    private static final Duration DAILY_WINDOW = Duration.ofHours(24);
+
     private final EventInventoryRepository inventoryRepository;
     private final InventoryAccess inventoryAccess;
     private final RegistrationRepository registrationRepository;
@@ -68,8 +72,7 @@ public class RegistrationService {
 
     @Transactional(readOnly = true)
     public Page<RegistrationResponseDTO> listMyRegistrations(UUID attendeeId, Pageable page) {
-        Pageable newestFirst = PageRequest.of(page.getPageNumber(), page.getPageSize(),
-                RegistrationRepository.NEWEST_FIRST);
+        Pageable newestFirst = Paging.fixedOrder(page, RegistrationRepository.NEWEST_FIRST);
         Page<Registration> registrations = registrationRepository.findByAttendeeId(attendeeId, newestFirst);
         Map<UUID, EventInventory> inventories = inventoryRepository
                 .findAllById(registrations.stream().map(Registration::getEventId).collect(Collectors.toSet()))
@@ -91,6 +94,7 @@ public class RegistrationService {
 
         validateAnswers(eventId, request.answers());
         Instant now = Instant.now();
+        requireUnderDailyLimit(attendee.id(), now);
         inventory.requireOpen(now);
         inventory.takeSeat();
 
@@ -152,6 +156,18 @@ public class RegistrationService {
         return responses.toResponse(registration, inventory);
     }
 
+    // Cancelled registrations count too, because each one sent emails
+    // shortcut: parallel requests on two events can pass the limit by one, lock per attendee if it must be exact
+    private void requireUnderDailyLimit(UUID attendeeId, Instant now) {
+        long registeredToday = registrationRepository.countByAttendeeIdAndCreatedAtAfter(attendeeId,
+                now.minus(DAILY_WINDOW));
+
+        if (registeredToday >= DAILY_LIMIT) {
+            throw new ResponseStatusException(CONFLICT,
+                    "At most " + DAILY_LIMIT + " registrations are allowed in 24 hours. Try again later.");
+        }
+    }
+
     private Optional<RegistrationTypeInventory> resolveRegistrationType(UUID eventId, UUID registrationTypeId) {
         if (registrationTypeId == null) {
             if (typeInventoryRepository.existsByEventIdAndActiveTrue(eventId)) {
@@ -177,8 +193,8 @@ public class RegistrationService {
         Map<UUID, RegistrationQuestionInventory> questions = questionInventoryRepository.findByEventId(eventId).stream()
                 .collect(Collectors.toMap(RegistrationQuestionInventory::getQuestionId, Function.identity()));
         AnswerRules.requireAnswersMatchQuestions(answers, RegistrationAnswerDTO::questionId,
-                answer -> answer.answerText() != null, questions, RegistrationQuestionInventory::isRequired,
-                "this event");
+                RegistrationAnswerDTO::answerText, answer -> answer.answerText() != null, questions,
+                RegistrationQuestionInventory::isRequired, "this event");
         boolean wrongType = answers.stream()
                 .anyMatch(answer -> answer.answerText() != null
                         && !questions.get(answer.questionId()).getQuestionType().accepts(answer.answerText()));

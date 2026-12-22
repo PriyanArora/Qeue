@@ -195,16 +195,16 @@ class EventAgendaService {
         Map<UUID, Speaker> speakers = speakerRepository.findAllById(speakerIds)
                 .stream()
                 .collect(Collectors.toMap(Speaker::getId, Function.identity()));
-        Map<UUID, List<SpeakerResponseDTO>> speakersBySession = links.stream()
+        Map<UUID, List<SessionSpeakerDTO>> speakersBySession = links.stream()
                 .filter(link -> speakers.containsKey(link.getSpeakerId()))
                 .collect(Collectors.groupingBy(
                         SessionSpeaker::getSessionId,
-                        Collectors.mapping(link -> AgendaMapper.toSpeaker(speakers.get(link.getSpeakerId())),
-                                Collectors.toList())));
+                        Collectors.mapping(link -> AgendaMapper.toSessionSpeaker(
+                                speakers.get(link.getSpeakerId())), Collectors.toList())));
 
         return sessions.stream()
                 .map(session -> {
-                    List<SpeakerResponseDTO> sessionSpeakers =
+                    List<SessionSpeakerDTO> sessionSpeakers =
                             speakersBySession.getOrDefault(session.getId(), List.of());
                     return AgendaMapper.toSession(session, sessionSpeakers);
                 })

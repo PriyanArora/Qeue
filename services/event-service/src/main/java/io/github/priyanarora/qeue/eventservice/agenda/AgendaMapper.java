@@ -19,7 +19,11 @@ final class AgendaMapper {
         );
     }
 
-    static SessionResponseDTO toSession(EventSession session, List<SpeakerResponseDTO> speakers) {
+    static SessionSpeakerDTO toSessionSpeaker(Speaker speaker) {
+        return new SessionSpeakerDTO(speaker.getId(), speaker.getName());
+    }
+
+    static SessionResponseDTO toSession(EventSession session, List<SessionSpeakerDTO> speakers) {
         return new SessionResponseDTO(
                 session.getId(),
                 session.getEventId(),
