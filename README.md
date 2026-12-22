@@ -87,7 +87,7 @@ This keeps the browser pointed at one API origin and keeps authentication logic 
 
 ### Message flow
 
-Services do not read each other's databases. When something happens in one service that another service needs to know about, the producing service writes the change and a message row to its own outbox table in the same database transaction. A publisher then forwards outbox rows to a RabbitMQ topic exchange.
+Services do not read each other's databases. When something happens in one service that another service needs to know about, the producing service writes the change and a message row to its own outbox table in the same database transaction. A publisher then forwards outbox rows to a RabbitMQ topic exchange: `qeue.accounts` for account messages, `qeue.events` for the rest.
 
 - `event-service` publishes `EventPublished`, `EventCancelled` and `SurveyPublished`. Registration types and questions are frozen after publish, so `EventPublished` carries them all. A survey can be added later, so each new survey is its own message, carrying its questions.
 - `registration-service` keeps a local projection of those messages, enforces capacity and validates answers and survey ids locally, and publishes registration and check-in messages through its own outbox. When an event is cancelled it cancels the event's registrations.
@@ -161,7 +161,7 @@ Compose reads the root `.env` and will not start until every key in `.env.exampl
 
 A stack started before Compose moved to the root runs under the project name `infra`. Remove it once with `docker compose -p infra down -v`, which wipes its local data. The seed data returns on the next `up`.
 
-A database volume from before the schema squash fails Flyway validation. Run `docker compose down -v` once, and the seed data returns on the next `up`.
+Volumes from before issue 34 no longer work: Flyway rejects the old database and the broker lacks the `qeue.accounts` permissions. Run `docker compose down -v` once, and the seed data returns on the next `up`.
 
 Local URLs:
 
@@ -302,10 +302,10 @@ To run the stack on kind, follow [deploy/k8s/README.md](deploy/k8s/README.md).
 
 Two GitHub Actions workflows run on each pull request and each push to `main`; any failure fails the run.
 
-- `.github/workflows/ci.yml`: `./mvnw verify`, the web client's `npm run gen:api` drift check, lint, tests, build and `npm audit`, the Docker image builds, the Kubernetes render, actionlint, and the `e2e` job, which starts Compose with a `.env` generated per run and runs the Playwright smoke.
+- `.github/workflows/ci.yml`: `./mvnw verify`, the house-rule checks (copied files, rule ids, Compose secrets, Dependabot cooldown, managed Tomcat version), the web client's `npm run gen:api` drift check, lint, tests, build and `npm audit`, the Docker image builds, the Kubernetes render, actionlint, and the `e2e` job, which starts Compose with a `.env` generated per run, runs the Playwright smoke and checks that nginx logs no query or referrer.
 - `.github/workflows/gitleaks.yml`: a gitleaks scan of the full history. `.gitleaksignore` lists the reviewed false positives.
 
-Dependabot (`.github/dependabot.yml`) opens monthly updates for Maven, npm, Docker base images and the actions.
+Dependabot (`.github/dependabot.yml`) opens monthly updates for Maven, npm, Docker base images and the actions, each at least 7 days after its release.
 
 Run the two scanners locally with Docker:
 
