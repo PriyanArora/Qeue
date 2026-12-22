@@ -41,20 +41,21 @@ The product goal is simple: organizers can build and publish events, attendees c
 
 ## Current Feature Scope
 
-The active implementation covers the full event-platform scope:
+Qeue covers:
 
+- Accounts: sign-up with email confirmation, login with a temporary lockout after repeated failures, password reset and password change.
 - Event builder fields: format, category, banner image, venue, timezone, start and end time, capacity, and a draft, publish, and cancel lifecycle. Cancelling an event cancels its registrations and emails attendees.
 - Registration questions and stored attendee answers.
 - Registration types with per-type capacity enforcement.
 - Agenda, sessions, and speakers.
-- Organizer attendee list with status, type, and search filters, sorting, registration detail data, and CSV export.
+- Organizer attendee list with status, type, and search filters, registration details, and CSV export.
 - Ticket-code check-in; the database holds only a hash of each code.
-- Email notifications and notification logs for registration, cancellation, and check-in.
+- Emails for registration, cancellation, check-in, email confirmation and password reset, with a log of each send.
 - Event analytics: capacity, confirmed and cancelled registrations, available seats, check-ins, no-shows, and a per-type breakdown.
 - Post-event survey definitions and attendee survey submissions.
 - OpenAPI and AsyncAPI contracts for the HTTP APIs and RabbitMQ messages.
 
-Public event pages show total capacity. Remaining capacity is available to organizers through analytics. It is not exposed on public event detail because registration capacity is owned by `registration-service`, and the project avoids cross-service database reads.
+Public event pages show each event's capacity and when the event or a registration type is sold out. The seats left come from `registration-service`, which owns the registration counts; organizers see them in analytics too.
 
 ## Architecture
 
@@ -64,11 +65,11 @@ All active runtime code lives under `services/` and `web-client/`.
 
 | Component | Port | Responsibility |
 | --- | ---: | --- |
-| `services/identity-service` | `4001` | Sign-up, login, BCrypt password hashing, JWT issuing, and `/api/auth/me`. |
+| `services/identity-service` | `4001` | Sign-up, email verification, login and lockout, password reset and change, BCrypt password hashing, JWT issuing, and the account outbox. |
 | `services/gateway-service` | `8080` | Browser-facing API gateway, JWT validation, role checks, and downstream proxy routing. |
 | `services/event-service` | `4000` | Event lifecycle, event setup, registration-question definitions, registration-type definitions, speakers, sessions, surveys, and the event outbox. |
-| `services/registration-service` | `4002` | Registration correctness, event inventory projection, registration answers, tickets, check-in, attendee lists, CSV export, analytics, survey submissions, and the registration outbox. |
-| `services/notification-worker` | `4003` | RabbitMQ notification consumer, email rendering, notification logs, and optional SMTP delivery (Mailpit locally). |
+| `services/registration-service` | `4002` | Registration correctness, event inventory projection, seat availability, registration answers, tickets, check-in, attendee lists, CSV export, analytics, survey submissions, and the registration outbox. |
+| `services/notification-worker` | `4003` | RabbitMQ notification consumer, email rendering, notification logs, and SMTP delivery (Mailpit locally). |
 | `web-client` | Compose `3000`, Vite `5173` | React and Vite browser UI for public browsing, auth, organizer workflows, attendee registration, tickets, check-in, analytics, and surveys. |
 
 Backend services publish no ports; the web client, gateway, Postgres, RabbitMQ and Mailpit bind to `127.0.0.1` ([compose.yaml](compose.yaml)).
@@ -81,7 +82,7 @@ Two flows are worth understanding before reading the code.
 
 1. The browser sends API calls to `/api` on its own origin; nginx (or Vite in dev mode) forwards them to the gateway. It never calls the backend services directly.
 2. The gateway validates the JWT, checks the caller's role, and routes the request to the correct downstream service with the caller's identity in `X-User-*` headers.
-3. Services trust those headers only because nothing but the gateway can reach them: Compose publishes no service ports ([compose.yaml](compose.yaml)), and Kubernetes keeps them cluster-internal, with one known gap ([deploy/k8s/README.md](deploy/k8s/README.md)).
+3. Services trust those headers only because nothing but the gateway can reach them: Compose publishes no service ports ([compose.yaml](compose.yaml)), and in Kubernetes they are `ClusterIP` only, behind network policies that admit only the gateway to their API ports ([deploy/k8s/README.md](deploy/k8s/README.md)).
 
 This keeps the browser pointed at one API origin and keeps authentication logic in one place.
 
@@ -89,9 +90,10 @@ This keeps the browser pointed at one API origin and keeps authentication logic 
 
 Services do not read each other's databases. When something happens in one service that another service needs to know about, the producing service writes the change and a message row to its own outbox table in the same database transaction. A publisher then forwards outbox rows to a RabbitMQ topic exchange.
 
-- `event-service` publishes `EventPublished`, `EventCancelled` and `SurveyPublished`. Registration types and questions are frozen after publish, so `EventPublished` carries them all. A survey can be added later, so each new survey is its own message, carrying its questions.
+- `identity-service` publishes a message for each email confirmation or password reset link.
+- `event-service` publishes `EventPublished`, `EventCancelled` and `SurveyPublished`. Registration types and questions are frozen after publish, so `EventPublished` carries every active one. A survey can be added later, so each new survey is its own message, carrying its questions.
 - `registration-service` keeps a local projection of those messages, enforces capacity and validates answers and survey ids locally, and publishes registration and check-in messages through its own outbox. When an event is cancelled it cancels the event's registrations.
-- `notification-worker` consumes registration and check-in messages, writes a notification log, and sends the email.
+- `notification-worker` consumes the account, registration and check-in messages, sends each email, and logs the result.
 
 A row is marked published only after RabbitMQ confirms it, so a crash or broker outage delays a message instead of dropping it. Delivery is at least once, so every consumer ignores duplicates.
 
@@ -114,6 +116,7 @@ qeue/
   compose.yaml           Local Docker Compose stack
   Dockerfile             One image build for every service
   deploy/k8s/            Kubernetes manifests with Kustomize overlays
+  deploy/prometheus/     Prometheus alert rules
   .env.example           Local-only secrets template for Compose
 ```
 
@@ -126,9 +129,9 @@ qeue/
 - PostgreSQL 18 for the local service databases.
 - Testcontainers PostgreSQL for every database test; there is no H2.
 - RabbitMQ topic exchange plus transactional outbox tables for cross-service messages.
-- React 19, TypeScript, Vite, Tailwind CSS v4, shadcn/ui, and React Router 8 for the UI.
+- React 19, TypeScript, Vite, Tailwind CSS v4, shadcn/ui, React Router 8 (data mode), TanStack Query and openapi-fetch for the UI.
 - Docker Compose for the full local developer stack.
-- Kubernetes manifests with Kustomize for local deployment shape validation.
+- Kubernetes manifests with Kustomize: a base, a local overlay for kind and a prod overlay.
 - Mailpit for local email inspection.
 
 Why these tools:
@@ -229,7 +232,7 @@ RABBITMQ_PASSWORD=<RABBITMQ_EVENT_PASSWORD from .env> \
 ./mvnw -pl services/event-service spring-boot:run
 ```
 
-The other services follow the same pattern: their database user is `qeue_<service>_user`, and each property's default lives in its `application.properties`. Identity, registration and the gateway also need their secrets from [Configuration Notes](#configuration-notes).
+The other services follow the same pattern: their database user is `qeue_<service>_user`, and each property and its default, if it has one, are in its `application.properties`. Identity, registration and the gateway also need their secrets, and the notification worker needs `SMTP_FROM` and `WEB_URL` ([Configuration Notes](#configuration-notes)).
 
 ## Verification
 
@@ -294,7 +297,7 @@ To run the stack on kind, follow [deploy/k8s/README.md](deploy/k8s/README.md).
   echo "IDENTITY_JWT_PUBLIC_KEY=$(openssl base64 -A -in secrets/jwt-public.pem)" >> .env
   ```
 
-- `REGISTRATION_TICKET_SECRET` is required and must be at least 32 bytes. Registration derives ticket codes from it, so changing it changes every ticket code.
+- `REGISTRATION_TICKET_SECRET` is required and must be at least 32 bytes (`openssl rand -base64 48`). Registration derives ticket codes from it, so changing it changes every ticket code.
 - Listeners and outbox publishers always run; tests turn them off. `RABBITMQ_USERNAME` and `RABBITMQ_PASSWORD` are required, with no default. Each broker service has its own user (`qeue_identity`, `qeue_event`, `qeue_registration`, `qeue_notification`), with its password in `RABBITMQ_IDENTITY_PASSWORD`, `RABBITMQ_EVENT_PASSWORD`, `RABBITMQ_REGISTRATION_PASSWORD` or `RABBITMQ_NOTIFICATION_PASSWORD`.
 - The notification worker always sends email, from the required `SMTP_FROM`. Compose sends it to Mailpit from `noreply@qeue.local`. Verification and reset links open the required `WEB_URL`, which Compose sets to the local web client.
 
@@ -302,7 +305,13 @@ To run the stack on kind, follow [deploy/k8s/README.md](deploy/k8s/README.md).
 
 Two GitHub Actions workflows run on each pull request and each push to `main`; any failure fails the run.
 
-- `.github/workflows/ci.yml`: `./mvnw verify`, the web client's `npm run gen:api` drift check, lint, tests, build and `npm audit`, the Docker image builds, the Kubernetes render, actionlint, and the `e2e` job, which starts Compose with a `.env` generated per run and runs the Playwright smoke.
+- `.github/workflows/ci.yml` has one job per area:
+  - `backend`: `./mvnw verify`.
+  - `house-rules`: files copied across services match, code and config cite no internal rule ids, and Compose accepts `.env.example` with the secrets added but refuses to start without them.
+  - `web`: the `npm run gen:api` drift check, lint, tests, build and `npm audit`.
+  - `e2e`: starts Compose with a `.env` generated per run and runs the Playwright smoke.
+  - `images-and-manifests`: the Docker image builds, the Kubernetes manifest checks and the Prometheus alert rule check.
+  - `workflow-lint`: actionlint.
 - `.github/workflows/gitleaks.yml`: a gitleaks scan of the full history. `.gitleaksignore` lists the reviewed false positives.
 
 Dependabot (`.github/dependabot.yml`) opens monthly updates for Maven, npm, Docker base images and the actions.
