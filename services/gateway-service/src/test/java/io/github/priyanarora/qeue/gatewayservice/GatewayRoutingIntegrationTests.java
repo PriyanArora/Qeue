@@ -95,6 +95,9 @@ class GatewayRoutingIntegrationTests {
     private static final int CONTRACT_OPERATIONS = 50;
     private static final String PATH_PARAMETER = "\\{[^}]+}";
     private static final String PATH_ID = "22222222-2222-2222-2222-222222222002";
+    private static final String CONFLICT_PATH = "/api/events/33333333-3333-3333-3333-333333333003/sessions";
+    private static final String CONFLICT_BODY =
+            "{\"type\":\"about:blank\",\"title\":\"Conflict\",\"status\":409,\"detail\":\"from the service\"}";
     private static final String ANONYMOUS = "anonymous";
     private static final List<String> ROLES_TO_TRY = List.of(ANONYMOUS, "ATTENDEE", "ORGANIZER");
     private static final List<String> SIGNED_IN_ROLES = List.of("ATTENDEE", "ORGANIZER");
@@ -211,6 +214,22 @@ class GatewayRoutingIntegrationTests {
         Headers forwarded = nextReceived().headers();
         assertThat(forwarded.containsKey("Transfer-Encoding")).isFalse();
         assertThat(forwarded.containsKey("Content-Length")).isFalse();
+    }
+
+    @Test
+    void serviceErrorBodyPassesThroughUnchanged_ERR6() throws Exception {
+        event.createContext(CONFLICT_PATH, exchange -> {
+            byte[] body = CONFLICT_BODY.getBytes(StandardCharsets.UTF_8);
+            exchange.getResponseHeaders().set("Content-Type", MediaType.APPLICATION_PROBLEM_JSON_VALUE);
+            exchange.sendResponseHeaders(HttpStatus.CONFLICT.value(), body.length);
+            exchange.getResponseBody().write(body);
+            exchange.close();
+        });
+
+        assertThat(mvc.perform(get(CONFLICT_PATH)))
+                .hasStatus(HttpStatus.CONFLICT)
+                .hasContentType(MediaType.APPLICATION_PROBLEM_JSON)
+                .hasBodyTextEqualTo(CONFLICT_BODY);
     }
 
     @Test
