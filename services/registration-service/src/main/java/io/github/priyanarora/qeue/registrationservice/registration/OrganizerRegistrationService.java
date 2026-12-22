@@ -2,11 +2,11 @@ package io.github.priyanarora.qeue.registrationservice.registration;
 
 import io.github.priyanarora.qeue.registrationservice.inventory.EventInventory;
 import io.github.priyanarora.qeue.registrationservice.inventory.InventoryAccess;
+import io.github.priyanarora.qeue.registrationservice.web.Paging;
 
 import jakarta.persistence.EntityManager;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Gatherers;
 import java.util.stream.Stream;
@@ -35,10 +36,10 @@ import static org.springframework.http.HttpStatus.NOT_FOUND;
 class OrganizerRegistrationService {
     private static final String CSV_HEADER = "registrationId,eventId,attendeeEmail,attendeeDisplayName,"
             + "registrationType,status,checkInStatus,registeredAt,cancelledAt,checkedInAt,answers\n";
-    // A leading = + - @ tab or CR makes spreadsheets run the cell as a formula
-    private static final String FORMULA_PREFIXES = "=+-@\t\r";
+    // Spreadsheets run a cell that starts with one of these as a formula, and some also split cells at a semicolon
+    private static final Pattern FORMULA_START = Pattern.compile("(^|;)([\\s\"]*[=+\\-@\\t\\r＝＋－＠])");
     // Rows read and written per round, matching the cursor fetch size
-    private static final int EXPORT_WINDOW = 500;
+    private static final int EXPORT_WINDOW = 100;
 
     private final RegistrationRepository registrationRepository;
     private final InventoryAccess inventoryAccess;
@@ -65,8 +66,7 @@ class OrganizerRegistrationService {
             Pageable page) {
         EventInventory inventory = inventoryAccess.findOwned(organizerId, eventId);
         String normalizedQuery = StringUtils.hasText(query) ? query.toLowerCase(Locale.ROOT) : "";
-        Pageable newestFirst = PageRequest.of(page.getPageNumber(), page.getPageSize(),
-                RegistrationRepository.NEWEST_FIRST);
+        Pageable newestFirst = Paging.fixedOrder(page, RegistrationRepository.NEWEST_FIRST);
         Page<Registration> registrations = registrationRepository
                 .findForOrganizer(eventId, status, registrationTypeId, normalizedQuery, newestFirst);
         return new PageImpl<>(responses.toResponses(registrations.getContent(), id -> inventory),
@@ -121,12 +121,9 @@ class OrganizerRegistrationService {
     }
 
     private String cell(Object value) {
-        String text = value == null ? "" : value.toString();
-
-        if (!text.isEmpty() && FORMULA_PREFIXES.indexOf(text.charAt(0)) >= 0) {
-            text = "'" + text;
-        }
-
-        return "\"" + text.replace("\"", "\"\"").replace("\r", " ").replace("\n", " ") + "\"";
+        String text = FORMULA_START.matcher(Objects.toString(value, "")).replaceAll("$1'$2");
+        // A tab or line break left in the text could split the cell
+        String oneCell = text.replace("\t", " ").replace("\r", " ").replace("\n", " ");
+        return "\"" + oneCell.replace("\"", "\"\"") + "\"";
     }
 }

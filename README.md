@@ -88,7 +88,7 @@ This keeps the browser pointed at one API origin and keeps authentication logic 
 
 ### Message flow
 
-Services do not read each other's databases. When something happens in one service that another service needs to know about, the producing service writes the change and a message row to its own outbox table in the same database transaction. A publisher then forwards outbox rows to a RabbitMQ topic exchange.
+Services do not read each other's databases. When something happens in one service that another service needs to know about, the producing service writes the change and a message row to its own outbox table in the same database transaction. A publisher then forwards outbox rows to a RabbitMQ topic exchange: `qeue.accounts` for account messages, `qeue.events` for the rest.
 
 - `identity-service` publishes a message for each email confirmation or password reset link.
 - `event-service` publishes `EventPublished`, `EventCancelled` and `SurveyPublished`. Registration types and questions are frozen after publish, so `EventPublished` carries every active one. A survey can be added later, so each new survey is its own message, carrying its questions.
@@ -164,7 +164,7 @@ Compose reads the root `.env` and will not start until every key in `.env.exampl
 
 A stack started before Compose moved to the root runs under the project name `infra`. Remove it once with `docker compose -p infra down -v`, which wipes its local data. The seed data returns on the next `up`.
 
-A database volume from before the schema squash fails Flyway validation. Run `docker compose down -v` once, and the seed data returns on the next `up`.
+Volumes created before 22 December 2026 no longer work: Flyway rejects the old database schema and the broker lacks the `qeue.accounts` permissions. Run `docker compose down -v` once, and the seed data returns on the next `up`.
 
 Local URLs:
 
@@ -307,14 +307,14 @@ Two GitHub Actions workflows run on each pull request and each push to `main`; a
 
 - `.github/workflows/ci.yml` has one job per area:
   - `backend`: `./mvnw verify`.
-  - `house-rules`: files copied across services match, code and config cite no internal rule ids, and Compose accepts `.env.example` with the secrets added but refuses to start without them.
+  - `house-rules`: files copied across services match, code and config cite no internal rule ids, and Compose accepts `.env.example` with the secrets added but refuses to start without them. Dependabot waits 7 days before each update, and the managed Tomcat has a known security fix.
   - `web`: the `npm run gen:api` drift check, lint, tests, build and `npm audit`.
-  - `e2e`: starts Compose with a `.env` generated per run and runs the Playwright smoke.
+  - `e2e`: starts Compose with a `.env` generated per run, runs the Playwright smoke, and checks that nginx logs no query or referrer.
   - `images-and-manifests`: the Docker image builds, the Kubernetes manifest checks and the Prometheus alert rule check.
   - `workflow-lint`: actionlint.
 - `.github/workflows/gitleaks.yml`: a gitleaks scan of the full history. `.gitleaksignore` lists the reviewed false positives.
 
-Dependabot (`.github/dependabot.yml`) opens monthly updates for Maven, npm, Docker base images and the actions.
+Dependabot (`.github/dependabot.yml`) opens monthly updates for Maven, npm, Docker base images and the actions, each at least 7 days after its release.
 
 Run the two scanners locally with Docker:
 

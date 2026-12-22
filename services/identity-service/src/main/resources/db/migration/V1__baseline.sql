@@ -50,7 +50,7 @@ CREATE INDEX idx_identity_outbox_pending_seq ON identity_outbox_messages (seq) W
 CREATE INDEX idx_identity_outbox_published_at ON identity_outbox_messages (published_at) WHERE status = 'PUBLISHED';
 
 -- One live single-use token per account and purpose, stored only as its SHA-256 hex
--- The window columns count the tokens issued in the current 24-hour window for the daily cap
+-- The window columns count the tokens issued in the current one-hour window for the cap
 CREATE TABLE account_tokens (
     id uuid PRIMARY KEY,
     user_id uuid NOT NULL REFERENCES identity_users (id) ON DELETE CASCADE,

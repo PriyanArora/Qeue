@@ -31,14 +31,11 @@ public class EventAccess {
     }
 
     public Event requirePublishedEvent(UUID eventId) {
-        Event event = eventRepository.findById(eventId)
-                .orElseThrow(() -> eventNotFound(eventId));
-
-        if (!event.isPublished()) {
-            throw new ResponseStatusException(NOT_FOUND, "Published event not found with id " + eventId);
-        }
-
-        return event;
+        // A draft looks missing, so its id reveals nothing
+        return eventRepository.findById(eventId)
+                .filter(Event::isPublished)
+                .orElseThrow(() -> new ResponseStatusException(NOT_FOUND,
+                        "Published event not found with id " + eventId));
     }
 
     private static Event requireOwner(UUID organizerId, Event event) {

@@ -2,6 +2,7 @@ package io.github.priyanarora.qeue.registrationservice.web;
 
 import jakarta.servlet.http.HttpServletRequest;
 import org.hibernate.exception.ConstraintViolationException;
+import org.hibernate.exception.DataException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -20,6 +21,7 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+import static org.springframework.http.HttpStatus.BAD_REQUEST;
 import static org.springframework.http.HttpStatus.CONFLICT;
 import static org.springframework.http.HttpStatus.INTERNAL_SERVER_ERROR;
 import static org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE;
@@ -28,6 +30,8 @@ import static org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE;
 @RestControllerAdvice
 class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+    // Postgres refuses a NUL in text with this SQLState
+    private static final String INVALID_CHARACTER = "22021";
     // Only these unique constraints are business conflicts, every other violation is a bug
     private static final Map<String, String> CONFLICTS = Map.of(
             "uk_registration_attendee_idempotency", "Idempotency key was already used for another event",
@@ -50,6 +54,10 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
     @ExceptionHandler(DataIntegrityViolationException.class)
     ProblemDetail handleDataIntegrityViolation(DataIntegrityViolationException ex, HttpServletRequest request) {
+        if (ex.getCause() instanceof DataException data && INVALID_CHARACTER.equals(data.getSQLState())) {
+            return ProblemDetail.forStatusAndDetail(BAD_REQUEST, "Text contains a character that is not allowed");
+        }
+
         String conflict = null;
 
         if (ex.getCause() instanceof ConstraintViolationException violation) {

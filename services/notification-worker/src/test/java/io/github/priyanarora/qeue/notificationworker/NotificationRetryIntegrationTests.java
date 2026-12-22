@@ -58,6 +58,7 @@ class NotificationRetryIntegrationTests {
     private static final int ATTEMPTS = 1 + 3;
     private static final long PARK_TIMEOUT_MILLIS = 10_000;
     private static final String DEFAULT_EXCHANGE = "";
+    private static final String ACCOUNT_EXCHANGE = "qeue.accounts";
     private static final String REQUEST_ID_HEADER = "X-Request-ID";
 
     @MockitoBean
@@ -292,7 +293,7 @@ class NotificationRetryIntegrationTests {
     void accountMessagesReachTheWorkerThroughTheBroker_NTF1() {
         UUID tokenId = UUID.randomUUID();
 
-        publish(NotificationRabbitConfig.ACCOUNT_VERIFICATION_ROUTING_KEY, accountMessage(tokenId));
+        publishAccount(NotificationRabbitConfig.ACCOUNT_VERIFICATION_ROUTING_KEY, accountMessage(tokenId));
 
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
                 assertThat(notificationLogRepository.findBySourceIdAndNotificationType(
@@ -306,12 +307,24 @@ class NotificationRetryIntegrationTests {
         Map<String, Object> payload = new HashMap<>(accountFields(tokenId));
         payload.put("eventType", "PasswordResetRequested");
 
-        publish("account.password-reset-requested.v1", objectMapper.writeValueAsString(payload));
+        publishAccount("account.password-reset-requested.v1", objectMapper.writeValueAsString(payload));
 
         await().atMost(Duration.ofSeconds(10)).untilAsserted(() ->
                 assertThat(notificationLogRepository.findBySourceIdAndNotificationType(
                         tokenId, NotificationType.PASSWORD_RESET))
                         .get().extracting(NotificationLog::getStatus).isEqualTo(NotificationStatus.SENT));
+    }
+
+    @Test
+    void accountMessageRetriesThenParks_OUT10() {
+        UUID tokenId = UUID.randomUUID();
+        doThrow(new MailSendException("SMTP down")).when(mailSender).send(any(SimpleMailMessage.class));
+
+        publishAccount(NotificationRabbitConfig.ACCOUNT_VERIFICATION_ROUTING_KEY, accountMessage(tokenId));
+
+        assertThat(rabbitTemplate.receive(NotificationRabbitConfig.ACCOUNT_DEAD_LETTER_QUEUE, PARK_TIMEOUT_MILLIS))
+                .isNotNull();
+        verify(mailSender, times(ATTEMPTS)).send(any(SimpleMailMessage.class));
     }
 
     @Test
@@ -321,7 +334,7 @@ class NotificationRetryIntegrationTests {
         payload.put("eventType", "PasswordChanged");
         String json = objectMapper.writeValueAsString(payload);
 
-        publish(NotificationRabbitConfig.ACCOUNT_VERIFICATION_ROUTING_KEY, json);
+        publishAccount(NotificationRabbitConfig.ACCOUNT_VERIFICATION_ROUTING_KEY, json);
 
         assertParkedOnFirstFailure(json, NotificationRabbitConfig.ACCOUNT_QUEUE,
                 NotificationRabbitConfig.ACCOUNT_DEAD_LETTER_QUEUE);
@@ -334,7 +347,7 @@ class NotificationRetryIntegrationTests {
         payload.remove("token");
         String json = objectMapper.writeValueAsString(payload);
 
-        publish(NotificationRabbitConfig.ACCOUNT_VERIFICATION_ROUTING_KEY, json);
+        publishAccount(NotificationRabbitConfig.ACCOUNT_VERIFICATION_ROUTING_KEY, json);
 
         assertParkedOnFirstFailure(json, NotificationRabbitConfig.ACCOUNT_QUEUE,
                 NotificationRabbitConfig.ACCOUNT_DEAD_LETTER_QUEUE);
@@ -371,6 +384,10 @@ class NotificationRetryIntegrationTests {
 
     private void publish(String routingKey, String json) {
         rabbitTemplate.convertAndSend(NotificationRabbitConfig.EXCHANGE, routingKey, json);
+    }
+
+    private void publishAccount(String routingKey, String json) {
+        rabbitTemplate.convertAndSend(ACCOUNT_EXCHANGE, routingKey, json);
     }
 
     private void publish(String routingKey, String json, String requestId) {

@@ -11,8 +11,8 @@ import { ApiError, errorMessage } from '@/lib/api';
 import type { Role } from '@/lib/types';
 import { canOpen, PATHS, ROLE_HOME, sameOriginPath } from '@/paths';
 
-// A right password on an account whose email is not confirmed yet.
-const UNVERIFIED_STATUS = 403;
+// Every refused login, which may be an email that is not confirmed yet.
+const REFUSED_STATUS = 401;
 
 /** Return to the same-origin page the user came from, unless their role cannot open it. */
 function destinationAfterLogin(role: Role, state: unknown): string {
@@ -28,13 +28,13 @@ export function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [unverified, setUnverified] = useState(false);
+  const [refused, setRefused] = useState(false);
   const [loading, setLoading] = useState(false);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
-    setUnverified(false);
+    setRefused(false);
     setLoading(true);
 
     try {
@@ -42,7 +42,7 @@ export function LoginPage() {
       void navigate(destinationAfterLogin(user.role, location.state), { replace: true });
     } catch (err) {
       setError(errorMessage(err, 'Could not sign in.'));
-      setUnverified(err instanceof ApiError && err.status === UNVERIFIED_STATUS);
+      setRefused(err instanceof ApiError && err.status === REFUSED_STATUS);
     } finally {
       setLoading(false);
     }
@@ -87,7 +87,7 @@ export function LoginPage() {
           required
         />
       </Field>
-      {unverified ? (
+      {refused ? (
         <Link to={PATHS.checkEmail} state={{ email }} className="text-sm underline underline-offset-4">
           Resend the link
         </Link>

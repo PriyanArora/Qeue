@@ -28,7 +28,7 @@ import { navLinks, PATHS } from '@/paths';
 import { cn } from 'cn';
 
 export function SiteHeader() {
-  const { isAuthenticated, isOrganizer, user, logout } = useAuth();
+  const { isOrganizer, isSignedOut, user, logout } = useAuth();
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -58,7 +58,7 @@ export function SiteHeader() {
         </div>
 
         <div className="hidden items-center gap-2 md:flex">
-          {isAuthenticated && user ? (
+          {user ? (
             <DropdownMenu>
               <DropdownMenuTrigger render={<Button variant="ghost" size="sm" />}>
                 <Avatar size="sm">
@@ -97,7 +97,8 @@ export function SiteHeader() {
                 </DropdownMenuGroup>
               </DropdownMenuContent>
             </DropdownMenu>
-          ) : (
+          ) : null}
+          {isSignedOut ? (
             <>
               <Link to={PATHS.login} className={buttonVariants({ variant: 'ghost', size: 'sm' })}>
                 Sign in
@@ -106,7 +107,7 @@ export function SiteHeader() {
                 Get started
               </Link>
             </>
-          )}
+          ) : null}
         </div>
 
         <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
@@ -131,7 +132,7 @@ export function SiteHeader() {
             </nav>
             <Separator />
             <div className="flex flex-col gap-2 px-4">
-              {isAuthenticated && user ? (
+              {user ? (
                 <>
                   <div className="flex items-center gap-3">
                     <Avatar>
@@ -155,14 +156,15 @@ export function SiteHeader() {
                     Sign out
                   </Button>
                 </>
-              ) : (
+              ) : null}
+              {isSignedOut ? (
                 <>
                   <Link to={PATHS.login} onClick={() => setMobileOpen(false)} className={buttonVariants({ variant: 'outline' })}>
                     Sign in
                   </Link>
                   <Link to={PATHS.signup} onClick={() => setMobileOpen(false)} className={buttonVariants()}>Get started</Link>
                 </>
-              )}
+              ) : null}
             </div>
           </SheetContent>
         </Sheet>

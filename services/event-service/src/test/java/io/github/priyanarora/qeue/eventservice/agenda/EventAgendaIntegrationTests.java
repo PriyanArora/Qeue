@@ -15,6 +15,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.entry;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -175,6 +176,20 @@ class EventAgendaIntegrationTests extends EventIntegrationTest {
                 .bodyJson()
                 .hasPathSatisfying("$.length()", value -> assertThat(value).isEqualTo(1))
                 .hasPathSatisfying("$[0].name", value -> assertThat(value).isEqualTo("Katherine Johnson"));
+    }
+
+    @Test
+    void sessionSpeakersCarryOnlyIdAndName_EVT10() throws Exception {
+        DraftEvent created = createDraftEvent("Session Speakers " + UUID.randomUUID(), 20);
+        String speakerId = createSpeaker(created.id(), "Annie Easley");
+        createSession(created.id(), created.startsAt(), speakerId);
+        publish(created.id());
+
+        assertThat(mvc.perform(get("/api/events/{eventId}/sessions", created.id())))
+                .hasStatusOk()
+                .bodyJson()
+                .extractingPath("$[0].speakers[0]").asMap()
+                .containsOnly(entry("id", speakerId), entry("name", "Annie Easley"));
     }
 
     @Test

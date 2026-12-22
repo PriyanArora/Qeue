@@ -25,9 +25,9 @@ public class AccountTokens {
     private static final int TOKEN_BYTES = 32;
     private static final Base64.Encoder TOKEN_TEXT = Base64.getUrlEncoder().withoutPadding();
     private static final Duration COOLDOWN = Duration.ofMinutes(5);
-    private static final Duration CAP_WINDOW = Duration.ofHours(24);
-    private static final int DAILY_CAP = 5;
-    // One atomic statement replaces the earlier token only outside the cooldown and under the daily cap
+    private static final Duration CAP_WINDOW = Duration.ofHours(1);
+    private static final int HOURLY_CAP = 5;
+    // One atomic statement replaces the earlier token only outside the cooldown and under the hourly cap
     private static final String ISSUE = """
             INSERT INTO account_tokens
                 (id, user_id, purpose, token_hash, issued_at, expires_at, window_started_at, issued_count)
@@ -43,7 +43,7 @@ public class AccountTokens {
                 issued_count = CASE WHEN account_tokens.window_started_at <= :windowStart THEN 1
                                     ELSE account_tokens.issued_count + 1 END
             WHERE account_tokens.issued_at <= :cooldownStart
-                AND (account_tokens.window_started_at <= :windowStart OR account_tokens.issued_count < :dailyCap)
+                AND (account_tokens.window_started_at <= :windowStart OR account_tokens.issued_count < :hourlyCap)
             RETURNING id
             """;
     // One conditional statement, so a token is consumed at most once even under a race
@@ -56,10 +56,10 @@ public class AccountTokens {
             SELECT user_id FROM account_tokens
             WHERE token_hash = :tokenHash AND purpose = :purpose AND used_at IS NULL AND expires_at > :now
             """;
-    // Keeps every row, so the cooldown and daily cap counters survive
+    // Keeps every row, so the cooldown and hourly cap counters survive
     private static final String VOID_ALL =
             "UPDATE account_tokens SET used_at = :now WHERE user_id = :userId AND used_at IS NULL";
-    // A row outlives its token until the cap window passes, so the purge never resets the daily counters
+    // A row stays until its token and its cap window have both passed, so the purge never resets the hourly counters
     private static final String DELETE_EXPIRED =
             "DELETE FROM account_tokens WHERE expires_at <= :now AND window_started_at <= :windowStart";
 
@@ -102,7 +102,7 @@ public class AccountTokens {
                 .param("expiresAt", utc(now.plus(purpose.lifetime())))
                 .param("cooldownStart", utc(now.minus(COOLDOWN)))
                 .param("windowStart", utc(now.minus(CAP_WINDOW)))
-                .param("dailyCap", DAILY_CAP)
+                .param("hourlyCap", HOURLY_CAP)
                 .query(UUID.class)
                 .optional()
                 .map(id -> issued);

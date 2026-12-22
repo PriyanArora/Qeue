@@ -1178,8 +1178,18 @@ components:
           $ref: "common.yaml#/components/schemas/SessionStatus"
         speakers:
           type: array
+          description: Each speaker's id and name. The speakers list has their full profiles.
           items:
-            $ref: "#/components/schemas/Speaker"
+            $ref: "#/components/schemas/SessionSpeaker"
+    SessionSpeaker:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
     SurveyRequest:
       type: object
       required: [title, questions]

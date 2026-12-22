@@ -1,8 +1,10 @@
 package io.github.priyanarora.qeue.eventservice.web;
 
 import jakarta.servlet.http.HttpServletRequest;
+import org.hibernate.exception.DataException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.TransientDataAccessException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatusCode;
@@ -18,6 +20,7 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExcep
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+import static org.springframework.http.HttpStatus.BAD_REQUEST;
 import static org.springframework.http.HttpStatus.INTERNAL_SERVER_ERROR;
 import static org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE;
 
@@ -25,6 +28,8 @@ import static org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE;
 @RestControllerAdvice
 class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+    // Postgres refuses a NUL in text with this SQLState
+    private static final String INVALID_CHARACTER = "22021";
 
     @Override
     protected ResponseEntity<Object> handleMethodArgumentNotValid(MethodArgumentNotValidException ex,
@@ -38,6 +43,15 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         body.setDetail("Validation failed");
         body.setProperty("fields", fields);
         return handleExceptionInternal(ex, body, headers, status, request);
+    }
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    ProblemDetail handleDataIntegrityViolation(DataIntegrityViolationException ex, HttpServletRequest request) {
+        if (ex.getCause() instanceof DataException data && INVALID_CHARACTER.equals(data.getSQLState())) {
+            return ProblemDetail.forStatusAndDetail(BAD_REQUEST, "Text contains a character that is not allowed");
+        }
+
+        return handleUnexpected(ex, request);
     }
 
     /** A lock wait, a statement or a pooled connection wait ran past its limit, so nothing changed. */

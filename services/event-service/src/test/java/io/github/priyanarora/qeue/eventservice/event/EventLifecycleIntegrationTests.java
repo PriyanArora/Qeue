@@ -456,6 +456,16 @@ class EventLifecycleIntegrationTests extends EventIntegrationTest {
     }
 
     @Test
+    void missingEventLooksLikeADraftOnPublicRead_ERR3() throws Exception {
+        UUID eventId = UUID.randomUUID();
+
+        assertThat(mvc.perform(get("/api/events/{eventId}", eventId)))
+                .hasStatus(HttpStatus.NOT_FOUND)
+                .bodyJson()
+                .extractingPath("$.detail").isEqualTo("Published event not found with id " + eventId);
+    }
+
+    @Test
     void updatingDraftSavesChangesAndRefreshesUpdatedAt() throws Exception {
         DraftEvent created = createDraftEvent("Before Update " + UUID.randomUUID(), 20);
         UUID eventId = created.id();

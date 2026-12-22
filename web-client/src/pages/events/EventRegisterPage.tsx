@@ -235,7 +235,7 @@ function RegistrationOutcome({
       description={
         replayCancelled
           ? `This form already registered you for ${eventTitle}, and that registration has been cancelled since.`
-          : `You're confirmed for ${eventTitle}. Your ticket is in My registrations.`
+          : `You're confirmed for ${eventTitle}. Your ticket is in My tickets.`
       }
     >
       <Link to={PATHS.myRegistrations} className={buttonVariants()}>

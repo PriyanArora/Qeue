@@ -6,11 +6,16 @@ import { PATHS } from '@/paths';
 
 /** Guards routes by authentication and (optionally) a required role. */
 export function RequireAuth({ role }: { role?: Role }) {
-  const { isAuthenticated, user, loading } = useAuth();
+  const { isAuthenticated, user, loading, sessionError } = useAuth();
   const location = useLocation();
 
   if (loading) {
     return <PageLoading label="Checking your session…" />;
+  }
+
+  // AppLayout shows the error with Retry above this page.
+  if (sessionError) {
+    return null;
   }
 
   if (!isAuthenticated) {
@@ -21,5 +26,6 @@ export function RequireAuth({ role }: { role?: Role }) {
     return <Navigate to={PATHS.forbidden} replace />;
   }
 
-  return <Outlet />;
+  // A new user mounts the page afresh, so nothing of the one before stays on screen.
+  return <Outlet key={user?.userId} />;
 }

@@ -34,9 +34,9 @@ class PasswordResetIntegrationTests extends IdentityIntegrationTest {
     private static final String INVALID_LINK = "This link is invalid or has expired.";
     private static final Duration RESET_LIFETIME = Duration.ofHours(1);
     private static final Duration VERIFY_LIFETIME = Duration.ofHours(24);
-    private static final Duration CAP_WINDOW = Duration.ofHours(24);
+    private static final Duration CAP_WINDOW = Duration.ofHours(1);
     private static final Duration COOLDOWN = Duration.ofMinutes(5);
-    private static final int DAILY_CAP = 5;
+    private static final int HOURLY_CAP = 5;
     private static final int MAX_FAILURES = 10;
 
     @Autowired
@@ -66,11 +66,11 @@ class PasswordResetIntegrationTests extends IdentityIntegrationTest {
             assertThat(answer.getResponse().getContentAsString()).isEmpty();
         }
 
-        assertThat(outboxRepository.count()).isEqualTo(rowsBefore + 3);
+        assertThat(outboxRepository.count()).isEqualTo(rowsBefore + 2);
         assertThat(resetRows(verifiedId)).hasSize(1);
-        assertThat(resetRows(unverifiedId)).hasSize(1);
+        assertThat(resetRows(unverifiedId)).isEmpty();
         assertThat(resetRows(lockedId)).hasSize(1);
-        // The unknown email mints and hashes a token too, so every answer does the same token work
+        // Unknown and unverified emails mint and hash a token too, so every answer does the same token work
         verify(accountTokens, times(answers.size())).mint();
     }
 
@@ -107,26 +107,28 @@ class PasswordResetIntegrationTests extends IdentityIntegrationTest {
     }
 
     @Test
-    void dailyCapOutlivesExpiredResetTokens_AUTH31() {
+    void spentCapStillLeavesAWayToReset_AUTH31() {
         String email = randomEmail("forgot-cap");
         UUID userId = createVerifiedUser(email, "Cap User", "ATTENDEE");
         Instant start = CLOCK.instant();
 
-        // Each link expires before the next one, and the purge runs in between
-        for (int link = 0; link < DAILY_CAP; link++) {
-            CLOCK.setInstant(start.plus(RESET_LIFETIME.multipliedBy(link)));
+        // Someone else asks as fast as the cooldown allows, and the purge runs in between
+        for (int link = 0; link <= HOURLY_CAP; link++) {
+            CLOCK.setInstant(start.plus(COOLDOWN.multipliedBy(link)));
             accountTokens.deleteExpired();
             assertThat(forgot(email)).hasStatus(HttpStatus.ACCEPTED);
         }
 
-        CLOCK.setInstant(start.plus(RESET_LIFETIME.multipliedBy(DAILY_CAP)));
+        assertThat(resetRows(userId)).hasSize(HOURLY_CAP);
+        CLOCK.setInstant(start.plus(CAP_WINDOW).minusMillis(1));
         accountTokens.deleteExpired();
         assertThat(forgot(email)).hasStatus(HttpStatus.ACCEPTED);
-        assertThat(resetRows(userId)).hasSize(DAILY_CAP);
+        assertThat(resetRows(userId)).hasSize(HOURLY_CAP);
 
         CLOCK.setInstant(start.plus(CAP_WINDOW));
         assertThat(forgot(email)).hasStatus(HttpStatus.ACCEPTED);
-        assertThat(resetRows(userId)).hasSize(DAILY_CAP + 1);
+        assertThat(resetRows(userId)).hasSize(HOURLY_CAP + 1);
+        assertThat(reset(latestResetToken(userId), NEW_PASSWORD)).hasStatus(HttpStatus.NO_CONTENT);
     }
 
     @Test
@@ -230,15 +232,25 @@ class PasswordResetIntegrationTests extends IdentityIntegrationTest {
     }
 
     @Test
-    void resetVerifiesUnverifiedAccount_AUTH34() {
+    void unverifiedAccountGetsNoResetLinkAndItsOwnerSignsUpAgain_AUTH32() {
         String email = randomEmail("reset-unverified");
-        assertThat(signUp(email, "Unverified User", "ATTENDEE")).hasStatus(HttpStatus.ACCEPTED);
+        assertThat(signUp(email, "Someone Else", "ORGANIZER")).hasStatus(HttpStatus.ACCEPTED);
         UUID userId = userIdOf(email);
-        String token = requestReset(email, userId);
+        CLOCK.add(COOLDOWN);
 
-        assertThat(reset(token, NEW_PASSWORD)).hasStatus(HttpStatus.NO_CONTENT);
+        assertThat(forgot(email)).hasStatus(HttpStatus.ACCEPTED);
+        assertThat(resetRows(userId)).isEmpty();
 
-        assertThat(login(email, NEW_PASSWORD)).hasStatusOk();
+        assertThat(signUp(email, "Inbox Owner", "ATTENDEE")).hasStatus(HttpStatus.ACCEPTED);
+        assertThat(mvc.perform(post("/api/auth/verify")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                Map.of("token", latestToken(userId, VERIFY_MESSAGE), "password", PASSWORD)))))
+                .hasStatus(HttpStatus.NO_CONTENT);
+        assertThat(login(email, PASSWORD)).hasStatusOk()
+                .bodyJson()
+                .hasPathSatisfying("$.displayName", value -> assertThat(value).isEqualTo("Inbox Owner"))
+                .hasPathSatisfying("$.role", value -> assertThat(value).isEqualTo("ATTENDEE"));
     }
 
     @Test
@@ -247,6 +259,8 @@ class PasswordResetIntegrationTests extends IdentityIntegrationTest {
         assertThat(signUp(email, "Unverified User", "ATTENDEE")).hasStatus(HttpStatus.ACCEPTED);
         UUID userId = userIdOf(email);
         String verifyLink = latestToken(userId, VERIFY_MESSAGE);
+        // Only a verified account gets a reset link
+        jdbcTemplate.update("update identity_users set email_verified_at = now() where id = ?", userId);
         String resetLink = requestReset(email, userId);
 
         assertThat(reset(resetLink, NEW_PASSWORD)).hasStatus(HttpStatus.NO_CONTENT);
@@ -275,14 +289,18 @@ class PasswordResetIntegrationTests extends IdentityIntegrationTest {
         assertThat(signUp(liveEmail, "Live User", "ATTENDEE")).hasStatus(HttpStatus.ACCEPTED);
         UUID liveUser = userIdOf(liveEmail);
 
-        // The reset token expired but its cap window is still open
-        CLOCK.setInstant(start.plus(RESET_LIFETIME));
+        CLOCK.setInstant(start.plus(RESET_LIFETIME).minusMillis(1));
         accountTokens.deleteExpired();
         assertThat(tokenCount(resetUser)).isEqualTo(1);
 
-        CLOCK.setInstant(start.plus(VERIFY_LIFETIME));
+        // The reset token and its cap window end together, and the verify token outlives its window
+        CLOCK.setInstant(start.plus(RESET_LIFETIME));
         accountTokens.deleteExpired();
         assertThat(tokenCount(resetUser)).isZero();
+        assertThat(tokenCount(verifyUser)).isEqualTo(1);
+
+        CLOCK.setInstant(start.plus(VERIFY_LIFETIME));
+        accountTokens.deleteExpired();
         assertThat(tokenCount(verifyUser)).isZero();
         assertThat(tokenCount(liveUser)).isEqualTo(1);
     }

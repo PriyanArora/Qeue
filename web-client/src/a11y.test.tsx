@@ -40,7 +40,7 @@ const session: Session = {
   roomName: 'Hall A',
   capacity: 50,
   status: 'PUBLISHED',
-  speakers: [speaker],
+  speakers: [{ id: speaker.id, name: speaker.name }],
 };
 const survey: Survey = {
   id: 'sv1',

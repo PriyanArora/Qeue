@@ -7,12 +7,12 @@ import io.github.priyanarora.qeue.registrationservice.inventory.SurveyQuestionIn
 import io.github.priyanarora.qeue.registrationservice.registration.AnswerRules;
 import io.github.priyanarora.qeue.registrationservice.registration.RegistrationRepository;
 import io.github.priyanarora.qeue.registrationservice.registration.RegistrationStatus;
+import io.github.priyanarora.qeue.registrationservice.web.Paging;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
@@ -100,7 +100,7 @@ class SurveySubmissionService {
             throw new ResponseStatusException(NOT_FOUND, "Survey not found");
         }
 
-        Pageable newestFirst = PageRequest.of(page.getPageNumber(), page.getPageSize(), NEWEST_FIRST);
+        Pageable newestFirst = Paging.fixedOrder(page, NEWEST_FIRST);
         Page<SurveySubmission> submissions =
                 surveySubmissionRepository.findByEventIdAndSurveyId(eventId, surveyId, newestFirst);
         return new PageImpl<>(toResponses(submissions.getContent()), newestFirst, submissions.getTotalElements());
@@ -114,6 +114,7 @@ class SurveySubmissionService {
         AnswerRules.requireAnswersMatchQuestions(
                 answers,
                 SurveyAnswerDTO::questionId,
+                SurveyAnswerDTO::answerText,
                 answer -> answer.ratingValue() != null || StringUtils.hasText(answer.answerText()),
                 questions,
                 SurveyQuestionInventory::isRequired,

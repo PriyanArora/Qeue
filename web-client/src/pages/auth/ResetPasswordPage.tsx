@@ -1,22 +1,25 @@
 import { useState, type FormEvent } from 'react';
-import { Link, useLocation } from 'react-router';
+import { Link } from 'react-router';
 import { AuthShell } from '@/pages/auth/AuthShell';
 import { Button } from '@/components/ui/button';
 import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { ApiError, errorMessage, publicClient } from '@/lib/api';
-import { tokenFrom } from '@/pages/auth/linkToken';
+import { useLinkToken } from '@/pages/auth/linkToken';
 import { PATHS } from '@/paths';
 
 const INVALID_LINK = 'This link is invalid or has expired.';
 
 type Step = 'ready' | 'sending' | 'changed' | 'failed';
 
+/** The form of the latest emailed link, started afresh when another link opens in the same tab. */
 export function ResetPasswordPage() {
-  const { hash } = useLocation();
-  const token = tokenFrom(hash);
+  const token = useLinkToken();
+  return <ResetPasswordForm key={token} token={token} />;
+}
 
+function ResetPasswordForm({ token }: { token: string | null }) {
   const [step, setStep] = useState<Step>(token ? 'ready' : 'failed');
   const [error, setError] = useState<string | null>(token ? null : INVALID_LINK);
   const [fieldError, setFieldError] = useState<string | undefined>();
@@ -39,10 +42,11 @@ export function ResetPasswordPage() {
       setStep('changed');
     } catch (err) {
       const passwordError = err instanceof ApiError ? err.fields?.password : undefined;
-      // A rejected password leaves the link unused, so only a dead link ends the page
+      const message = passwordError ? null : errorMessage(err, INVALID_LINK);
       setFieldError(passwordError);
-      setError(passwordError ? null : errorMessage(err, INVALID_LINK));
-      setStep(passwordError ? 'ready' : 'failed');
+      setError(message);
+      // Any other failure leaves the link unused, so only a dead link ends the page
+      setStep(message === INVALID_LINK ? 'failed' : 'ready');
     }
   };
 

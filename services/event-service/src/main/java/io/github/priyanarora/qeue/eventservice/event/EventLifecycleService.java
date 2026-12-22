@@ -143,8 +143,9 @@ public class EventLifecycleService {
         event.setCapacity(request.capacity());
     }
 
-    // Keeps the requested page and size but drops any client sort
+    // Keeps the requested page and size but drops any client sort, and caps the page so its offset fits an int
     private static Pageable fixedOrder(Pageable page, Sort order) {
-        return PageRequest.of(page.getPageNumber(), page.getPageSize(), order);
+        int lastPage = Integer.MAX_VALUE / page.getPageSize();
+        return PageRequest.of(Math.min(page.getPageNumber(), lastPage), page.getPageSize(), order);
     }
 }

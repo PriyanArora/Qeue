@@ -21,11 +21,13 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.IntStream;
@@ -671,6 +673,64 @@ class RegistrationIntegrationTests extends RegistrationIntegrationTest {
     }
 
     @Test
+    void answersOverTheTotalLengthAreRejected_CAP11() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        List<UUID> questionIds = Stream.generate(UUID::randomUUID).limit(6).toList();
+        eventInventoryConsumer.consumeEventMessage(eventMessage("EventPublished", eventId, "Long Answers Lab", 10,
+                Map.of("registrationQuestions", questionIds.stream().map(id -> textQuestion(id, false)).toList())));
+        List<Map<String, Object>> answers = questionIds.stream()
+                .map(id -> Map.<String, Object>of("questionId", id, "answerText", "a".repeat(4000)))
+                .toList();
+
+        assertBadRequest(registerWithAnswers(eventId, answers), "Answers cannot exceed 20000 characters in total");
+        assertThat(inventoryRepository.findById(eventId).orElseThrow().getConfirmedCount()).isZero();
+        assertThat(registerWithAnswers(eventId, answers.subList(0, 5))).hasStatus(HttpStatus.CREATED);
+    }
+
+    @Test
+    void registrationsPerDayAreLimited_CAP34() throws Exception {
+        UUID attendeeId = UUID.randomUUID();
+        UUID eventId = UUID.randomUUID();
+        saveTwentyRegistrations(attendeeId, Instant.now().minus(Duration.ofHours(23)));
+        inventoryRepository.saveAndFlush(inventory(eventId, UUID.randomUUID(), 5, 0, EventStatus.PUBLISHED));
+
+        assertThat(register(eventId, attendeeId, "daily@example.com", "daily-over", List.of()))
+                .hasStatus(HttpStatus.CONFLICT)
+                .bodyJson()
+                .extractingPath("$.detail")
+                .isEqualTo("At most 20 registrations are allowed in 24 hours. Try again later.");
+
+        assertThat(inventoryRepository.findById(eventId).orElseThrow().getConfirmedCount()).isZero();
+        assertThat(mvc.perform(get("/api/me/registrations")
+                        .headers(attendeeHeaders(attendeeId, "daily@example.com"))))
+                .hasStatusOk()
+                .bodyJson()
+                .extractingPath("$.page.totalElements").isEqualTo(20);
+    }
+
+    @Test
+    void registrationsOlderThanADayDoNotCountTowardsTheLimit_CAP34() throws Exception {
+        UUID attendeeId = UUID.randomUUID();
+        UUID eventId = UUID.randomUUID();
+        saveTwentyRegistrations(attendeeId, Instant.now().minus(Duration.ofHours(25)));
+        inventoryRepository.saveAndFlush(inventory(eventId, UUID.randomUUID(), 5, 0, EventStatus.PUBLISHED));
+
+        assertThat(register(eventId, attendeeId, "daily@example.com", "daily-next", List.of()))
+                .hasStatus(HttpStatus.CREATED);
+    }
+
+    @Test
+    void replayIsNotRefusedByTheDailyLimit_CAP34() throws Exception {
+        UUID attendeeId = UUID.randomUUID();
+        Registration original = saveTwentyRegistrations(attendeeId, Instant.now());
+
+        assertThat(register(original.getEventId(), attendeeId, "daily@example.com", "daily-confirmed", List.of()))
+                .hasStatus(HttpStatus.CREATED)
+                .bodyJson()
+                .extractingPath("$.registrationId").isEqualTo(original.getId().toString());
+    }
+
+    @Test
     void registrationResponseCarriesEventTimezone_CAP29() throws Exception {
         UUID eventId = UUID.randomUUID();
         UUID attendeeId = UUID.randomUUID();
@@ -722,6 +782,21 @@ class RegistrationIntegrationTests extends RegistrationIntegrationTest {
                 .bodyJson()
                 .hasPathSatisfying("$.detail", value -> assertThat(value).isEqualTo("Registration is closed"));
         assertThat(inventoryRepository.findById(eventId).orElseThrow().getConfirmedCount()).isZero();
+    }
+
+    /** Saves 19 cancelled registrations and a confirmed one with the key daily-confirmed, which it returns. */
+    private Registration saveTwentyRegistrations(UUID attendeeId, Instant registeredAt) {
+        UUID eventId = UUID.randomUUID();
+        Attendee attendee = new Attendee(attendeeId, "daily@example.com", "Daily");
+        inventoryRepository.saveAndFlush(inventory(eventId, UUID.randomUUID(), 5, 1, EventStatus.PUBLISHED));
+        List<Registration> cancelled = IntStream.range(0, 19)
+                .mapToObj(i -> Registration.confirm(eventId, attendee, Optional.empty(), "daily-" + i, ticketCodes,
+                        registeredAt))
+                .toList();
+        cancelled.forEach(registration -> registration.cancelWithEvent(registeredAt));
+        registrationRepository.saveAllAndFlush(cancelled);
+        return registrationRepository.saveAndFlush(Registration.confirm(eventId, attendee, Optional.empty(),
+                "daily-confirmed", ticketCodes, registeredAt));
     }
 
     private UUID publishWithOneQuestion(UUID eventId, String questionType) throws Exception {

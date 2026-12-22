@@ -39,7 +39,7 @@ paths:
           $ref: "common.yaml#/components/responses/NotFound"
         "409":
           $ref: "common.yaml#/components/responses/Conflict"
-          description: Event not published, registration closed (the event has started), sold out, already registered, type unavailable or sold out, or idempotency key used on another event.
+          description: Event not published, registration closed (the event has started), sold out, already registered, 20 registrations already made in the last 24 hours, type unavailable or sold out, or idempotency key used on another event.
         "429":
           $ref: "common.yaml#/components/responses/TooManyRequests"
         "502":
@@ -456,6 +456,7 @@ components:
         answers:
           type: array
           maxItems: 50
+          description: The answer texts hold at most 20 000 characters in total.
           items:
             $ref: "#/components/schemas/RegistrationAnswerRequest"
     RegistrationAnswerRequest:
@@ -632,6 +633,7 @@ components:
         answers:
           type: array
           maxItems: 50
+          description: The answer texts hold at most 20 000 characters in total.
           items:
             $ref: "#/components/schemas/SurveyAnswerRequest"
     SurveyAnswerRequest:
