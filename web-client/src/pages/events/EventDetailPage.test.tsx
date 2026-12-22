@@ -152,6 +152,20 @@ describe('event page', () => {
     expect(await screen.findByRole('link', { name: /Register for this event/ })).toHaveAttribute('href', `/events/${event.id}/register`);
   });
 
+  it('failedSessionCheckOffersRegisterNotSignIn (WEB17)', async () => {
+    mockApi({
+      [`GET /api/events/${event.id}`]: () => ({ body: event }),
+      ...emptySetup(event.id),
+    });
+    renderApp(`/events/${event.id}`, attendee);
+    mockApi({ 'GET /api/auth/me': () => serverError });
+
+    expect(await screen.findByText('Unexpected server error')).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'Register for this event' })).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Sign in to register' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Create an account' })).not.toBeInTheDocument();
+  });
+
   it('organizerImagesSendNoReferrer (WEB9)', async () => {
     const bannerUrl = 'https://images.example.com/banner.jpg';
     const photoUrl = 'https://images.example.com/grace.jpg';

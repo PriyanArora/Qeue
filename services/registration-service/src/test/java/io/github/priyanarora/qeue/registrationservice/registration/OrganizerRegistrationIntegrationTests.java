@@ -166,6 +166,22 @@ class OrganizerRegistrationIntegrationTests extends RegistrationIntegrationTest 
     }
 
     @Test
+    void csvExportTabNeverSplitsACell_CAP28() throws Exception {
+        UUID eventId = UUID.randomUUID();
+        UUID organizerId = UUID.randomUUID();
+        inventoryRepository.saveAndFlush(inventory(eventId, organizerId, 5, 0, EventStatus.PUBLISHED));
+        registerNamed(eventId, "x\t=1+1\ty");
+        registerNamed(eventId, "x\t\t=1+1");
+
+        String csv = assertThat(mvc.get().uri("/api/organizer/events/{eventId}/registrations/export.csv", eventId)
+                        .headers(organizerHeaders(organizerId)))
+                .hasStatusOk()
+                .actual().getResponse().getContentAsString(StandardCharsets.UTF_8);
+
+        assertThat(csv).contains("\"x =1+1 y\"", "\"x  =1+1\"").doesNotContain("\t");
+    }
+
+    @Test
     void csvExportStreamsOneLinePerAttendeePlusHeader_CAP28() throws Exception {
         UUID eventId = UUID.randomUUID();
         UUID organizerId = UUID.randomUUID();

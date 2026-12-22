@@ -52,6 +52,7 @@ jobs:
         run: |
           tomcat=$(./mvnw -B -q -N help:evaluate -Dexpression=tomcat.version -DforceStdout)
           echo "Spring Boot manages Tomcat $tomcat"
+          [[ "$tomcat" =~ ^[0-9]+(\.[0-9]+)+$ ]]
           printf '11.0.29\n%s\n' "$tomcat" | sort --version-sort --check
 
   web:
