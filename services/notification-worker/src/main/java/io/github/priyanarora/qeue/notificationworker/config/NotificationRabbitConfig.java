@@ -29,6 +29,7 @@ public class NotificationRabbitConfig {
     public static final String DEAD_LETTER_EXCHANGE = "notification.registration-events.dlx";
     public static final String DEAD_LETTER_QUEUE = "notification.registration-events.dlq";
     public static final String DEAD_LETTER_ROUTING_KEY = "notification.registration-events.failed";
+    public static final String ACCOUNT_EXCHANGE = "qeue.accounts";
     public static final String ACCOUNT_VERIFICATION_ROUTING_KEY = "account.verification-requested.v1";
     public static final String PASSWORD_RESET_ROUTING_KEY = "account.password-reset-requested.v1";
     public static final String ACCOUNT_QUEUE = "notification.account-events";
@@ -94,9 +95,10 @@ public class NotificationRabbitConfig {
         return notificationRetry.topology();
     }
 
-    // Account messages have their own queue, dead-letter queue and delay queues
+    // Account messages have their own exchange, queue, dead-letter queue and delay queues
     @Bean
-    Declarables accountQueues(TopicExchange eventExchange) {
+    Declarables accountQueues() {
+        TopicExchange accountExchange = ExchangeBuilder.topicExchange(ACCOUNT_EXCHANGE).durable(true).build();
         DirectExchange deadLetterExchange =
                 ExchangeBuilder.directExchange(ACCOUNT_DEAD_LETTER_EXCHANGE).durable(true).build();
         Queue queue = QueueBuilder.durable(ACCOUNT_QUEUE)
@@ -105,11 +107,12 @@ public class NotificationRabbitConfig {
                 .build();
         Queue deadLetterQueue = QueueBuilder.durable(ACCOUNT_DEAD_LETTER_QUEUE).build();
         return new Declarables(
+                accountExchange,
                 deadLetterExchange,
                 queue,
                 deadLetterQueue,
-                BindingBuilder.bind(queue).to(eventExchange).with(ACCOUNT_VERIFICATION_ROUTING_KEY),
-                BindingBuilder.bind(queue).to(eventExchange).with(PASSWORD_RESET_ROUTING_KEY),
+                BindingBuilder.bind(queue).to(accountExchange).with(ACCOUNT_VERIFICATION_ROUTING_KEY),
+                BindingBuilder.bind(queue).to(accountExchange).with(PASSWORD_RESET_ROUTING_KEY),
                 BindingBuilder.bind(deadLetterQueue).to(deadLetterExchange).with(ACCOUNT_DEAD_LETTER_ROUTING_KEY));
     }
 

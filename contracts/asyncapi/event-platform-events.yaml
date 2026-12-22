@@ -4,11 +4,15 @@ info:
   version: 1.0.0
   description: Topic exchange messages used between Qeue services.
 defaultContentType: application/json
-x-exchange:
-  name: qeue.events
-  type: topic
+x-exchanges:
+  qeue.events:
+    type: topic
+  # Account messages carry single-use tokens, so only identity-service writes here and only notification-worker reads
+  qeue.accounts:
+    type: topic
 x-queues:
   registration.event-inventory:
+    exchange: qeue.events
     consumes:
       - event.published.v1
       - event.cancelled.v1
@@ -24,6 +28,7 @@ x-queues:
       - registration.event-inventory.retry.240000
       - registration.event-inventory.retry.480000
   notification.registration-events:
+    exchange: qeue.events
     consumes:
       - registration.confirmed.v1
       - registration.cancelled.v1
@@ -39,6 +44,7 @@ x-queues:
       - notification.registration-events.retry.240000
       - notification.registration-events.retry.480000
   notification.account-events:
+    exchange: qeue.accounts
     consumes:
       - account.verification-requested.v1
       - account.password-reset-requested.v1

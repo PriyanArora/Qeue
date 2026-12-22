@@ -7,7 +7,7 @@ import org.springframework.context.annotation.Configuration;
 
 @Configuration
 public class IdentityRabbitConfig {
-    public static final String EXCHANGE = "qeue.events";
+    public static final String EXCHANGE = "qeue.accounts";
 
     @Bean
     TopicExchange identityExchange() {
