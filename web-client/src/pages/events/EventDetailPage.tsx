@@ -219,7 +219,7 @@ interface RegisterActionProps {
 
 /** The footer action: the first of already registered, closed, sold out, then sign in, register or the organizer note. */
 function RegisterAction({ eventId, registrationClosed, soldOut }: RegisterActionProps) {
-  const { isAuthenticated, isAttendee } = useAuth();
+  const { isSignedOut, isOrganizer, isAttendee } = useAuth();
   const byEvent = { params: { path: { eventId } } };
   const { data: mine } = api.useQuery('get', '/api/me/events/{eventId}/registration', byEvent, { enabled: isAttendee });
   const alreadyRegistered = Boolean(mine?.registrationId);
@@ -248,7 +248,7 @@ function RegisterAction({ eventId, registrationClosed, soldOut }: RegisterAction
     );
   }
 
-  if (!isAuthenticated) {
+  if (isSignedOut) {
     return (
       <>
         <Link to={registerPath} className={buttonVariants({ size: 'lg' })}>
@@ -265,7 +265,7 @@ function RegisterAction({ eventId, registrationClosed, soldOut }: RegisterAction
     );
   }
 
-  if (!isAttendee) {
+  if (isOrganizer) {
     return (
       <Alert>
         <Building2 />

@@ -157,7 +157,7 @@ public class RegistrationService {
     }
 
     // Cancelled registrations count too, because each one sent emails
-    // shortcut: parallel requests on two events can pass the limit by one, lock per attendee if it must be exact
+    // shortcut: parallel requests on different events can each pass the limit, lock per attendee if it must be exact
     private void requireUnderDailyLimit(UUID attendeeId, Instant now) {
         long registeredToday = registrationRepository.countByAttendeeIdAndCreatedAtAfter(attendeeId,
                 now.minus(DAILY_WINDOW));

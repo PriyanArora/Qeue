@@ -122,6 +122,8 @@ class OrganizerRegistrationService {
 
     private String cell(Object value) {
         String text = FORMULA_START.matcher(Objects.toString(value, "")).replaceAll("$1'$2");
-        return "\"" + text.replace("\"", "\"\"").replace("\r", " ").replace("\n", " ") + "\"";
+        // A tab or line break left in the text could split the cell
+        String oneCell = text.replace("\t", " ").replace("\r", " ").replace("\n", " ");
+        return "\"" + oneCell.replace("\"", "\"\"") + "\"";
     }
 }
