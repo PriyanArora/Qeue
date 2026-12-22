@@ -3,7 +3,7 @@ import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vitest/config';
 
-// The browser only calls same-origin /api; dev and preview forward it to the local gateway.
+// The browser only calls same-origin /api, which dev and preview forward to the local gateway
 const apiProxy = { '/api': { target: 'http://localhost:8080', changeOrigin: true } };
 
 export default defineConfig({

@@ -1,22 +1,25 @@
 import { useState, type FormEvent } from 'react';
-import { Link, useLocation } from 'react-router';
+import { Link } from 'react-router';
 import { AuthShell } from '@/pages/auth/AuthShell';
 import { Button } from '@/components/ui/button';
 import { Field, FieldLabel } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { errorMessage, publicClient } from '@/lib/api';
-import { tokenFrom } from '@/pages/auth/linkToken';
+import { useLinkToken } from '@/pages/auth/linkToken';
 import { PATHS } from '@/paths';
 
 const INVALID_LINK = 'This link is invalid or has expired.';
 
 type Step = 'ready' | 'sending' | 'confirmed' | 'failed';
 
+/** The form of the latest emailed link, started afresh when another link opens in the same tab. */
 export function VerifyEmailPage() {
-  const { hash } = useLocation();
-  const token = tokenFrom(hash);
+  const token = useLinkToken();
+  return <VerifyEmailForm key={token} token={token} />;
+}
 
+function VerifyEmailForm({ token }: { token: string | null }) {
   const [step, setStep] = useState<Step>(token ? 'ready' : 'failed');
   const [error, setError] = useState<string | null>(token ? null : INVALID_LINK);
   const [password, setPassword] = useState('');

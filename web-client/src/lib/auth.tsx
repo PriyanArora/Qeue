@@ -4,36 +4,63 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { client, getToken, publicClient, setToken, TOKEN_KEY, UNAUTHORIZED_EVENT } from '@/lib/api';
+import {
+  ApiError,
+  client,
+  errorMessage,
+  getToken,
+  publicClient,
+  setToken,
+  TOKEN_KEY,
+  UNAUTHORIZED_EVENT,
+} from '@/lib/api';
 import type { AuthResponse, LoginRequest, RegisterRequest, User } from '@/lib/types';
 
 function toUser({ userId, email, displayName, role }: AuthResponse): User {
   return { userId, email, displayName, role };
 }
 
-/** The user the stored token belongs to, or null when there is none or the server rejects it. */
-async function loadSession(signal: AbortSignal): Promise<User | null> {
+interface Session {
+  user: User | null;
+  loading: boolean;
+  /** Why the session check failed, while the stored token may still be good. */
+  error: string | null;
+}
+
+const SIGNED_OUT: Session = { user: null, loading: false, error: null };
+const CHECKING: Session = { user: null, loading: true, error: null };
+const REJECTED_TOKEN_STATUS = 401;
+const CHECK_FAILED = 'Could not check your session.';
+
+/** The session of the stored token: signed out only without a token or when the server rejects it. */
+async function loadSession(signal: AbortSignal): Promise<Session> {
   if (!getToken()) {
-    return null;
+    return SIGNED_OUT;
   }
 
   try {
     const { data } = await client.GET('/api/auth/me', { signal });
-    return data ?? null;
-  } catch {
-    // A 401 already cleared the token in api.ts.
-    return null;
+    return data ? { ...SIGNED_OUT, user: data } : { ...SIGNED_OUT, error: CHECK_FAILED };
+  } catch (err) {
+    const rejected = err instanceof ApiError && err.status === REJECTED_TOKEN_STATUS;
+    return rejected ? SIGNED_OUT : { ...SIGNED_OUT, error: errorMessage(err, CHECK_FAILED) };
   }
 }
 
 interface AuthState {
   user: User | null;
   loading: boolean;
+  /** Set when the session check failed, so nobody knows yet who is signed in. */
+  sessionError: string | null;
+  retrySession: () => void;
   isAuthenticated: boolean;
+  /** Known to be signed out, so false during a session check and after a failed one. */
+  isSignedOut: boolean;
   isOrganizer: boolean;
   isAttendee: boolean;
   login: (email: LoginRequest['email'], password: LoginRequest['password']) => Promise<User>;
@@ -45,64 +72,60 @@ const AuthContext = createContext<AuthState | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient();
-  const [user, setUser] = useState<User | null>(null);
   // Only a stored token needs the /me round trip before the UI knows who is signed in.
-  const [loading, setLoading] = useState(() => getToken() !== null);
+  const [session, setSession] = useState(() => (getToken() ? CHECKING : SIGNED_OUT));
+  const runningCheck = useRef<AbortController | null>(null);
 
-  useEffect(() => {
+  // Only the latest check may answer, so an aborted one shows neither a user nor an error.
+  const checkSession = useCallback((apply: (checked: Session) => void) => {
+    runningCheck.current?.abort();
     const controller = new AbortController();
-    void loadSession(controller.signal).then((sessionUser) => {
-      // Aborts come from unmounting.
+    runningCheck.current = controller;
+    void loadSession(controller.signal).then((checked) => {
       if (!controller.signal.aborted) {
-        setUser(sessionUser);
-        setLoading(false);
+        apply(checked);
       }
     });
-    return () => controller.abort();
   }, []);
 
+  useEffect(() => {
+    checkSession(setSession);
+    return () => runningCheck.current?.abort();
+  }, [checkSession]);
+
+  const retrySession = useCallback(() => {
+    setSession(CHECKING);
+    checkSession(setSession);
+  }, [checkSession]);
+
   // Every change of signed-in user drops the cached data of the one before.
-  const changeUser = useCallback(
-    (next: User | null) => {
+  const changeSession = useCallback(
+    (next: Session) => {
+      runningCheck.current?.abort();
       queryClient.clear();
-      setUser(next);
+      setSession(next);
     },
     [queryClient],
   );
 
   // Another tab signing in, out or clearing storage changes the token this tab sends too.
   useEffect(() => {
-    let controller = new AbortController();
-
     const onStorage = (e: StorageEvent) => {
-      if (e.key !== TOKEN_KEY && e.key !== null) {
-        return;
+      if (e.key === TOKEN_KEY || e.key === null) {
+        checkSession(changeSession);
       }
-
-      controller.abort();
-      controller = new AbortController();
-      const { signal } = controller;
-      void loadSession(signal).then((sessionUser) => {
-        if (!signal.aborted) {
-          changeUser(sessionUser);
-        }
-      });
     };
 
     window.addEventListener('storage', onStorage);
-
-    return () => {
-      controller.abort();
-      window.removeEventListener('storage', onStorage);
-    };
-  }, [changeUser]);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [checkSession, changeSession]);
 
   // api.ts fires this after clearing an expired/rejected token on a 401.
   useEffect(() => {
-    const onUnauthorized = () => changeUser(null);
+    const onUnauthorized = () => changeSession(SIGNED_OUT);
     window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
     return () => window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
-  }, [changeUser]);
+  }, [changeSession]);
 
   const signIn = useCallback(
     (res: AuthResponse | undefined) => {
@@ -113,10 +136,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       setToken(res.accessToken);
       const u = toUser(res);
-      changeUser(u);
+      changeSession({ ...SIGNED_OUT, user: u });
       return u;
     },
-    [changeUser],
+    [changeSession],
   );
 
   const login = useCallback(
@@ -134,21 +157,26 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(() => {
     setToken(null);
-    changeUser(null);
-  }, [changeUser]);
+    changeSession(SIGNED_OUT);
+  }, [changeSession]);
+
+  const { user, loading, error: sessionError } = session;
 
   const value = useMemo<AuthState>(
     () => ({
       user,
       loading,
+      sessionError,
+      retrySession,
       isAuthenticated: !!user,
+      isSignedOut: !user && !loading && !sessionError,
       isOrganizer: user?.role === 'ORGANIZER',
       isAttendee: user?.role === 'ATTENDEE',
       login,
       register,
       logout,
     }),
-    [user, loading, login, register, logout],
+    [user, loading, sessionError, retrySession, login, register, logout],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

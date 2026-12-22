@@ -10,10 +10,10 @@ const SIGNED_OUT_LINKS = [
 ];
 
 export function SiteFooter() {
-  const { user } = useAuth();
+  const { user, isSignedOut } = useAuth();
   const columns = [
     { title: 'Explore', links: navLinks(user?.role ?? null) },
-    ...(user ? [] : [{ title: 'Account', links: SIGNED_OUT_LINKS }]),
+    ...(isSignedOut ? [{ title: 'Account', links: SIGNED_OUT_LINKS }] : []),
   ];
 
   return (
