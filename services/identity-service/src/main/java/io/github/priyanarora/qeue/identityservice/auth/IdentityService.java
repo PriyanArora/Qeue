@@ -27,7 +27,8 @@ class IdentityService {
     private static final Logger log = LoggerFactory.getLogger(IdentityService.class);
     // Logged for a failed login whose email matches no account
     private static final String UNKNOWN_USER = "none";
-    private static final String UNVERIFIED = "Confirm your email before signing in.";
+    // One answer for every refused login, so sign-up then login never tells which emails are verified
+    private static final String LOGIN_REFUSED = "Invalid email or password, or the email is not confirmed yet";
     private static final String INVALID_LINK = "This link is invalid or has expired.";
     private static final String WRONG_PASSWORD = "Wrong password.";
     private static final String USER_GONE = "Current user no longer exists";
@@ -102,9 +103,10 @@ class IdentityService {
                         accountTokens::mint));
     }
 
-    // Any existing account gets a reset link, and an unknown email still mints and drops a token
+    // Only a verified account gets a reset link, and any other email still mints and drops a token
     public void forgotPassword(ForgotPasswordRequestDTO request) {
         transactionTemplate.executeWithoutResult(status -> userRepository.findByEmail(request.email())
+                .filter(User::isEmailVerified)
                 .ifPresentOrElse(user -> sendToken(
                         user.getId(), user.getEmail(), TokenPurpose.RESET_PASSWORD, RESET_MESSAGE),
                         accountTokens::mint));
@@ -135,21 +137,20 @@ class IdentityService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, USER_GONE));
         requirePassword(user, request.currentPassword());
         String passwordHash = passwordEncoder.encode(request.newPassword());
-        transactionTemplate.executeWithoutResult(status -> {
-            userRepository.replacePassword(userId, passwordHash, clock.instant());
-            accountTokens.voidAll(userId);
-        });
+        // A reset that lands after the check wins, and emailed reset links keep working
+        boolean changed = Boolean.TRUE.equals(transactionTemplate.execute(status -> userRepository
+                .changePassword(userId, user.getPasswordHash(), passwordHash, clock.instant()) == 1));
+
+        if (!changed) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, WRONG_PASSWORD);
+        }
     }
 
     public AuthResponseDTO login(LoginRequestDTO request) {
         Optional<User> user = userRepository.findByEmail(request.email());
 
-        if (!passwordAccepted(request.email(), user, request.password())) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Invalid email or password");
-        }
-
-        if (!user.get().isEmailVerified()) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, UNVERIFIED);
+        if (!passwordAccepted(request.email(), user, request.password()) || !user.get().isEmailVerified()) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, LOGIN_REFUSED);
         }
 
         return toAuthResponse(user.get());
@@ -163,7 +164,7 @@ class IdentityService {
         return AuthMapper.toUser(user);
     }
 
-    // Inside the cooldown or over the daily cap no token is issued and no email is sent
+    // Inside the cooldown or over the hourly cap no token is issued and no email is sent
     private void sendToken(UUID userId, String email, TokenPurpose purpose, AccountMessage kind) {
         accountTokens.issue(userId, purpose)
                 .ifPresent(issued -> outbox.tokenIssued(kind, userId, issued.id(), email, issued.token()));

@@ -16,7 +16,7 @@ public interface UserRepository extends JpaRepository<User, UUID> {
     @Query("UPDATE User u SET u.emailVerifiedAt = COALESCE(u.emailVerifiedAt, :now) WHERE u.id = :userId")
     void markEmailVerified(UUID userId, Instant now);
 
-    // Sets the new password and verifies the email, which a reset link proves and a signed-in user already is
+    // Sets the new password and verifies the email, which a reset link proves
     @Modifying
     @Query("""
             UPDATE User u SET u.passwordHash = :passwordHash, u.updatedAt = :now,
@@ -24,6 +24,14 @@ public interface UserRepository extends JpaRepository<User, UUID> {
             WHERE u.id = :userId
             """)
     void replacePassword(UUID userId, String passwordHash, Instant now);
+
+    // Changes nothing and returns 0 when the password is no longer the one the caller checked
+    @Modifying
+    @Query("""
+            UPDATE User u SET u.passwordHash = :passwordHash, u.updatedAt = :now
+            WHERE u.id = :userId AND u.passwordHash = :checkedHash
+            """)
+    int changePassword(UUID userId, String checkedHash, String passwordHash, Instant now);
 
     // Inserts a new account or replaces an unverified one, and returns nothing for a verified email
     @Query(value = """

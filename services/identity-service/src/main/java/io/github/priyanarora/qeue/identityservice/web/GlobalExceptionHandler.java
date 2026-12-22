@@ -1,9 +1,11 @@
 package io.github.priyanarora.qeue.identityservice.web;
 
 import jakarta.servlet.http.HttpServletRequest;
+import org.hibernate.exception.DataException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataAccessResourceFailureException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.TransientDataAccessException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -23,6 +25,8 @@ import java.util.Map;
 @RestControllerAdvice
 class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+    // Postgres refuses a NUL in text with this SQLState
+    private static final String INVALID_CHARACTER = "22021";
 
     // The web client maps "fields" onto form inputs
     @Override
@@ -37,6 +41,16 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         body.setDetail("Validation failed");
         body.setProperty("fields", fields);
         return handleExceptionInternal(ex, body, headers, status, request);
+    }
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ProblemDetail handleDataIntegrityViolation(DataIntegrityViolationException ex, HttpServletRequest request) {
+        if (ex.getCause() instanceof DataException data && INVALID_CHARACTER.equals(data.getSQLState())) {
+            return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST,
+                    "Text contains a character that is not allowed");
+        }
+
+        return handleUnexpected(ex, request);
     }
 
     /** A lock wait, a statement or a pooled connection wait ran past its limit, so nothing changed. */
