@@ -1,7 +1,7 @@
 # Empty unless CI passes --build-context m2=$HOME/.m2 to seed the Maven cache
 FROM scratch AS m2
 
-FROM maven:3.10.2-eclipse-temurin-25 AS builder
+FROM maven:3.10.2-eclipse-temurin-27 AS builder
 WORKDIR /app
 COPY pom.xml ./
 COPY services services
